@@ -1,8 +1,7 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { ValidationMetadataArgs } from '../../metadata/ValidationMetadataArgs';
-import { ValidationTypes } from '../../validation/ValidationTypes';
-import { ValidationMetadata } from '../../metadata/ValidationMetadata';
-import { getMetadataStorage } from '../../metadata/MetadataStorage';
+import { ValidationTypes } from '../../validation/ValidationTypes.js';
+import { propertyDecorator } from '../decorator-helpers.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import type { ValidationOptions } from '../ValidationOptions.js';
 
 /**
  * Ignores the other validators on a property when the provided condition function returns false.
@@ -10,15 +9,10 @@ import { getMetadataStorage } from '../../metadata/MetadataStorage';
 export function ValidateIf(
   condition: (object: any, value: any) => boolean,
   validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return function (object: object, propertyName: string): void {
-    const args: ValidationMetadataArgs = {
-      type: ValidationTypes.CONDITIONAL_VALIDATION,
-      target: object.constructor,
-      propertyName: propertyName,
-      constraints: [condition],
-      validationOptions: validationOptions,
-    };
-    getMetadataStorage().addValidationMetadata(new ValidationMetadata(args));
-  };
+): MemberDecorator {
+  return propertyDecorator('@ValidateIf()', () => ({
+    type: ValidationTypes.CONDITIONAL_VALIDATION,
+    constraints: [condition],
+    validationOptions,
+  }));
 }

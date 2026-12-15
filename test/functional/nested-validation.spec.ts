@@ -1,8 +1,10 @@
-import { Contains, IsDefined, MinLength, ValidateNested } from '../../src/decorator/decorators';
-import { Validator } from '../../src/validation/Validator';
+import { Contains, IsDefined, IsOptional, MinLength, ValidateNested } from '../../src/decorator/decorators';
 import { ValidationTypes } from '../../src/validation/ValidationTypes';
+import { validate, validateSync } from '../../src';
+import type { ValidationError } from '../../src';
 
-const validator = new Validator();
+// The errors expose the validated objects only on request; these tests check which object each error points to.
+const withTarget = { validationError: { target: true } };
 
 describe('nested validation', () => {
   it('should not validate missing nested objects', () => {
@@ -25,7 +27,7 @@ describe('nested validation', () => {
     const model: MyClass = new MyClass();
     model.title = 'helo';
 
-    return validator.validate(model).then(errors => {
+    return validate(model, withTarget).then(errors => {
       expect(errors[1].target).toEqual(model);
       expect(errors[1].value).toBeUndefined();
       expect(errors[1].property).toEqual('mySubClass');
@@ -70,7 +72,7 @@ describe('nested validation', () => {
     model.mySubSubSubClasses = [[[new MySubClass()]]];
     model.mySubSubSubClasses[0][0][0].name = 'sub';
 
-    return validator.validate(model).then(errors => {
+    return validate(model, withTarget).then(errors => {
       expect(errors.length).toEqual(5);
 
       expect(errors[0].target).toEqual(model);
@@ -162,7 +164,7 @@ describe('nested validation', () => {
     const model = new MyClass();
     model.mySubClass = 'invalidnested object' as any;
 
-    return validator.validate(model).then(errors => {
+    return validate(model, withTarget).then(errors => {
       expect(errors[0].target).toEqual(model);
       expect(errors[0].property).toEqual('mySubClass');
       expect(errors[0].children.length).toEqual(0);
@@ -205,7 +207,7 @@ describe('nested validation', () => {
     submodel2.name = 'not-short';
     model.mySubClasses.add(submodel2);
 
-    return validator.validate(model).then(errors => {
+    return validate(model, withTarget).then(errors => {
       expect(errors.length).toEqual(3);
 
       expect(errors[0].target).toEqual(model);
@@ -272,7 +274,7 @@ describe('nested validation', () => {
     submodel2.name = 'not-short';
     model.mySubClasses.set('key2', submodel2);
 
-    return validator.validate(model).then(errors => {
+    return validate(model, withTarget).then(errors => {
       expect(errors.length).toEqual(3);
 
       expect(errors[0].target).toEqual(model);
@@ -324,12 +326,190 @@ describe('nested validation', () => {
     model.nestedWithClassValue = new MySubClass();
     model.nestedWithPrimitiveValue = 'invalid' as any;
 
-    return validator.validate(model, { stopAtFirstError: true }).then(errors => {
+    return validate(model, { stopAtFirstError: true }).then(errors => {
       expect(errors[0].property).toEqual('nestedWithClassValue');
       expect(errors[0].children.length).toEqual(1);
       expect(errors[0].children[0].constraints).toHaveProperty('minLength');
       expect(errors[1].property).toEqual('nestedWithPrimitiveValue');
       expect(errors[1].constraints).toHaveProperty('nestedValidation');
     });
+  });
+});
+
+/**
+ * The failed constraints of a list of errors, each as the path of its property and its key. The error of an unknown
+ * value, whose property is empty, is about its parent's path.
+ */
+function failures(errors: ValidationError[], parentPath: string[] = []): string[] {
+  return errors.flatMap(error => {
+    const path = error.property === '' ? parentPath : [...parentPath, error.property];
+    return [
+      ...Object.keys(error.constraints ?? {}).map(key => `${path.join('.')}:${key}`),
+      ...failures(error.children ?? [], path),
+    ];
+  });
+}
+
+describe('nested graphs', () => {
+  it('validates a cyclic graph once along each path, without overflowing the stack', () => {
+    class TreeNode {
+      @MinLength(2)
+      name: string;
+
+      @IsOptional()
+      @ValidateNested()
+      parent?: TreeNode;
+
+      @ValidateNested({ each: true })
+      children: TreeNode[] = [];
+
+      constructor(name: string, parent?: TreeNode) {
+        this.name = name;
+        this.parent = parent;
+        parent?.children.push(this);
+      }
+    }
+
+    const root = new TreeNode('r');
+    new TreeNode('l', root);
+
+    expect(failures(validateSync(root))).toEqual(['name:minLength', 'children.0.name:minLength']);
+  });
+
+  it('stops at an array that holds itself', () => {
+    class Bag {
+      @ValidateNested({ each: true })
+      items: unknown[] = [];
+    }
+
+    const bag = new Bag();
+    bag.items.push(bag.items);
+
+    expect(validateSync(bag)).toEqual([]);
+  });
+
+  it('validates an object shared by two properties at both places', () => {
+    class Address {
+      @MinLength(3)
+      city = 'X';
+    }
+
+    class Order {
+      @ValidateNested()
+      billing: Address;
+
+      @ValidateNested()
+      shipping: Address;
+    }
+
+    const order = new Order();
+    order.billing = order.shipping = new Address();
+
+    expect(failures(validateSync(order))).toEqual(['billing.city:minLength', 'shipping.city:minLength']);
+  });
+
+  it('names the items of a Map by their keys, null included', () => {
+    class Child {
+      @MinLength(3)
+      name = 'x';
+    }
+
+    class Parent {
+      @ValidateNested()
+      children = new Map<unknown, Child>([
+        [null, new Child()],
+        [1, new Child()],
+      ]);
+    }
+
+    expect(failures(validateSync(new Parent()))).toEqual(['children.null.name:minLength', 'children.1.name:minLength']);
+  });
+
+  it('gives the object that holds a value that is not an object to the message', () => {
+    let object: unknown;
+
+    class Order {
+      @ValidateNested({ message: '$target.$property must be an object' })
+      customer: unknown = 'not-an-object';
+
+      @ValidateNested({
+        message: args => {
+          object = args.object;
+          return 'invalid';
+        },
+      })
+      seller: unknown = 42;
+    }
+
+    const order = new Order();
+    const errors = validateSync(order);
+
+    expect(errors[0].constraints).toEqual({ nestedValidation: 'Order.customer must be an object' });
+    expect(object).toBe(order);
+  });
+
+  it('gives the object that holds a collection to the messages of its items', () => {
+    let object: unknown;
+
+    class Order {
+      @ValidateNested({ each: true, message: '$target.$property must hold objects' })
+      items: unknown[] = ['not-an-object'];
+
+      @ValidateNested({
+        message: args => {
+          object = args.object;
+          return 'invalid';
+        },
+      })
+      lines = new Set([42]);
+    }
+
+    const order = new Order();
+    const [items] = validateSync(order, withTarget);
+
+    expect(items.children.map(error => error.constraints)).toEqual([
+      { nestedValidation: 'Order.items must hold objects' },
+    ]);
+    // The error of an item still points to the collection that holds it.
+    expect(items.children[0].target).toBe(order.items);
+    expect(object).toBe(order);
+  });
+
+  it('applies @ValidateNested only when its validateIf option returns true', () => {
+    class Child {
+      @MinLength(3)
+      name = 'x';
+    }
+
+    class Parent {
+      enabled = false;
+
+      @ValidateNested({ validateIf: (parent: Parent) => parent.enabled })
+      child = new Child();
+
+      @ValidateNested({ validateIf: (parent: Parent) => parent.enabled })
+      notAnObject: unknown = 'x';
+
+      @ValidateNested({ each: true, validateIf: (parent: Parent) => parent.enabled })
+      children = [new Child()];
+    }
+
+    expect(validateSync(new Parent())).toEqual([]);
+    // The condition gets the object that holds the property, also for the items of a collection.
+    expect(failures(validateSync(Object.assign(new Parent(), { enabled: true })))).toEqual([
+      'child.name:minLength',
+      'notAnObject:nestedValidation',
+      'children.0.name:minLength',
+    ]);
+  });
+
+  it('validates a nested object without a prototype as an object, which has no rules', () => {
+    class Request {
+      @ValidateNested()
+      meta: object = Object.assign(Object.create(null), { a: '1' });
+    }
+
+    expect(validateSync(new Request(), { forbidUnknownValues: false })).toEqual([]);
+    expect(failures(validateSync(new Request()))).toEqual(['meta:unknownValue']);
   });
 });

@@ -1,29 +1,32 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
 
 export const ARRAY_CONTAINS = 'arrayContains';
 
 /**
- * Checks if array contains all values from the given array of values.
+ * Checks if array contains all values from the given array of values. NaN is found like any other value.
  * If null or undefined is given then this function returns false.
  */
-export function arrayContains(array: unknown, values: any[]): boolean {
+export function arrayContains(array: unknown, values: readonly unknown[]): boolean {
   if (!Array.isArray(array)) return false;
 
-  return values.every(value => array.indexOf(value) !== -1);
+  return values.every(value => array.includes(value));
 }
 
 /**
  * Checks if array contains all values from the given array of values.
  * If null or undefined is given then this function returns false.
  */
-export function ArrayContains(values: any[], validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function ArrayContains(values: readonly unknown[], validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@ArrayContains()',
     {
       name: ARRAY_CONTAINS,
       constraints: [values],
       validator: {
-        validate: (value, args): boolean => arrayContains(value, args?.constraints[0]),
+        validate: (value): boolean => arrayContains(value, values),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain $constraint1 values',
           validationOptions

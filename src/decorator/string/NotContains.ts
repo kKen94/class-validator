@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import containsValidator from 'validator/lib/contains';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as containsValidatorModule from 'validator/lib/contains.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const containsValidator = /* @__PURE__ */ fromModule(containsValidatorModule);
 
 export const NOT_CONTAINS = 'notContains';
 
@@ -16,13 +21,14 @@ export function notContains(value: unknown, seed: string): boolean {
  * Checks if the string does not contain the seed.
  * If given value is not a string, then it returns false.
  */
-export function NotContains(seed: string, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function NotContains(seed: string, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@NotContains()',
     {
       name: NOT_CONTAINS,
       constraints: [seed],
       validator: {
-        validate: (value, args): boolean => notContains(value, args?.constraints[0]),
+        validate: (value): boolean => notContains(value, seed),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property should not contain a $constraint1 string',
           validationOptions

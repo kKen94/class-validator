@@ -1,0 +1,91 @@
+import type { AnyClass } from '../class-constructor.type.js';
+import { getMetadataStorage } from '../metadata/MetadataStorage.js';
+import { addStandardEntry, type StandardEntry } from '../metadata/standard-metadata.js';
+import { ValidationMetadata } from '../metadata/ValidationMetadata.js';
+import { customValidationArgs } from '../register-decorator.js';
+import type { ValidateByOptions } from './common/ValidateBy.js';
+import type { MemberDecorator } from './decorator-signatures.js';
+import type { ValidationOptions } from './ValidationOptions.js';
+
+/**
+ * Tells the context of a standard decorator from the property key that `experimentalDecorators` pass.
+ */
+export function isDecoratorContext(value: unknown): value is DecoratorContext {
+  return typeof value === 'object' && value !== null && 'kind' in value;
+}
+
+function rejectMember(decorator: string, member: string, name: string | symbol): never {
+  throw new TypeError(
+    `${decorator} cannot decorate the ${member} ${String(name)}: only public instance properties are validated.`
+  );
+}
+
+/**
+ * The property a standard decorator applies to. The validation reads and reports public instance properties only, so
+ * any other member would get rules that never run.
+ */
+export function getPropertyName(decorator: string, context: DecoratorContext): string {
+  if (context.kind === 'class') throw new TypeError(`${decorator} cannot decorate a class.`);
+  if (context.kind === 'method') rejectMember(decorator, 'method', context.name);
+  if (context.private) rejectMember(decorator, 'private member', context.name);
+  if (context.static) rejectMember(decorator, 'static member', context.name);
+  if (typeof context.name === 'symbol') rejectMember(decorator, 'symbol-named member', context.name);
+  return context.name;
+}
+
+/**
+ * The class and the property an `experimentalDecorators` member decorator applies to: it gets the prototype that holds
+ * the member, and the descriptor of methods, getters and setters. Only public instance properties are validated.
+ */
+export function getLegacyMember(
+  decorator: string,
+  target: unknown,
+  key: unknown,
+  descriptor: unknown
+): { target: AnyClass; propertyName: string } {
+  if (key === undefined) throw new TypeError(`${decorator} cannot decorate a class.`);
+  const name = key as string | symbol;
+  // A static member gets the class itself, an instance member its prototype.
+  if (typeof target === 'function') rejectMember(decorator, 'static member', name);
+  if (typeof name === 'symbol') rejectMember(decorator, 'symbol-named member', name);
+  if (typeof (descriptor as PropertyDescriptor | undefined)?.value === 'function') {
+    rejectMember(decorator, 'method', name);
+  }
+  return { target: (target as object).constructor as AnyClass, propertyName: name };
+}
+
+/**
+ * Makes a property decorator that works with both decorator implementations. `build` describes the rule of the
+ * decorated property; it runs when the decorator is applied, so that a misused constraint fails when the class is
+ * defined. With `experimentalDecorators` the rule goes to the storage at once. A standard decorator runs before its
+ * class exists, so the rule waits in the decorator metadata of the class, and the storage reads it from there the
+ * first time it looks the class up.
+ */
+export function propertyDecorator(
+  decorator: string,
+  build: (propertyName: string) => Omit<StandardEntry, 'propertyName'>
+): MemberDecorator {
+  const decorate = (target: unknown, key: unknown, descriptor?: unknown): void => {
+    if (isDecoratorContext(key)) {
+      const propertyName = getPropertyName(decorator, key);
+      addStandardEntry(decorator, key, { ...build(propertyName), propertyName });
+    } else {
+      const member = getLegacyMember(decorator, target, key, descriptor);
+      getMetadataStorage().addValidationMetadata(new ValidationMetadata({ ...build(member.propertyName), ...member }));
+    }
+  };
+  // One implementation serves both decorator implementations; the signatures say which arguments each passes.
+  return decorate as MemberDecorator;
+}
+
+/**
+ * ValidateBy with the name of the decorator for the errors of a misplaced one: a built-in decorator is named as it is
+ * written, such as `@IsString()`, rather than by the ValidateBy it is built on.
+ */
+export function namedValidateBy(
+  decorator: string,
+  options: ValidateByOptions,
+  validationOptions: ValidationOptions | undefined
+): MemberDecorator {
+  return propertyDecorator(decorator, () => customValidationArgs(options, validationOptions));
+}

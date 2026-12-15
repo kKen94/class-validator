@@ -1,7 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isAlphanumericValidator from 'validator/lib/isAlphanumeric';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isAlphanumericValidatorModule from 'validator/lib/isAlphanumeric.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isAlphanumericValidator = /* @__PURE__ */ fromModule(isAlphanumericValidatorModule);
 
 export const IS_ALPHANUMERIC = 'isAlphanumeric';
 
@@ -20,13 +25,14 @@ export function isAlphanumeric(value: unknown, locale?: ValidatorJS.Alphanumeric
 export function IsAlphanumeric(
   locale?: ValidatorJS.AlphanumericLocale,
   validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return ValidateBy(
+): MemberDecorator {
+  return namedValidateBy(
+    '@IsAlphanumeric()',
     {
       name: IS_ALPHANUMERIC,
       constraints: [locale],
       validator: {
-        validate: (value, args): boolean => isAlphanumeric(value, args?.constraints[0]),
+        validate: (value): boolean => isAlphanumeric(value, locale),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain only letters and numbers',
           validationOptions

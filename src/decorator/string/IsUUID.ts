@@ -1,7 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isUuidValidator from 'validator/lib/isUUID';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isUuidValidatorModule from 'validator/lib/isUUID.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isUuidValidator = /* @__PURE__ */ fromModule(isUuidValidatorModule);
 
 export const IS_UUID = 'isUuid';
 
@@ -28,13 +33,14 @@ export function isUUID(value: unknown, version?: IsUUIDVersion): boolean {
  * If given value is not a string, then it returns false.
  * Supports single version or array of versions.
  */
-export function IsUUID(version?: IsUUIDVersion, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsUUID(version?: IsUUIDVersion, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsUUID()',
     {
       name: IS_UUID,
       constraints: [version],
       validator: {
-        validate: (value, args): boolean => isUUID(value, args?.constraints[0]),
+        validate: (value): boolean => isUUID(value, version),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a UUID', validationOptions),
       },
     },

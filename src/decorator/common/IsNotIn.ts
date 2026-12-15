@@ -1,5 +1,7 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
 
 export const IS_NOT_IN = 'isNotIn';
 
@@ -13,13 +15,14 @@ export function isNotIn(value: unknown, possibleValues: readonly unknown[]): boo
 /**
  * Checks if given value not in a array of allowed values.
  */
-export function IsNotIn(values: readonly any[], validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsNotIn(values: readonly unknown[], validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsNotIn()',
     {
       name: IS_NOT_IN,
       constraints: [values],
       validator: {
-        validate: (value, args): boolean => isNotIn(value, args?.constraints[0]),
+        validate: (value): boolean => isNotIn(value, values),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property should not be one of the following values: $constraint1',
           validationOptions

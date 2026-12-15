@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isBase58Validator from 'validator/lib/isBase58';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isBase58ValidatorModule from 'validator/lib/isBase58.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isBase58Validator = /* @__PURE__ */ fromModule(isBase58ValidatorModule);
 
 export const IS_BASE58 = 'isBase58';
 
@@ -16,12 +21,13 @@ export function isBase58(value: unknown): boolean {
  * Checks if a string is base58 encoded.
  * If given value is not a string, then it returns false.
  */
-export function IsBase58(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsBase58(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsBase58()',
     {
       name: IS_BASE58,
       validator: {
-        validate: (value, args): boolean => isBase58(value),
+        validate: (value): boolean => isBase58(value),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be base58 encoded', validationOptions),
       },
     },

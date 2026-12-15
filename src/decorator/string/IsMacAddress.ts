@@ -1,7 +1,12 @@
-import { ValidationOptions, isValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isMacAddressValidator from 'validator/lib/isMACAddress';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isMacAddressValidatorModule from 'validator/lib/isMACAddress.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isMacAddressValidator = /* @__PURE__ */ fromModule(isMacAddressValidatorModule);
 
 export const IS_MAC_ADDRESS = 'isMacAddress';
 
@@ -18,25 +23,16 @@ export function isMACAddress(value: unknown, options?: ValidatorJS.IsMACAddressO
  * If given value is not a string, then it returns false.
  */
 export function IsMACAddress(
-  optionsArg?: ValidatorJS.IsMACAddressOptions,
-  validationOptionsArg?: ValidationOptions
-): PropertyDecorator;
-export function IsMACAddress(validationOptionsArg?: ValidationOptions): PropertyDecorator;
-export function IsMACAddress(
-  optionsOrValidationOptionsArg?: ValidatorJS.IsMACAddressOptions | ValidationOptions,
-  validationOptionsArg?: ValidationOptions
-): PropertyDecorator {
-  const options = !isValidationOptions(optionsOrValidationOptionsArg) ? optionsOrValidationOptionsArg : undefined;
-  const validationOptions = isValidationOptions(optionsOrValidationOptionsArg)
-    ? optionsOrValidationOptionsArg
-    : validationOptionsArg;
-
-  return ValidateBy(
+  options?: ValidatorJS.IsMACAddressOptions,
+  validationOptions?: ValidationOptions
+): MemberDecorator {
+  return namedValidateBy(
+    '@IsMACAddress()',
     {
       name: IS_MAC_ADDRESS,
       constraints: [options],
       validator: {
-        validate: (value, args): boolean => isMACAddress(value, options),
+        validate: (value): boolean => isMACAddress(value, options),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a MAC Address', validationOptions),
       },
     },

@@ -1,6 +1,12 @@
-import * as validator from 'validator';
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
+import type * as ValidatorJS from 'validator';
+import * as isStrongPasswordValidatorModule from 'validator/lib/isStrongPassword.js';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isStrongPasswordValidator = /* @__PURE__ */ fromModule(isStrongPasswordValidatorModule);
 
 export const IS_STRONG_PASSWORD = 'isStrongPassword';
 
@@ -8,7 +14,7 @@ export const IS_STRONG_PASSWORD = 'isStrongPassword';
  * Options to be passed to IsStrongPassword decorator.
  */
 export type IsStrongPasswordOptions = Pick<
-  validator.StrongPasswordOptions,
+  ValidatorJS.StrongPasswordOptions,
   'minLength' | 'minLowercase' | 'minUppercase' | 'minNumbers' | 'minSymbols'
 >;
 
@@ -17,7 +23,7 @@ export type IsStrongPasswordOptions = Pick<
  * If given value is not a string, then it returns false.
  */
 export function isStrongPassword(value: unknown, options?: IsStrongPasswordOptions): boolean {
-  return typeof value === 'string' && validator.isStrongPassword(value, options);
+  return typeof value === 'string' && isStrongPasswordValidator(value, options);
 }
 
 /**
@@ -27,13 +33,14 @@ export function isStrongPassword(value: unknown, options?: IsStrongPasswordOptio
 export function IsStrongPassword(
   options?: IsStrongPasswordOptions,
   validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return ValidateBy(
+): MemberDecorator {
+  return namedValidateBy(
+    '@IsStrongPassword()',
     {
       name: IS_STRONG_PASSWORD,
       constraints: [options],
       validator: {
-        validate: (value, args): boolean => isStrongPassword(value, args.constraints[0]),
+        validate: (value): boolean => isStrongPassword(value, options),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property is not strong enough', validationOptions),
       },
     },

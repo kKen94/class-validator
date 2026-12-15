@@ -1,7 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isIdentityCardValidator from 'validator/lib/isIdentityCard';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isIdentityCardValidatorModule from 'validator/lib/isIdentityCard.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isIdentityCardValidator = /* @__PURE__ */ fromModule(isIdentityCardValidatorModule);
 
 export const IS_IDENTITY_CARD = 'isIdentityCard';
 
@@ -11,7 +16,7 @@ export const IS_IDENTITY_CARD = 'isIdentityCard';
  * Defaults to 'any'.
  * If given value is not a string, then it returns false.
  */
-export function isIdentityCard(value: unknown, locale: ValidatorJS.IdentityCardLocale): boolean {
+export function isIdentityCard(value: unknown, locale: 'any' | ValidatorJS.IdentityCardLocale = 'any'): boolean {
   return typeof value === 'string' && isIdentityCardValidator(value, locale);
 }
 
@@ -22,15 +27,16 @@ export function isIdentityCard(value: unknown, locale: ValidatorJS.IdentityCardL
  * If given value is not a string, then it returns false.
  */
 export function IsIdentityCard(
-  locale?: ValidatorJS.IdentityCardLocale,
+  locale?: 'any' | ValidatorJS.IdentityCardLocale,
   validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return ValidateBy(
+): MemberDecorator {
+  return namedValidateBy(
+    '@IsIdentityCard()',
     {
       name: IS_IDENTITY_CARD,
       constraints: [locale],
       validator: {
-        validate: (value, args): boolean => isIdentityCard(value, args?.constraints[0]),
+        validate: (value): boolean => isIdentityCard(value, locale),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a identity card number',
           validationOptions

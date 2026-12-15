@@ -1,8 +1,18 @@
-import { Contains, IsDefined, MinLength, ValidateNested, ValidatePromise } from '../../src/decorator/decorators';
-import { Validator } from '../../src/validation/Validator';
+import {
+  Contains,
+  IsDefined,
+  MinLength,
+  Validate,
+  ValidateNested,
+  ValidatePromise,
+  ValidatorConstraint,
+} from '../../src/decorator/decorators';
 import { ValidationTypes } from '../../src/validation/ValidationTypes';
+import { validate, validateOrReject } from '../../src';
+import type { ValidatorConstraintInterface } from '../../src';
 
-const validator = new Validator();
+// The errors expose the validated objects only on request; these tests check which object each error points to.
+const withTarget = { validationError: { target: true } };
 
 describe('promise validation', () => {
   it('should not validate missing nested objects', () => {
@@ -26,7 +36,7 @@ describe('promise validation', () => {
     const model: any = new MyClass();
     model.title = 'helo';
 
-    return validator.validate(model).then(errors => {
+    return validate(model, withTarget).then(errors => {
       expect(errors[1].target).toEqual(model);
       expect(errors[1].value).toBeUndefined();
       expect(errors[1].property).toEqual('mySubClass');
@@ -64,7 +74,7 @@ describe('promise validation', () => {
     mySubClasses[0].name = 'my';
     mySubClasses[1].name = 'not-short';
     model.mySubClasses = Promise.resolve(mySubClasses);
-    return validator.validate(model).then(errors => {
+    return validate(model, withTarget).then(errors => {
       return Promise.all([model.mySubClass, model.mySubClasses]).then(([modelMySubClass, modelMySubClasses]) => {
         expect(errors.length).toEqual(3);
 
@@ -117,7 +127,7 @@ describe('promise validation', () => {
     const model = new MyClass();
     model.mySubClass = 'invalidnested object' as any;
 
-    return validator.validate(model).then(errors => {
+    return validate(model, withTarget).then(errors => {
       expect(errors[0].target).toEqual(model);
       expect(errors[0].property).toEqual('mySubClass');
       expect(errors[0].children.length).toEqual(0);
@@ -139,7 +149,7 @@ describe('promise validation', () => {
     const model = new MyClass();
     model.arrProperty = Promise.resolve(['one']);
 
-    return validator.validate(model).then(errors => {
+    return validate(model, withTarget).then(errors => {
       return Promise.all([model.arrProperty]).then(([modelArrProperty]) => {
         expect(errors.length).toEqual(1);
 
@@ -151,5 +161,119 @@ describe('promise validation', () => {
         expect(errors[0].value).toEqual(modelArrProperty);
       });
     });
+  });
+});
+
+describe('validate with async work', () => {
+  const later = <T>(value: T, ms = 10): Promise<T> => new Promise(resolve => setTimeout(() => resolve(value), ms));
+
+  it('rejects, instead of throwing, when a validator throws', async () => {
+    @ValidatorConstraint({ name: 'broken' })
+    class Broken implements ValidatorConstraintInterface {
+      validate(): boolean {
+        throw new Error('boom');
+      }
+    }
+
+    class Post {
+      @Validate(Broken)
+      title = 'x';
+    }
+
+    let validation: Promise<unknown> | undefined;
+    expect(() => (validation = validate(new Post()))).not.toThrow();
+    await expect(validation).rejects.toThrow(new Error('boom'));
+
+    let rejection: Promise<unknown> | undefined;
+    expect(() => (rejection = validateOrReject(new Post()))).not.toThrow();
+    await expect(rejection).rejects.toThrow(new Error('boom'));
+  });
+
+  it('settles every async validator before it rejects with the error of a validator that throws', async () => {
+    let slowDone = false;
+
+    @ValidatorConstraint({ name: 'slow', async: true })
+    class Slow implements ValidatorConstraintInterface {
+      async validate(): Promise<boolean> {
+        await later(true);
+        slowDone = true;
+        return true;
+      }
+    }
+
+    @ValidatorConstraint({ name: 'broken' })
+    class Broken implements ValidatorConstraintInterface {
+      validate(): boolean {
+        throw new Error('boom');
+      }
+    }
+
+    class Post {
+      @Validate(Slow)
+      slug = 'x';
+
+      @Validate(Broken)
+      title = 'x';
+    }
+
+    await expect(validate(new Post())).rejects.toThrow(new Error('boom'));
+    expect(slowDone).toBe(true);
+  });
+
+  it('waits for the async validators of the values that @ValidatePromise resolves', async () => {
+    @ValidatorConstraint({ name: 'slowFalse', async: true })
+    class SlowFalse implements ValidatorConstraintInterface {
+      validate(): Promise<boolean> {
+        return later(false);
+      }
+    }
+
+    class Child {
+      @Validate(SlowFalse)
+      code = 'x';
+    }
+
+    class Parent {
+      @ValidatePromise()
+      @ValidateNested()
+      child = Promise.resolve(new Child());
+    }
+
+    const errors = await validate(new Parent());
+
+    expect(errors.map(error => error.property)).toEqual(['child']);
+    expect(errors[0].children.map(error => [error.property, error.constraints])).toEqual([['code', { slowFalse: '' }]]);
+  });
+
+  it('settles every async validator before it rejects with the error of the first one that failed', async () => {
+    let slowDone = false;
+
+    @ValidatorConstraint({ name: 'failsAtOnce', async: true })
+    class FailsAtOnce implements ValidatorConstraintInterface {
+      validate(): Promise<boolean> {
+        return Promise.reject(new Error('lookup failed'));
+      }
+    }
+
+    @ValidatorConstraint({ name: 'slow', async: true })
+    class Slow implements ValidatorConstraintInterface {
+      async validate(): Promise<boolean> {
+        await later(true);
+        slowDone = true;
+        return true;
+      }
+    }
+
+    class Post {
+      @Validate(FailsAtOnce)
+      title = 'x';
+
+      @Validate(Slow)
+      slug = 'x';
+    }
+
+    await expect(validate(new Post())).rejects.toThrow(new Error('lookup failed'));
+    // No validator of this validation runs on after it settles, where it could add to errors already returned.
+    expect(slowDone).toBe(true);
   });
 });

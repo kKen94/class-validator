@@ -1,0 +1,10 @@
+{
+  // Type tests. tsc checks them with the strict settings of the library, as users with strict projects compile
+  // against its types; nothing runs them. Each line under @ts-expect-error must fail to compile.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "../.."
+  },
+  "include": ["./**/*.ts"]
+}

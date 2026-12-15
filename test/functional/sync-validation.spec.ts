@@ -1,36 +1,38 @@
-import { Validator } from '../../src/validation/Validator';
-import { ValidationArguments } from '../../src/validation/ValidationArguments';
 import { registerDecorator } from '../../src/register-decorator';
 import { ValidationOptions } from '../../src/decorator/ValidationOptions';
-import { ValidatorConstraint, Validate, IsNotEmpty } from '../../src/decorator/decorators';
+import {
+  ValidatorConstraint,
+  Validate,
+  IsNotEmpty,
+  MinLength,
+  ValidateBy,
+  ValidatePromise,
+} from '../../src/decorator/decorators';
 import { ValidatorConstraintInterface } from '../../src/validation/ValidatorConstraintInterface';
-
-const validator = new Validator();
+import { validate, validateSync } from '../../src';
 
 describe('sync validation should ignore async validation constraints', () => {
   @ValidatorConstraint({ name: 'isShortenThan', async: true })
   class IsShortenThanConstraint implements ValidatorConstraintInterface {
-    validate(value: any, args: ValidationArguments): Promise<boolean> {
+    validate(): Promise<boolean> {
       return Promise.resolve(false);
     }
   }
 
   function IsLonger(property: string, validationOptions?: ValidationOptions) {
-    return function (object: object, propertyName: string): void {
-      registerDecorator({
-        target: object.constructor,
-        propertyName: propertyName,
-        options: validationOptions,
+    return ValidateBy(
+      {
         constraints: [property],
         async: true,
         name: 'isLonger',
         validator: {
-          validate(value: any, args: ValidationArguments): Promise<boolean> {
+          validate(): Promise<boolean> {
             return Promise.resolve(false);
           },
         },
-      });
-    };
+      },
+      validationOptions
+    );
   }
 
   class SecondClass {
@@ -53,18 +55,116 @@ describe('sync validation should ignore async validation constraints', () => {
     model.firstName = 'such validation may lead';
     model.firstName = 'to recursion';
     model.name = 'Umed';
-    const errors = validator.validateSync(model);
+    const errors = validateSync(model);
     expect(errors.length).toEqual(0);
   });
 
-  it('should ignore async validations and validate only sync validation types', () => {
+  it('should ignore async validations and report the sync validations that fail', () => {
     expect.assertions(2);
     const model = new SecondClass();
     model.firstName = 'such validation may lead';
     model.firstName = 'to recursion';
     model.name = '';
-    const errors = validator.validateSync(model);
+    const errors = validateSync(model);
     expect(errors.length).toEqual(1);
     expect(errors[0].constraints).toEqual({ isNotEmpty: 'name should not be empty' });
+  });
+});
+
+// validateSync cannot wait for a promise, so a validator that returns one must be declared async to be skipped.
+describe('validateSync with validators that return promises', () => {
+  // An unhandled rejection fails the running test once the event loop turns.
+  const nextTurn = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
+
+  it('skips the validator of ValidateBy declared async, which validate runs', async () => {
+    let calls = 0;
+    class Account {
+      @ValidateBy({
+        name: 'isFreeHandle',
+        async: true,
+        validator: {
+          validate: (): Promise<boolean> => {
+            calls++;
+            return Promise.resolve(false);
+          },
+        },
+      })
+      handle = 'taken';
+    }
+
+    expect(validateSync(new Account())).toEqual([]);
+    expect(calls).toBe(0);
+
+    const errors = await validate(new Account());
+    expect(errors.map(error => error.constraints)).toEqual([{ isFreeHandle: '' }]);
+    expect(calls).toBe(1);
+  });
+
+  it('throws for a constraint class that returns a promise without being declared async', async () => {
+    @ValidatorConstraint({ name: 'lookup' })
+    class Lookup implements ValidatorConstraintInterface {
+      validate(): Promise<boolean> {
+        return Promise.reject(new Error('db down'));
+      }
+    }
+
+    class Account {
+      @Validate(Lookup)
+      name = 'root';
+    }
+
+    expect(() => validateSync(new Account())).toThrow(
+      new Error(
+        'The lookup validator of Account.name returned a promise in validateSync. ' +
+          'Declare it with async: true, so that validateSync skips it, or use validate().'
+      )
+    );
+    // The rejection of the dropped promise must not surface as an unhandled rejection.
+    await nextTurn();
+  });
+
+  it('throws for a validator object that returns a promise without being declared async', () => {
+    class Account {
+      name = 'root';
+    }
+    registerDecorator({
+      name: 'isFreeName',
+      target: Account,
+      propertyName: 'name',
+      validator: { validate: () => Promise.resolve(false) },
+    });
+
+    expect(() => validateSync(new Account())).toThrow(/^The isFreeName validator of Account\.name returned a promise/);
+  });
+
+  it('throws for a validator that returns promises for the items of a collection', async () => {
+    class Account {
+      names = ['root', 'admin'];
+    }
+    registerDecorator({
+      name: 'isFreeName',
+      target: Account,
+      propertyName: 'names',
+      options: { each: true },
+      validator: { validate: (name: string) => (name === 'root' ? Promise.reject(new Error('db down')) : true) },
+    });
+
+    expect(() => validateSync(new Account())).toThrow(/^The isFreeName validator of Account\.names returned a promise/);
+    await nextTurn();
+  });
+
+  it('leaves the value of a @ValidatePromise property alone, so that its rejection stays with its owner', async () => {
+    const title = Promise.reject(new Error('not found'));
+    // The owner of the promise handles its rejection; a promise derived from it by the library would not be handled.
+    title.catch(() => undefined);
+
+    class Post {
+      @ValidatePromise()
+      @MinLength(5)
+      title = title;
+    }
+
+    expect(validateSync(new Post())).toEqual([]);
+    await nextTurn();
   });
 });

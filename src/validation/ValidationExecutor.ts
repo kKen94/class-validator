@@ -1,437 +1,380 @@
-import { Validator } from './Validator';
-import { ValidationError } from './ValidationError';
-import { ValidationMetadata } from '../metadata/ValidationMetadata';
-import { ValidatorOptions } from './ValidatorOptions';
-import { ValidationTypes } from './ValidationTypes';
-import { ConstraintMetadata } from '../metadata/ConstraintMetadata';
-import { ValidationArguments } from './ValidationArguments';
-import { ValidationUtils } from './ValidationUtils';
-import { isPromise, convertToArray } from '../utils';
-import { getMetadataStorage } from '../metadata/MetadataStorage';
+import type { AnyClass, ClassConstructor } from '../class-constructor.type.js';
+import { getFromContainer } from '../container.js';
+import { getMetadataStorage } from '../metadata/MetadataStorage.js';
+import type { ValidationMetadata } from '../metadata/ValidationMetadata.js';
+import { classOf, convertToArray, isPromise } from '../utils/index.js';
+import type { ValidationArguments } from './ValidationArguments.js';
+import { ValidationError } from './ValidationError.js';
+import { ValidationTypes } from './ValidationTypes.js';
+import { replaceMessageSpecialTokens } from './ValidationUtils.js';
+import type { ValidatorConstraintInterface } from './ValidatorConstraintInterface.js';
+import type { ValidatorOptions } from './ValidatorOptions.js';
 
 /**
- * Executes validation over given object.
+ * The objects and collections whose validation is in progress, from the innermost one up to the root. A nested value
+ * found among them closes a cycle. A path, unlike a set of every object seen, still validates an object that two
+ * properties share at both places.
+ */
+interface Path {
+  readonly value: object;
+  readonly parent: Path | undefined;
+}
+
+/** The condition of `@ValidateIf` and `@IsOptional`, kept as the first constraint of their rule. */
+type Condition = (object: object, value: unknown) => boolean;
+
+/**
+ * The rules by property of an object whose class has none. Without a prototype, keys such as `constructor` find no
+ * rules either.
+ */
+const NO_RULES = Object.freeze(Object.create(null) as Record<string, ValidationMetadata[]>);
+
+function isInPath(path: Path | undefined, value: object): boolean {
+  for (let node = path; node !== undefined; node = node.parent) if (node.value === value) return true;
+  return false;
+}
+
+function isCollection(value: unknown): value is unknown[] | Set<unknown> | Map<unknown, unknown> {
+  return Array.isArray(value) || value instanceof Set || value instanceof Map;
+}
+
+function hasConstraints(error: ValidationError): boolean {
+  return error.constraints !== undefined && Object.keys(error.constraints).length > 0;
+}
+
+function argumentsOf(object: object, value: unknown, metadata: ValidationMetadata): ValidationArguments {
+  return {
+    targetName: classOf(object)?.name ?? '',
+    property: metadata.propertyName,
+    object,
+    value,
+    constraints: metadata.constraints,
+  };
+}
+
+/**
+ * Removes the errors of the values that passed, and the empty constraints of those whose nested values failed.
+ */
+export function stripEmptyErrors(errors: ValidationError[]): ValidationError[] {
+  return errors.filter(error => {
+    if (error.children) error.children = stripEmptyErrors(error.children);
+    if (error.constraints && Object.keys(error.constraints).length > 0) return true;
+    // Most errors belong to values that passed, and go as they are: deleting a key of each would turn it into a slow
+    // dictionary object, which made validation a third slower.
+    if (!error.children?.length) return false;
+    delete error.constraints;
+    return true;
+  });
+}
+
+/**
+ * One validation of an object and of the values nested in it.
  */
 export class ValidationExecutor {
-  // -------------------------------------------------------------------------
-  // Properties
-  // -------------------------------------------------------------------------
+  readonly #storage = getMetadataStorage();
+  readonly #options: ValidatorOptions;
+  /** Set for validateSync, which skips async validators and the values of `@ValidatePromise` properties. */
+  readonly #sync: boolean;
+  readonly #exposeTarget: boolean;
+  readonly #exposeValue: boolean;
+  /** The work that validate waits for: async validators, and the values of `@ValidatePromise` properties. */
+  readonly #pending: Promise<void>[] = [];
+  /** The first error thrown by pending work. */
+  #failure: { reason: unknown } | undefined;
 
-  awaitingPromises: Promise<any>[] = [];
-  ignoreAsyncValidations: boolean = false;
+  constructor(options: ValidatorOptions | undefined, sync: boolean) {
+    this.#options = options ?? {};
+    this.#sync = sync;
+    const { target, value } = this.#options.validationError ?? {};
+    this.#exposeTarget = target ?? false;
+    this.#exposeValue = value ?? true;
+  }
 
-  // -------------------------------------------------------------------------
-  // Private Properties
-  // -------------------------------------------------------------------------
+  /**
+   * Validates a value and returns the list that receives its errors. The errors of async validators arrive by the
+   * time settled resolves.
+   */
+  execute(value: unknown): ValidationError[] {
+    const errors: ValidationError[] = [];
+    this.#validateObject(value, errors, undefined);
+    return errors;
+  }
 
-  private metadataStorage = getMetadataStorage();
+  /**
+   * Waits for the pending work, including the work it starts, and then throws the first error that it threw.
+   */
+  async settled(): Promise<void> {
+    while (this.#pending.length > 0) await Promise.all(this.#pending.splice(0));
+    if (this.#failure) throw this.#failure.reason;
+  }
 
-  // -------------------------------------------------------------------------
-  // Constructor
-  // -------------------------------------------------------------------------
-
-  constructor(private validator: Validator, private validatorOptions?: ValidatorOptions) {}
-
-  // -------------------------------------------------------------------------
-  // Public Methods
-  // -------------------------------------------------------------------------
-
-  execute(object: object, targetSchema: string, validationErrors: ValidationError[]): void {
-    /**
-     * If there is no metadata registered it means possibly the dependencies are not flatterned and
-     * more than one instance is used.
-     *
-     * TODO: This needs proper handling, forcing to use the same container or some other proper solution.
-     */
-    if (!this.metadataStorage.hasValidationMetaData && this.validatorOptions?.enableDebugMessages === true) {
-      console.warn(
-        `No validation metadata found. No validation will be  performed. There are multiple possible reasons:\n` +
-          `  - There may be multiple class-validator versions installed. You will need to flatten your dependencies to fix the issue.\n` +
-          `  - This validation runs before any file with validation decorator was parsed by NodeJS.`
-      );
-    }
-
-    const groups = this.validatorOptions ? this.validatorOptions.groups : undefined;
-    const strictGroups = (this.validatorOptions && this.validatorOptions.strictGroups) || false;
-    const always = (this.validatorOptions && this.validatorOptions.always) || false;
-    /** Forbid unknown values are turned on by default and any other value than false will enable it. */
-    const forbidUnknownValues =
-      this.validatorOptions?.forbidUnknownValues === undefined || this.validatorOptions.forbidUnknownValues !== false;
-
-    const targetMetadatas = this.metadataStorage.getTargetValidationMetadatas(
-      object.constructor,
-      targetSchema,
-      always,
-      strictGroups,
-      groups
+  #defer(work: Promise<void>): void {
+    // The rejection is kept for settled, so that work nobody waits for, after a validator threw, is never unhandled.
+    this.#pending.push(
+      work.catch((reason: unknown) => {
+        this.#failure ??= { reason };
+      })
     );
-    const groupedMetadatas = this.metadataStorage.groupByPropertyName(targetMetadatas);
+  }
 
-    if (forbidUnknownValues && !targetMetadatas.length) {
-      const validationError = new ValidationError();
+  /**
+   * The rules of a class for the groups of this validation, or undefined when neither the class nor its ancestors
+   * have rules. A class whose rules all belong to other groups is known, and has nothing to check.
+   */
+  #rulesOf(target: AnyClass): ValidationMetadata[] | undefined {
+    const { groups, always = false, strictGroups = false } = this.#options;
+    const metadatas = this.#storage.getTargetValidationMetadatas(target, always, strictGroups, groups);
+    if (metadatas.length > 0 || this.#storage.getTargetValidationMetadatas(target, false, false).length > 0) {
+      return metadatas;
+    }
+    return undefined;
+  }
 
+  #validateObject(value: unknown, errors: ValidationError[], parent: Path | undefined): void {
+    const target = classOf(value);
+    const metadatas = target === undefined ? undefined : this.#rulesOf(target);
+    if (metadatas === undefined) {
+      if (this.#options.forbidUnknownValues !== false) errors.push(this.#unknownValueError(value));
+      // Without the unknown value error, the whitelist still applies: no property of such an object has rules.
+      else if (this.#options.whitelist && typeof value === 'object' && value !== null) {
+        this.#whitelist(value as Record<string, unknown>, NO_RULES, errors);
+      }
+      return;
+    }
+
+    // classOf found a class, so the value is an object.
+    const object = value as Record<string, unknown>;
+    const path: Path = { value: object, parent };
+    const byProperty = this.#storage.groupByPropertyName(metadatas);
+    if (this.#options.whitelist) this.#whitelist(object, byProperty, errors);
+
+    for (const [propertyName, propertyMetadatas] of Object.entries(byProperty)) {
+      const propertyValue = object[propertyName];
       if (
-        !this.validatorOptions ||
-        !this.validatorOptions.validationError ||
-        this.validatorOptions.validationError.target === undefined ||
-        this.validatorOptions.validationError.target === true
-      )
-        validationError.target = object;
-
-      validationError.value = undefined;
-      validationError.property = undefined;
-      validationError.children = [];
-      validationError.constraints = { unknownValue: 'an unknown value was passed to the validate function' };
-
-      validationErrors.push(validationError);
-
-      return;
-    }
-
-    if (this.validatorOptions && this.validatorOptions.whitelist)
-      this.whitelist(object, groupedMetadatas, validationErrors);
-
-    // General validation
-    Object.keys(groupedMetadatas).forEach(propertyName => {
-      const value = (object as any)[propertyName];
-      const definedMetadatas = groupedMetadatas[propertyName].filter(
-        metadata => metadata.type === ValidationTypes.IS_DEFINED
-      );
-      const metadatas = groupedMetadatas[propertyName].filter(
-        metadata => metadata.type !== ValidationTypes.IS_DEFINED && metadata.type !== ValidationTypes.WHITELIST
-      );
-
-      if (
-        value instanceof Promise &&
-        metadatas.find(metadata => metadata.type === ValidationTypes.PROMISE_VALIDATION)
+        propertyValue instanceof Promise &&
+        propertyMetadatas.some(metadata => metadata.type === ValidationTypes.PROMISE_VALIDATION)
       ) {
-        this.awaitingPromises.push(
-          value.then(resolvedValue => {
-            this.performValidations(object, resolvedValue, propertyName, definedMetadatas, metadatas, validationErrors);
-          })
-        );
-      } else {
-        this.performValidations(object, value, propertyName, definedMetadatas, metadatas, validationErrors);
-      }
-    });
-  }
-
-  whitelist(
-    object: any,
-    groupedMetadatas: { [propertyName: string]: ValidationMetadata[] },
-    validationErrors: ValidationError[]
-  ): void {
-    const notAllowedProperties: string[] = [];
-
-    Object.keys(object).forEach(propertyName => {
-      // does this property have no metadata?
-      if (!groupedMetadatas[propertyName] || groupedMetadatas[propertyName].length === 0)
-        notAllowedProperties.push(propertyName);
-    });
-
-    if (notAllowedProperties.length > 0) {
-      if (this.validatorOptions && this.validatorOptions.forbidNonWhitelisted) {
-        // throw errors
-        notAllowedProperties.forEach(property => {
-          const validationError: ValidationError = this.generateValidationError(object, object[property], property);
-          validationError.constraints = { [ValidationTypes.WHITELIST]: `property ${property} should not exist` };
-          validationError.children = undefined;
-          validationErrors.push(validationError);
-        });
-      } else {
-        // strip non allowed properties
-        notAllowedProperties.forEach(property => delete object[property]);
-      }
-    }
-  }
-
-  stripEmptyErrors(errors: ValidationError[]): ValidationError[] {
-    return errors.filter(error => {
-      if (error.children) {
-        error.children = this.stripEmptyErrors(error.children);
-      }
-
-      if (Object.keys(error.constraints).length === 0) {
-        if (error.children.length === 0) {
-          return false;
-        } else {
-          delete error.constraints;
-        }
-      }
-
-      return true;
-    });
-  }
-
-  // -------------------------------------------------------------------------
-  // Private Methods
-  // -------------------------------------------------------------------------
-
-  private performValidations(
-    object: any,
-    value: any,
-    propertyName: string,
-    definedMetadatas: ValidationMetadata[],
-    metadatas: ValidationMetadata[],
-    validationErrors: ValidationError[]
-  ): void {
-    const customValidationMetadatas = metadatas.filter(metadata => metadata.type === ValidationTypes.CUSTOM_VALIDATION);
-    const nestedValidationMetadatas = metadatas.filter(metadata => metadata.type === ValidationTypes.NESTED_VALIDATION);
-    const conditionalValidationMetadatas = metadatas.filter(
-      metadata => metadata.type === ValidationTypes.CONDITIONAL_VALIDATION
-    );
-
-    const validationError = this.generateValidationError(object, value, propertyName);
-    validationErrors.push(validationError);
-
-    const canValidate = this.conditionalValidations(object, value, conditionalValidationMetadatas);
-    if (!canValidate) {
-      return;
-    }
-
-    // handle IS_DEFINED validation type the special way - it should work no matter skipUndefinedProperties/skipMissingProperties is set or not
-    this.customValidations(object, value, definedMetadatas, validationError);
-    this.mapContexts(object, value, definedMetadatas, validationError);
-
-    if (value === undefined && this.validatorOptions && this.validatorOptions.skipUndefinedProperties === true) {
-      return;
-    }
-
-    if (value === null && this.validatorOptions && this.validatorOptions.skipNullProperties === true) {
-      return;
-    }
-
-    if (
-      (value === null || value === undefined) &&
-      this.validatorOptions &&
-      this.validatorOptions.skipMissingProperties === true
-    ) {
-      return;
-    }
-
-    this.customValidations(object, value, customValidationMetadatas, validationError);
-    this.nestedValidations(value, nestedValidationMetadatas, validationError);
-
-    this.mapContexts(object, value, metadatas, validationError);
-    this.mapContexts(object, value, customValidationMetadatas, validationError);
-  }
-
-  private generateValidationError(object: object, value: any, propertyName: string): ValidationError {
-    const validationError = new ValidationError();
-
-    if (
-      !this.validatorOptions ||
-      !this.validatorOptions.validationError ||
-      this.validatorOptions.validationError.target === undefined ||
-      this.validatorOptions.validationError.target === true
-    )
-      validationError.target = object;
-
-    if (
-      !this.validatorOptions ||
-      !this.validatorOptions.validationError ||
-      this.validatorOptions.validationError.value === undefined ||
-      this.validatorOptions.validationError.value === true
-    )
-      validationError.value = value;
-
-    validationError.property = propertyName;
-    validationError.children = [];
-    validationError.constraints = {};
-
-    return validationError;
-  }
-
-  private conditionalValidations(object: object, value: any, metadatas: ValidationMetadata[]): ValidationMetadata[] {
-    return metadatas
-      .map(metadata => metadata.constraints[0](object, value))
-      .reduce((resultA, resultB) => resultA && resultB, true);
-  }
-
-  private customValidations(object: object, value: any, metadatas: ValidationMetadata[], error: ValidationError): void {
-    metadatas.forEach(metadata => {
-      const getValidationArguments = () => {
-        const validationArguments: ValidationArguments = {
-          targetName: object.constructor ? (object.constructor as any).name : undefined,
-          property: metadata.propertyName,
-          object: object,
-          value: value,
-          constraints: metadata.constraints,
-        };
-        return validationArguments;
-      };
-      if (metadata.validateIf) {
-        const shouldValidate = metadata.validateIf(object, value);
-        if (!shouldValidate) return;
-      }
-      this.metadataStorage.getTargetValidatorConstraints(metadata.constraintCls).forEach(customConstraintMetadata => {
-        if (customConstraintMetadata.async && this.ignoreAsyncValidations) return;
-        if (
-          this.validatorOptions &&
-          this.validatorOptions.stopAtFirstError &&
-          Object.keys(error.constraints || {}).length > 0
-        )
-          return;
-
-        const validationArguments = getValidationArguments();
-
-        if (!metadata.each || !(Array.isArray(value) || value instanceof Set || value instanceof Map)) {
-          const validatedValue = customConstraintMetadata.instance.validate(value, validationArguments);
-          if (isPromise(validatedValue)) {
-            const promise = validatedValue.then(isValid => {
-              if (!isValid) {
-                const [type, message] = this.createValidationError(object, value, metadata, customConstraintMetadata);
-                error.constraints[type] = message;
-                if (metadata.context) {
-                  if (!error.contexts) {
-                    error.contexts = {};
-                  }
-                  error.contexts[type] = Object.assign(error.contexts[type] || {}, metadata.context);
-                }
-              }
-            });
-            this.awaitingPromises.push(promise);
-          } else {
-            if (!validatedValue) {
-              const [type, message] = this.createValidationError(object, value, metadata, customConstraintMetadata);
-              error.constraints[type] = message;
-            }
-          }
-
-          return;
-        }
-
-        // convert set and map into array
-        const arrayValue = convertToArray(value);
-        // Validation needs to be applied to each array item
-        const validatedSubValues = arrayValue.map((subValue: any) =>
-          customConstraintMetadata.instance.validate(subValue, validationArguments)
-        );
-        const validationIsAsync = validatedSubValues.some((validatedSubValue: boolean | Promise<boolean>) =>
-          isPromise(validatedSubValue)
-        );
-
-        if (validationIsAsync) {
-          // Wrap plain values (if any) in promises, so that all are async
-          const asyncValidatedSubValues = validatedSubValues.map((validatedSubValue: boolean | Promise<boolean>) =>
-            isPromise(validatedSubValue) ? validatedSubValue : Promise.resolve(validatedSubValue)
+        // validateSync cannot wait for the value, so it leaves the property out.
+        if (!this.#sync) {
+          this.#defer(
+            propertyValue.then((resolved: unknown) => {
+              this.#validateProperty(object, resolved, propertyName, propertyMetadatas, errors, path);
+            })
           );
-          const asyncValidationIsFinishedPromise = Promise.all(asyncValidatedSubValues).then(
-            (flatValidatedValues: boolean[]) => {
-              const validationResult = flatValidatedValues.every((isValid: boolean) => isValid);
-              if (!validationResult) {
-                const [type, message] = this.createValidationError(object, value, metadata, customConstraintMetadata);
-                error.constraints[type] = message;
-                if (metadata.context) {
-                  if (!error.contexts) {
-                    error.contexts = {};
-                  }
-                  error.contexts[type] = Object.assign(error.contexts[type] || {}, metadata.context);
-                }
-              }
-            }
-          );
-
-          this.awaitingPromises.push(asyncValidationIsFinishedPromise);
-
-          return;
         }
-
-        const validationResult = validatedSubValues.every((isValid: boolean) => isValid);
-        if (!validationResult) {
-          const [type, message] = this.createValidationError(object, value, metadata, customConstraintMetadata);
-          error.constraints[type] = message;
-        }
-      });
-    });
-  }
-
-  private nestedValidations(value: any, metadatas: ValidationMetadata[], error: ValidationError): void {
-    if (value === void 0) {
-      return;
-    }
-
-    metadatas.forEach(metadata => {
-      if (metadata.type !== ValidationTypes.NESTED_VALIDATION && metadata.type !== ValidationTypes.PROMISE_VALIDATION) {
-        return;
-      } else if (
-        this.validatorOptions &&
-        this.validatorOptions.stopAtFirstError &&
-        Object.keys(error.constraints || {}).length > 0
-      ) {
-        return;
-      }
-
-      if (Array.isArray(value) || value instanceof Set || value instanceof Map) {
-        // Treats Set as an array - as index of Set value is value itself and it is common case to have Object as value
-        const arrayLikeValue = value instanceof Set ? Array.from(value) : value;
-        arrayLikeValue.forEach((subValue: any, index: any) => {
-          this.performValidations(value, subValue, index.toString(), [], metadatas, error.children);
-        });
-      } else if (value instanceof Object) {
-        const targetSchema = typeof metadata.target === 'string' ? metadata.target : metadata.target.name;
-        this.execute(value, targetSchema, error.children);
       } else {
-        const [type, message] = this.createValidationError(metadata.target as object, value, metadata);
-        error.constraints[type] = message;
+        this.#validateProperty(object, propertyValue, propertyName, propertyMetadatas, errors, path);
       }
-    });
+    }
   }
 
-  private mapContexts(object: object, value: any, metadatas: ValidationMetadata[], error: ValidationError): void {
-    return metadatas.forEach(metadata => {
-      if (metadata.context) {
-        let customConstraint;
-        if (metadata.type === ValidationTypes.CUSTOM_VALIDATION) {
-          const customConstraints = this.metadataStorage.getTargetValidatorConstraints(metadata.constraintCls);
-          customConstraint = customConstraints[0];
-        }
-
-        const type = this.getConstraintType(metadata, customConstraint);
-
-        if (error.constraints[type]) {
-          if (!error.contexts) {
-            error.contexts = {};
-          }
-
-          error.contexts[type] = Object.assign(error.contexts[type] || {}, metadata.context);
-        }
+  #whitelist(
+    object: Record<string, unknown>,
+    byProperty: Readonly<Record<string, ValidationMetadata[]>>,
+    errors: ValidationError[]
+  ): void {
+    for (const propertyName of Object.keys(object)) {
+      if (propertyName in byProperty) continue;
+      if (this.#options.forbidNonWhitelisted) {
+        const error = this.#propertyError(object, object[propertyName], propertyName);
+        error.constraints = { [ValidationTypes.WHITELIST]: `property ${propertyName} should not exist` };
+        error.children = undefined;
+        errors.push(error);
+      } else {
+        // In strict mode delete throws for a property that cannot be deleted, so that a frozen object fails rather than
+        // keeping it.
+        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- the property is one that no rule names.
+        delete object[propertyName];
       }
-    });
+    }
   }
 
-  private createValidationError(
+  #validateProperty(
     object: object,
-    value: any,
-    metadata: ValidationMetadata,
-    customValidatorMetadata?: ConstraintMetadata
-  ): [string, string] {
-    const targetName = object.constructor ? (object.constructor as any).name : undefined;
-    const type = this.getConstraintType(metadata, customValidatorMetadata);
-    const validationArguments: ValidationArguments = {
-      targetName: targetName,
-      property: metadata.propertyName,
-      object: object,
-      value: value,
-      constraints: metadata.constraints,
-    };
+    value: unknown,
+    propertyName: string,
+    metadatas: ValidationMetadata[],
+    errors: ValidationError[],
+    path: Path
+  ): void {
+    const error = this.#propertyError(object, value, propertyName);
+    errors.push(error);
 
-    let message = metadata.message || '';
-    if (
-      !metadata.message &&
-      (!this.validatorOptions || (this.validatorOptions && !this.validatorOptions.dismissDefaultMessages))
-    ) {
-      if (customValidatorMetadata && customValidatorMetadata.instance.defaultMessage instanceof Function) {
-        message = customValidatorMetadata.instance.defaultMessage(validationArguments);
-      }
-    }
+    // A false condition of @ValidateIf or @IsOptional skips every rule of the property.
+    const conditionsHold = metadatas.every(
+      metadata =>
+        metadata.type !== ValidationTypes.CONDITIONAL_VALIDATION ||
+        (metadata.constraints[0] as Condition)(object, value)
+    );
+    if (!conditionsHold) return;
 
-    const messageString = ValidationUtils.replaceMessageSpecialTokens(message, validationArguments);
-    return [type, messageString];
+    // @IsDefined applies whatever the skip options say.
+    this.#validateRules(object, value, metadatas, ValidationTypes.IS_DEFINED, error);
+    if (this.#skips(value)) return;
+    this.#validateRules(object, value, metadatas, ValidationTypes.CUSTOM_VALIDATION, error);
+    const nested = metadatas.filter(
+      metadata =>
+        metadata.type === ValidationTypes.NESTED_VALIDATION &&
+        (!metadata.validateIf || metadata.validateIf(object, value))
+    );
+    this.#validateNested(object, value, nested, error, path);
   }
 
-  private getConstraintType(metadata: ValidationMetadata, customValidatorMetadata?: ConstraintMetadata): string {
-    const type = customValidatorMetadata && customValidatorMetadata.name ? customValidatorMetadata.name : metadata.type;
-    return type;
+  #skips(value: unknown): boolean {
+    const { skipUndefinedProperties, skipNullProperties, skipMissingProperties } = this.#options;
+    if (value === undefined) return skipUndefinedProperties === true || skipMissingProperties === true;
+    if (value === null) return skipNullProperties === true || skipMissingProperties === true;
+    return false;
+  }
+
+  #validateRules(
+    object: object,
+    value: unknown,
+    metadatas: ValidationMetadata[],
+    type: ValidationTypes,
+    error: ValidationError
+  ): void {
+    for (const metadata of metadatas) {
+      if (metadata.type !== type || (metadata.validateIf && !metadata.validateIf(object, value))) continue;
+      if (metadata.validator) {
+        // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty name gives the type too.
+        this.#check(object, value, metadata, metadata.validator, metadata.name || metadata.type, metadata.async, error);
+      } else if (metadata.constraintCls) {
+        for (const constraint of this.#storage.getTargetValidatorConstraints(metadata.constraintCls)) {
+          this.#check(
+            object,
+            value,
+            metadata,
+            constraint.target,
+            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty name gives the type too.
+            constraint.name || metadata.type,
+            constraint.async,
+            error
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * Runs a validator on a value, or on each item of a collection for a rule with `each`, and records a failure under
+   * the key. A constraint class is resolved through the container only here, so that the container is not asked for
+   * the rules that are skipped.
+   */
+  #check(
+    object: object,
+    value: unknown,
+    metadata: ValidationMetadata,
+    validator: ValidatorConstraintInterface | ClassConstructor<ValidatorConstraintInterface>,
+    key: string,
+    async: boolean,
+    error: ValidationError
+  ): void {
+    if ((async && this.#sync) || (this.#options.stopAtFirstError && hasConstraints(error))) return;
+
+    const instance = typeof validator === 'function' ? getFromContainer(validator) : validator;
+    const args = argumentsOf(object, value, metadata);
+    let outcome: boolean | PromiseLike<boolean>;
+    if (metadata.each && isCollection(value)) {
+      const results = convertToArray(value).map(item => instance.validate(item, args));
+      outcome = results.some(isPromise)
+        ? Promise.all(results.map(result => Promise.resolve(result))).then(valid => valid.every(Boolean))
+        : results.every(Boolean);
+    } else {
+      outcome = instance.validate(value, args);
+    }
+
+    if (!isPromise(outcome)) {
+      if (!outcome) this.#fail(error, key, metadata, args, instance);
+      return;
+    }
+    if (this.#sync) {
+      // The promise is dropped: a rejection of it must not crash the process once this error is thrown.
+      void Promise.resolve(outcome).catch(() => undefined);
+      throw new Error(
+        `The ${key} validator of ${args.targetName}.${metadata.propertyName} returned a promise in validateSync. ` +
+          'Declare it with async: true, so that validateSync skips it, or use validate().'
+      );
+    }
+    this.#defer(
+      Promise.resolve(outcome).then(valid => {
+        if (!valid) this.#fail(error, key, metadata, args, instance);
+      })
+    );
+  }
+
+  #validateNested(
+    object: object,
+    value: unknown,
+    metadatas: ValidationMetadata[],
+    error: ValidationError,
+    path: Path
+  ): void {
+    if (metadatas.length === 0 || value === undefined) return;
+
+    if (typeof value !== 'object' || value === null) {
+      // A primitive cannot hold rules: each @ValidateNested reports it.
+      for (const metadata of metadatas) {
+        if (this.#options.stopAtFirstError && hasConstraints(error)) return;
+        this.#fail(error, metadata.type, metadata, argumentsOf(object, value, metadata));
+      }
+      return;
+    }
+
+    // A value whose validation is in progress further up closes a cycle: its errors are reported there.
+    if ((this.#options.stopAtFirstError && hasConstraints(error)) || isInPath(path, value)) return;
+
+    const children = (error.children ??= []);
+    if (isCollection(value)) {
+      const collectionPath: Path = { value, parent: path };
+      // The items of an array or a Set are named by their position, those of a Map by their key.
+      const entries = value instanceof Map ? value.entries() : (Array.isArray(value) ? value : [...value]).entries();
+      for (const [key, item] of entries) {
+        // The error of an item points to the collection, while the messages, like the validateIf conditions that
+        // admitted the rules, get the object that holds the property.
+        const itemError = this.#propertyError(value, item, String(key));
+        children.push(itemError);
+        if (!this.#skips(item)) this.#validateNested(object, item, metadatas, itemError, collectionPath);
+      }
+    } else {
+      this.#validateObject(value, children, path);
+    }
+  }
+
+  #fail(
+    error: ValidationError,
+    key: string,
+    metadata: ValidationMetadata,
+    args: ValidationArguments,
+    validator?: ValidatorConstraintInterface
+  ): void {
+    let message = metadata.message;
+    // An empty message falls back to the default one, as a missing one does.
+    if (!message && !this.#options.dismissDefaultMessages && typeof validator?.defaultMessage === 'function') {
+      message = validator.defaultMessage(args);
+    }
+    (error.constraints ??= {})[key] = replaceMessageSpecialTokens(message ?? '', args);
+    if (metadata.context) {
+      const contexts = (error.contexts ??= {});
+      contexts[key] = { ...(contexts[key] as object | undefined), ...(metadata.context as object) };
+    }
+  }
+
+  #propertyError(object: object, value: unknown, property: string): ValidationError {
+    const error = new ValidationError();
+    if (this.#exposeTarget) error.target = object;
+    if (this.#exposeValue) error.value = value;
+    error.property = property;
+    error.children = [];
+    error.constraints = {};
+    return error;
+  }
+
+  #unknownValueError(value: unknown): ValidationError {
+    const error = new ValidationError();
+    if (this.#exposeTarget && typeof value === 'object' && value !== null) error.target = value;
+    error.children = [];
+    error.constraints = { unknownValue: 'an unknown value was passed to the validate function' };
+    return error;
   }
 }

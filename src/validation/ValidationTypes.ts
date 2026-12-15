@@ -1,25 +1,14 @@
 /**
- * Validation types.
+ * The kinds of validation rules. The executor treats each kind its own way; every decorator built on `ValidateBy` or
+ * `registerDecorator` is a custom validation.
  */
-export class ValidationTypes {
-  /* system */
-  static CUSTOM_VALIDATION = 'customValidation'; // done
-  static NESTED_VALIDATION = 'nestedValidation'; // done
-  static PROMISE_VALIDATION = 'promiseValidation'; // done
-  static CONDITIONAL_VALIDATION = 'conditionalValidation'; // done
-  static WHITELIST = 'whitelistValidation'; // done
-  static IS_DEFINED = 'isDefined'; // done
+export const ValidationTypes = {
+  CUSTOM_VALIDATION: 'customValidation',
+  NESTED_VALIDATION: 'nestedValidation',
+  PROMISE_VALIDATION: 'promiseValidation',
+  CONDITIONAL_VALIDATION: 'conditionalValidation',
+  WHITELIST: 'whitelistValidation',
+  IS_DEFINED: 'isDefined',
+} as const;
 
-  /**
-   * Checks if validation type is valid.
-   */
-  static isValid(type: string): boolean {
-    return (
-      type !== 'isValid' &&
-      type !== 'getMessage' &&
-      Object.keys(this)
-        .map(key => (this as any)[key])
-        .indexOf(type) !== -1
-    );
-  }
-}
+export type ValidationTypes = (typeof ValidationTypes)[keyof typeof ValidationTypes];

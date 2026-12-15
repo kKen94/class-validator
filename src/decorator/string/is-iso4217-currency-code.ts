@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isISO4217Validator from 'validator/lib/isISO4217';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isISO4217ValidatorModule from 'validator/lib/isISO4217.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isISO4217Validator = /* @__PURE__ */ fromModule(isISO4217ValidatorModule);
 
 export const IS_ISO4217_CURRENCY_CODE = 'isISO4217CurrencyCode';
 
@@ -14,12 +19,13 @@ export function isISO4217CurrencyCode(value: unknown): boolean {
 /**
  * Check if the string is a valid [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217) officially assigned currency code.
  */
-export function IsISO4217CurrencyCode(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsISO4217CurrencyCode(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsISO4217CurrencyCode()',
     {
       name: IS_ISO4217_CURRENCY_CODE,
       validator: {
-        validate: (value, args): boolean => isISO4217CurrencyCode(value),
+        validate: (value): boolean => isISO4217CurrencyCode(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a valid ISO4217 currency code',
           validationOptions

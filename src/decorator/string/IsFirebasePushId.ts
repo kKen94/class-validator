@@ -1,5 +1,7 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
 
 export const IS_FIREBASE_PUSH_ID = 'IsFirebasePushId';
 
@@ -16,12 +18,13 @@ export function isFirebasePushId(value: unknown): boolean {
  * Checks if the string is a Firebase Push Id
  * If given value is not a Firebase Push Id, it returns false
  */
-export function IsFirebasePushId(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsFirebasePushId(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsFirebasePushId()',
     {
       name: IS_FIREBASE_PUSH_ID,
       validator: {
-        validate: (value, args): boolean => isFirebasePushId(value),
+        validate: (value): boolean => isFirebasePushId(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a Firebase Push Id',
           validationOptions

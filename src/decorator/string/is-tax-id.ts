@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isTaxIDValidator from 'validator/lib/isTaxID';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isTaxIDValidatorModule from 'validator/lib/isTaxID.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isTaxIDValidator = /* @__PURE__ */ fromModule(isTaxIDValidatorModule);
 
 export const IS_TAX_ID = 'isTaxId';
 
@@ -13,6 +18,7 @@ export const IS_TAX_ID = 'isTaxId';
  * lv-LV, mt-MT, nl-NL, pl-PL, pt-BR, pt-PT, ro-RO, sk-SK, sl-SI, sv-SE.
  */
 export function isTaxId(value: unknown, locale?: string): boolean {
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty locale gives the default too.
   return typeof value === 'string' && isTaxIDValidator(value, locale || 'en-US');
 }
 
@@ -24,13 +30,14 @@ export function isTaxId(value: unknown, locale?: string): boolean {
  * en-IE, en-US, es-ES, et-EE, fi-FI, fr-BE, fr-FR, fr-LU, hr-HR, hu-HU, it-IT,
  * lv-LV, mt-MT, nl-NL, pl-PL, pt-BR, pt-PT, ro-RO, sk-SK, sl-SI, sv-SE.
  */
-export function IsTaxId(locale?: string, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsTaxId(locale?: string, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsTaxId()',
     {
       name: IS_TAX_ID,
       constraints: [locale],
       validator: {
-        validate: (value, args): boolean => isTaxId(value, args?.constraints[0]),
+        validate: (value): boolean => isTaxId(value, locale),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a Tax Identification Number',
           validationOptions

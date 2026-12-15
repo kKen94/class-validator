@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isIPValidator from 'validator/lib/isIP';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isIPValidatorModule from 'validator/lib/isIP.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isIPValidator = /* @__PURE__ */ fromModule(isIPValidatorModule);
 
 export type IsIpVersion = '4' | '6' | 4 | 6;
 
@@ -11,8 +16,7 @@ export const IS_IP = 'isIp';
  * If given value is not a string, then it returns false.
  */
 export function isIP(value: unknown, version?: IsIpVersion): boolean {
-  /* eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion */
-  const versionStr = version ? (`${version}` as '4' | '6') : undefined;
+  const versionStr = version ? (String(version) as '4' | '6') : undefined;
   return typeof value === 'string' && isIPValidator(value, versionStr);
 }
 
@@ -20,13 +24,14 @@ export function isIP(value: unknown, version?: IsIpVersion): boolean {
  * Checks if the string is an IP (version 4 or 6).
  * If given value is not a string, then it returns false.
  */
-export function IsIP(version?: IsIpVersion, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsIP(version?: IsIpVersion, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsIP()',
     {
       name: IS_IP,
       constraints: [version],
       validator: {
-        validate: (value, args): boolean => isIP(value, args?.constraints[0]),
+        validate: (value): boolean => isIP(value, version),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an ip address', validationOptions),
       },
     },

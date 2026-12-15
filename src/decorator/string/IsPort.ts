@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isPortValidator from 'validator/lib/isPort';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isPortValidatorModule from 'validator/lib/isPort.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isPortValidator = /* @__PURE__ */ fromModule(isPortValidatorModule);
 
 export const IS_PORT = 'isPort';
 
@@ -14,12 +19,13 @@ export function isPort(value: unknown): boolean {
 /**
  * Check if the string is a valid port number.
  */
-export function IsPort(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsPort(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsPort()',
     {
       name: IS_PORT,
       validator: {
-        validate: (value, args): boolean => isPort(value),
+        validate: (value): boolean => isPort(value),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a port', validationOptions),
       },
     },

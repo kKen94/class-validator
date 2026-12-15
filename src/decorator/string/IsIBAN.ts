@@ -1,6 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isIBANValidator, { IsIBANOptions } from 'validator/lib/isIBAN';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isIBANValidatorModule from 'validator/lib/isIBAN.js';
+import type { IsIBANOptions } from 'validator/lib/isIBAN.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isIBANValidator = /* @__PURE__ */ fromModule(isIBANValidatorModule);
 
 export const IS_IBAN = 'isIBAN';
 
@@ -16,12 +22,13 @@ export function isIBAN(value: unknown, options?: IsIBANOptions): boolean {
  * Check if a string is a IBAN (International Bank Account Number).
  * If given value is not a string, then it returns false.
  */
-export function IsIBAN(options?: IsIBANOptions, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsIBAN(options?: IsIBANOptions, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsIBAN()',
     {
       name: IS_IBAN,
       validator: {
-        validate: (value, args): boolean => isIBAN(value, options),
+        validate: (value): boolean => isIBAN(value, options),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an IBAN', validationOptions),
       },
     },

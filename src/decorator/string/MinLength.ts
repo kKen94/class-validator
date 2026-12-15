@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isLengthValidator from 'validator/lib/isLength';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isLengthValidatorModule from 'validator/lib/isLength.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isLengthValidator = /* @__PURE__ */ fromModule(isLengthValidatorModule);
 
 export const MIN_LENGTH = 'minLength';
 
@@ -16,13 +21,14 @@ export function minLength(value: unknown, min: number): boolean {
  * Checks if the string's length is not less than given number. Note: this function takes into account surrogate pairs.
  * If given value is not a string, then it returns false.
  */
-export function MinLength(min: number, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function MinLength(min: number, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@MinLength()',
     {
       name: MIN_LENGTH,
       constraints: [min],
       validator: {
-        validate: (value, args): boolean => minLength(value, args?.constraints[0]),
+        validate: (value): boolean => minLength(value, min),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be longer than or equal to $constraint1 characters',
           validationOptions

@@ -69,7 +69,6 @@ import {
   IsArray,
   IsDateString,
   IsInstance,
-  IsPhoneNumber,
   IsISO31661Alpha2,
   IsISO31661Alpha3,
   IsISO31661Numeric,
@@ -78,6 +77,9 @@ import {
   IsISSN,
   IsFirebasePushId,
   isDefined,
+  isLatLong,
+  isLatitude,
+  isLongitude,
   isNumber,
   isURL,
   isBoolean,
@@ -196,25 +198,21 @@ import {
   IsISO4217CurrencyCode,
   IsISO6391,
 } from '../../src/decorator/decorators';
-import { Validator } from '../../src/validation/Validator';
+import { IsPhoneNumber } from '../../src/phone';
 import { ValidatorOptions } from '../../src/validation/ValidatorOptions';
 import { constraintToString } from '../../src/validation/ValidationUtils';
 import * as ValidatorJS from 'validator';
+import { validate } from '../../src';
 
 function checkValidValues(
   object: { someProperty: any },
   values: any[],
   validatorOptions?: ValidatorOptions
 ): Promise<any> {
-  const validator = new Validator();
   const promises = values.map(value => {
     object.someProperty = value;
-    return validator.validate(object, validatorOptions).then(errors => {
-      expect(errors.length).toEqual(0);
-      if (errors.length !== 0) {
-        console.log(`Unexpected errors: ${JSON.stringify(errors)}`);
-        throw new Error('Unexpected validation errors');
-      }
+    return validate(object, validatorOptions).then(errors => {
+      expect(errors).toEqual([]);
     });
   });
 
@@ -226,20 +224,11 @@ function checkInvalidValues(
   values: any[],
   validatorOptions?: ValidatorOptions
 ): Promise<any> {
-  const validator = new Validator();
   const promises = values.map(value => {
     object.someProperty = value;
-    return validator
-      .validate(object, validatorOptions)
-      .then(errors => {
-        expect(errors.length).toEqual(1);
-        if (errors.length !== 1) {
-          throw new Error('Missing validation errors');
-        }
-      })
-      .catch(error => {
-        console.log(error);
-      });
+    return validate(object, validatorOptions).then(errors => {
+      expect(errors.length).toEqual(1);
+    });
   });
 
   return Promise.all(promises);
@@ -252,12 +241,11 @@ function checkReturnedError(
   message: string,
   validatorOptions?: ValidatorOptions
 ): Promise<any> {
-  const validator = new Validator();
   const promises = values.map(value => {
     object.someProperty = value;
-    return validator.validate(object, validatorOptions).then(errors => {
+    return validate(object, validatorOptions).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toEqual(object);
+      expect(errors[0].target).toBeUndefined();
       expect(errors[0].property).toEqual('someProperty');
       expect(errors[0].constraints).toEqual({ [validationType]: message });
       expect(errors[0].value).toEqual(value);
@@ -319,7 +307,7 @@ describe('IsDefined', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isDefined';
     const message = 'someProperty should not be null or undefined';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
@@ -553,6 +541,12 @@ describe('IsBoolean', () => {
     const message = 'someProperty must be a boolean value';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
+
+  it('rejects Boolean objects, which are objects, and truthy even when they wrap false', async () => {
+    const wrapped = new Boolean(false);
+    expect(isBoolean(wrapped)).toBe(false);
+    await checkInvalidValues(new MyClass(), [wrapped]);
+  });
 });
 
 describe('IsLatLong', () => {
@@ -570,6 +564,11 @@ describe('IsLatLong', () => {
 
   it('should fail if validator.validate said that its invalid', () => {
     return checkInvalidValues(new MyClass(), invalidValues);
+  });
+
+  it('takes any value, and accepts only strings', () => {
+    expect(isLatLong('27.6945311,85.3446311')).toBe(true);
+    expect(isLatLong(27.6945311)).toBe(false);
   });
 });
 
@@ -589,6 +588,11 @@ describe('IsLatitude', () => {
   it('should fail if validator.validate said that its invalid', () => {
     return checkInvalidValues(new MyClass(), invalidValues);
   });
+
+  it('takes a number as well as a string', () => {
+    expect(isLatitude(27.675509)).toBe(true);
+    expect(isLatitude(91)).toBe(false);
+  });
 });
 
 describe('IsLongitude', () => {
@@ -606,6 +610,11 @@ describe('IsLongitude', () => {
 
   it('should fail if validator.validate said that its invalid', () => {
     return checkInvalidValues(new MyClass(), invalidValues);
+  });
+
+  it('takes a number as well as a string', () => {
+    expect(isLongitude(85.2100893)).toBe(true);
+    expect(isLongitude(181)).toBe(false);
   });
 });
 
@@ -723,6 +732,17 @@ describe('IsNumber', () => {
   it('should fail if number of decimal places is not zero', () => {
     return checkInvalidValues(new ZeroDecimalPlacesTest(), [-11.1, -2.2, -0.1, 0.1, 2.2, 11.1]);
   });
+
+  it('counts the decimal places of numbers that String() writes in exponent notation', async () => {
+    class TwoDecimalPlaces {
+      @IsNumber({ maxDecimalPlaces: 2 })
+      someProperty: number;
+    }
+
+    expect(isNumber(1e-7, { maxDecimalPlaces: 2 })).toBe(false);
+    await checkInvalidValues(new TwoDecimalPlaces(), [1e-7, 1.5e-7, -2.5e-9]);
+    await checkValidValues(new TwoDecimalPlaces(), [1e21, -1.25e21]);
+  });
 });
 
 describe('IsInt', () => {
@@ -747,13 +767,18 @@ describe('IsInt', () => {
   });
 
   it('should fail if method in validator said that its invalid', () => {
-    invalidValues.forEach(value => expect(isInt(value as any)).toBeFalsy());
+    invalidValues.forEach(value => expect(isInt(value)).toBeFalsy());
   });
 
   it('should return error object with proper data', () => {
     const validationType = 'isInt';
     const message = 'someProperty must be an integer number';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('narrows the value to a number primitive', () => {
+    const value: unknown = 41;
+    expect(isInt(value) ? value + 1 : undefined).toBe(42);
   });
 });
 
@@ -779,13 +804,19 @@ describe('IsString', () => {
   });
 
   it('should fail if method in validator said that its invalid', () => {
-    invalidValues.forEach(value => expect(isString(value as any)).toBeFalsy());
+    invalidValues.forEach(value => expect(isString(value)).toBeFalsy());
   });
 
   it('should return error object with proper data', () => {
     const validationType = 'isString';
     const message = 'someProperty must be a string';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('rejects String objects, which are objects', async () => {
+    const wrapped = new String('hello');
+    expect(isString(wrapped)).toBe(false);
+    await checkInvalidValues(new MyClass(), [wrapped]);
   });
 });
 
@@ -841,7 +872,7 @@ describe('IsDateString', () => {
   });
 
   it('should fail if method in validator said that its invalid', () => {
-    invalidValues.forEach(value => expect(isDateString(value as any, { strict: true })).toBeFalsy());
+    invalidValues.forEach(value => expect(isDateString(value, { strict: true })).toBeFalsy());
   });
 
   it('should return error object with proper data', () => {
@@ -967,6 +998,33 @@ describe('IsEnum', () => {
     const message = 'someProperty must be one of the following values: first, second';
     return checkReturnedError(new MyClassThree(), invalidValues, validationType, message);
   });
+
+  it('rejects the names of numeric enum members, which TypeScript maps back from their values', async () => {
+    await checkInvalidValues(new MyClassOne(), ['First', 'Second']);
+    await checkInvalidValues(new MyClassTwo(), ['First', 'Second']);
+    expect(isEnum('First', MyDefaultIndexedEnum)).toBe(false);
+    expect(isEnum('Second', MyCustomIndexedEnum)).toBe(false);
+  });
+
+  it('checks a heterogeneous enum against its values only', async () => {
+    enum Mixed {
+      One = 1,
+      Text = 'text',
+      'Two words' = 2,
+    }
+
+    class MixedClass {
+      @IsEnum(Mixed)
+      someProperty: Mixed;
+    }
+
+    await checkValidValues(new MixedClass(), [1, 2, 'text']);
+    await checkInvalidValues(new MixedClass(), ['One', 'Text', 'Two words', '1']);
+    const message = 'someProperty must be one of the following values: 1, text, 2';
+    await checkReturnedError(new MixedClass(), ['One'], 'isEnum', message);
+    expect(isEnum('Two words', Mixed)).toBe(false);
+    expect(isEnum(2, Mixed)).toBe(true);
+  });
 });
 
 describe('IsDivisibleBy', () => {
@@ -992,13 +1050,35 @@ describe('IsDivisibleBy', () => {
   });
 
   it('should fail if method in validator said that its invalid', () => {
-    invalidValues.forEach(value => expect(isDivisibleBy(value as any, constraint)).toBeFalsy());
+    invalidValues.forEach(value => expect(isDivisibleBy(value, constraint)).toBeFalsy());
   });
 
   it('should return error object with proper data', () => {
     const validationType = 'isDivisibleBy';
     const message = 'someProperty must be divisible by ' + constraintToString(constraint);
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('divides by the divisor as given, without truncating it to an integer', () => {
+    expect(isDivisibleBy(4, 2.5)).toBe(false);
+    expect(isDivisibleBy(5, 2.5)).toBe(true);
+    expect(isDivisibleBy(1, 0.5)).toBe(true);
+    expect(isDivisibleBy(1, 0)).toBe(false);
+  });
+
+  it('fails when the class is defined if the divisor is not an integer other than zero', () => {
+    const defineWith = (divisor: number) => () => {
+      class InvalidDivisor {
+        @IsDivisibleBy(divisor)
+        someProperty: number;
+      }
+      return InvalidDivisor;
+    };
+
+    for (const divisor of [2.5, 0, Number.NaN, Infinity]) {
+      expect(defineWith(divisor)).toThrow(RangeError);
+      expect(defineWith(divisor)).toThrow(`@IsDivisibleBy needs an integer divisor other than zero, got ${divisor}.`);
+    }
   });
 });
 
@@ -1043,7 +1123,7 @@ describe('IsPositive', () => {
   });
 
   it('should fail if method in validator said that its invalid', () => {
-    invalidValues.forEach(value => expect(isPositive(value as any)).toBeFalsy());
+    invalidValues.forEach(value => expect(isPositive(value)).toBeFalsy());
   });
 
   it('should return error object with proper data', () => {
@@ -1094,7 +1174,7 @@ describe('IsNegative', () => {
   });
 
   it('should fail if method in validator said that its invalid', () => {
-    invalidValues.forEach(value => expect(isNegative(value as any)).toBeFalsy());
+    invalidValues.forEach(value => expect(isNegative(value)).toBeFalsy());
   });
 
   it('should return error object with proper data', () => {
@@ -1264,7 +1344,7 @@ describe('MinDate function constraint', () => {
 
   it('should return error object with proper data', () => {
     const validationType = 'minDate';
-    const message = 'minimal allowed date for someProperty is ' + constraintToString(constraint);
+    const message = 'minimal allowed date for someProperty is ' + constraintToString(constraint());
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
@@ -1297,8 +1377,50 @@ describe('MaxDate function constraint', () => {
 
   it('should return error object with proper data', () => {
     const validationType = 'maxDate';
-    const message = 'maximal allowed date for someProperty is ' + constraintToString(constraint);
+    const message = 'maximal allowed date for someProperty is ' + constraintToString(constraint());
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+});
+
+describe('MinDate and MaxDate messages', () => {
+  const limit = new Date('2030-01-01T00:00:00Z');
+
+  it('write the date in ISO 8601 and in UTC, and the date that a function returns rather than its source', async () => {
+    class Dates {
+      @MinDate(limit)
+      fixedMin = new Date('2029-12-31T00:00:00Z');
+
+      @MinDate(() => limit)
+      lazyMin = new Date('2029-12-31T00:00:00Z');
+
+      @MaxDate(limit)
+      fixedMax = new Date('2030-01-02T00:00:00Z');
+
+      @MaxDate(() => limit)
+      lazyMax = new Date('2030-01-02T00:00:00Z');
+    }
+
+    const errors = await validate(new Dates());
+    expect(Object.fromEntries(errors.map(error => [error.property, error.constraints]))).toEqual({
+      fixedMin: { minDate: 'minimal allowed date for fixedMin is 2030-01-01T00:00:00.000Z' },
+      lazyMin: { minDate: 'minimal allowed date for lazyMin is 2030-01-01T00:00:00.000Z' },
+      fixedMax: { maxDate: 'maximal allowed date for fixedMax is 2030-01-01T00:00:00.000Z' },
+      lazyMax: { maxDate: 'maximal allowed date for lazyMax is 2030-01-01T00:00:00.000Z' },
+    });
+  });
+
+  it('write a date constraint of a custom message in ISO 8601 too', async () => {
+    class Booking {
+      @MinDate(limit, { message: '$property must not come before $constraint1' })
+      start = new Date('2029-12-31T00:00:00Z');
+    }
+
+    const [error] = await validate(new Booking());
+    expect(error.constraints).toEqual({ minDate: 'start must not come before 2030-01-01T00:00:00.000Z' });
+  });
+
+  it('write an invalid date as Invalid Date', () => {
+    expect(constraintToString(new Date(Number.NaN))).toBe('Invalid Date');
   });
 });
 
@@ -1466,7 +1588,6 @@ describe('IsAlpha', () => {
 });
 
 describe('IsAlphanumeric', () => {
-  const constraint = '';
   const validValues = ['hellomyname1salex'];
   const invalidValues = [null, undefined, 'hell*mynameisalex'];
 
@@ -1499,7 +1620,6 @@ describe('IsAlphanumeric', () => {
 });
 
 describe('IsAscii', () => {
-  const constraint = '';
   const validValues = ['hellomyname1salex'];
   const invalidValues = [null, undefined, 'hell*mynameisлеха'];
 
@@ -1565,9 +1685,7 @@ describe('IsDecimal', () => {
   ];
 
   const isDecimalOptions: ValidatorJS.IsDecimalOptions = {
-    // eslint-disable-next-line @typescript-eslint/camelcase
     force_decimal: true,
-    // eslint-disable-next-line @typescript-eslint/camelcase
     decimal_digits: '1',
     locale: 'en-US',
   };
@@ -1601,7 +1719,6 @@ describe('IsDecimal', () => {
 });
 
 describe('IsBase32', () => {
-  const constraint = '';
   const validValues = [
     'ZG======',
     'JBSQ====',
@@ -1654,7 +1771,6 @@ describe('IsBase32', () => {
 });
 
 describe('IsBase64', () => {
-  const constraint = '';
   const validValues = ['aGVsbG8='];
   const invalidValues = [null, undefined, 'hell*mynameisalex'];
 
@@ -1697,7 +1813,6 @@ describe('IsBase64', () => {
 });
 
 describe('IsIBAN', () => {
-  const constraint = '';
   const validValues = ['GR96 0810 0010 0000 0123 4567 890'];
   const invalidValues = [null, undefined, 'XX22YYY1234567890123'];
 
@@ -1725,12 +1840,11 @@ describe('IsIBAN', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isIBAN';
     const message = 'someProperty must be an IBAN';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsBIC', () => {
-  const constraint = '';
   const validValues = ['SBICKEN1345'];
   const invalidValues = [null, undefined, 'SBIC23NXXX'];
 
@@ -1740,11 +1854,11 @@ describe('IsBIC', () => {
   }
 
   it('should not fail if validator.validate said that its valid', () => {
-    checkValidValues(new MyClass(), validValues);
+    return checkValidValues(new MyClass(), validValues);
   });
 
   it('should fail if validator.validate said that its invalid', () => {
-    checkInvalidValues(new MyClass(), invalidValues);
+    return checkInvalidValues(new MyClass(), invalidValues);
   });
 
   it('should not fail if method in validator said that its valid', () => {
@@ -1758,12 +1872,11 @@ describe('IsBIC', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isBIC';
     const message = 'someProperty must be a BIC or SWIFT code';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsEthereumAddress', () => {
-  const constraint = '';
   const validValues = ['0x683E07492fBDfDA84457C16546ac3f433BFaa128'];
   const invalidValues = [null, undefined, '0xFCb5AFB808b5679b4911230Aa41FfCD0cd335b422222'];
 
@@ -1773,11 +1886,11 @@ describe('IsEthereumAddress', () => {
   }
 
   it('should not fail if validator.validate said that its valid', () => {
-    checkValidValues(new MyClass(), validValues);
+    return checkValidValues(new MyClass(), validValues);
   });
 
   it('should fail if validator.validate said that its invalid', () => {
-    checkInvalidValues(new MyClass(), invalidValues);
+    return checkInvalidValues(new MyClass(), invalidValues);
   });
 
   it('should not fail if method in validator said that its valid', () => {
@@ -1791,12 +1904,11 @@ describe('IsEthereumAddress', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isEthereumAddress';
     const message = 'someProperty must be an Ethereum address';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsBtcAddress', () => {
-  const constraint = '';
   const validValues = ['bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'];
   const invalidValues = [null, undefined, 'pp8skudq3x5hzw8ew7vzsw8tn4k8wxsqsv0lt0mf3g'];
 
@@ -1824,12 +1936,11 @@ describe('IsBtcAddress', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isBtcAddress';
     const message = 'someProperty must be a BTC address';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsDataURI', () => {
-  const constraint = '';
   const validValues = ['data:text/html;charset=US-ASCII,%3Ch1%3EHello!%3C%2Fh1%3E'];
   const invalidValues = [null, undefined, 'data:HelloWorld'];
 
@@ -1857,12 +1968,11 @@ describe('IsDataURI', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isDataURI';
     const message = 'someProperty must be a data uri format';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsHSL', () => {
-  const constraint = '';
   const validValues = ['hsl(-540, 03%, 4%)'];
   const invalidValues = [null, undefined, 'hsl(-0160, 100%, 100a)'];
 
@@ -1890,12 +2000,11 @@ describe('IsHSL', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isHSL';
     const message = 'someProperty must be a HSL color';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsRgbColor', () => {
-  const constraint = '';
   const validValues = ['rgba(255,255,255,0.1)'];
   const invalidValues = [null, undefined, 'rgba(0,0,0)'];
 
@@ -1923,7 +2032,7 @@ describe('IsRgbColor', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isRgbColor';
     const message = 'someProperty must be RGB color';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
@@ -1956,12 +2065,30 @@ describe('IsIdentityCard', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isIdentityCard';
     const message = 'someProperty must be a identity card number';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('should check every locale when none is given', () => {
+    class AnyLocale {
+      @IsIdentityCard()
+      someProperty: string;
+    }
+
+    // The first number is valid only in he-IL, the second only in ES.
+    return Promise.all([
+      checkValidValues(new AnyLocale(), ['335240479', '99999999R']),
+      checkInvalidValues(new AnyLocale(), ['A1234567L']),
+    ]);
+  });
+
+  it('should check every locale in the method when none is given', () => {
+    expect(isIdentityCard('335240479')).toBe(true);
+    expect(isIdentityCard('99999999R', 'any')).toBe(true);
+    expect(isIdentityCard('A1234567L')).toBe(false);
   });
 });
 
 describe('IsEAN', () => {
-  const constraint = '';
   const validValues = ['9771234567003'];
   const invalidValues = [null, undefined, '079777681629'];
 
@@ -1989,12 +2116,11 @@ describe('IsEAN', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isEAN';
     const message = 'someProperty must be an EAN (European Article Number)';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsISRC', () => {
-  const constraint = '';
   const validValues = ['GBAYE6800011'];
   const invalidValues = [null, undefined, 'SRC15705223'];
 
@@ -2022,12 +2148,11 @@ describe('IsISRC', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isISRC';
     const message = 'someProperty must be an ISRC';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsRFC3339', () => {
-  const constraint = '';
   const validValues = ['2010-02-18t00:23:23.33+06:00'];
   const invalidValues = [null, undefined, '2009-05-31 14:60:55Z'];
 
@@ -2055,12 +2180,11 @@ describe('IsRFC3339', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isRFC3339';
     const message = 'someProperty must be RFC 3339 date';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsLocale', () => {
-  const constraint = '';
   const validValues = ['en_US_POSIX'];
   const invalidValues = [null, undefined, 'lo_POP'];
 
@@ -2088,12 +2212,11 @@ describe('IsLocale', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isLocale';
     const message = 'someProperty must be locale';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsMagnetURI', () => {
-  const constraint = '';
   const validValues = ['magnet:?xt=urn:btih:1GSHJVBDVDVJFYEHKFHEFIO8573898434JBFEGHD&dn=foo&tr=udp://foo.com:1337'];
   const invalidValues = [
     null,
@@ -2125,12 +2248,11 @@ describe('IsMagnetURI', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isMagnetURI';
     const message = 'someProperty must be magnet uri format';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsMimeType', () => {
-  const constraint = '';
   const validValues = ['multipart/form-data; boundary=something; charset=utf-8'];
   const invalidValues = [null, undefined, 'font/woff2; charset=utf-8'];
 
@@ -2158,12 +2280,11 @@ describe('IsMimeType', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isMimeType';
     const message = 'someProperty must be MIME type format';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
 describe('IsOctal', () => {
-  const constraint = '';
   const validValues = ['0o01234567'];
   const invalidValues = [null, undefined, '00c12345670c'];
 
@@ -2191,7 +2312,7 @@ describe('IsOctal', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isOctal';
     const message = 'someProperty must be valid octal number';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
@@ -2224,7 +2345,7 @@ describe('IsPassportNumber', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isPassportNumber';
     const message = 'someProperty must be valid passport number';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
@@ -2257,12 +2378,29 @@ describe('IsPostalCode', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isPostalCode';
     const message = 'someProperty must be a postal code';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('should check every locale when none is given', () => {
+    class AnyLocale {
+      @IsPostalCode()
+      someProperty: string;
+    }
+
+    // Postal codes of Brazil, Germany and the United Kingdom.
+    return Promise.all([
+      checkValidValues(new AnyLocale(), ['39100-000', '10115', 'SW1A 1AA']),
+      checkInvalidValues(new AnyLocale(), ['13165-00']),
+    ]);
+  });
+
+  it('should check every locale in the method when none is given', () => {
+    expect(isPostalCode('10115')).toBe(true);
+    expect(isPostalCode('13165-00')).toBe(false);
   });
 });
 
 describe('IsSemVer', () => {
-  const constraint = '';
   const validValues = ['1.1.2+meta-valid'];
   const invalidValues = [null, undefined, '1.0.0-alpha_beta'];
 
@@ -2290,7 +2428,7 @@ describe('IsSemVer', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isSemVer';
     const message = 'someProperty must be a Semantic Versioning Specification';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
@@ -2362,7 +2500,7 @@ describe('IsTaxId', () => {
   it('should return error object with proper data', () => {
     const validationType = 'isTaxId';
     const message = 'someProperty must be a Tax Identification Number';
-    checkReturnedError(new MyClass(), invalidValues, validationType, message);
+    return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 });
 
@@ -3285,6 +3423,15 @@ describe('IsNotEmptyObject', () => {
       nonNullableInvalidValues.forEach(value => expect(isNotEmptyObject(value, { nullable: false })).toBeFalsy());
     });
   });
+
+  it('reads objects without a prototype', async () => {
+    const filled = Object.assign(Object.create(null), { key: 'value' });
+    const empty = Object.create(null);
+    expect(isNotEmptyObject(filled)).toBe(true);
+    expect(isNotEmptyObject(empty)).toBe(false);
+    await checkValidValues(new MyClass(), [filled]);
+    await checkInvalidValues(new MyClass(), [empty]);
+  });
 });
 
 describe('IsLowercase', () => {
@@ -3524,7 +3671,6 @@ describe('IsUrl', () => {
   });
 
   it('should pass on localhost with require_tld option', () => {
-    // eslint-disable-next-line @typescript-eslint/camelcase
     expect(isURL('http://localhost:3000/', { require_tld: false })).toBeTruthy();
   });
 
@@ -4262,10 +4408,26 @@ describe('Length', () => {
     return checkReturnedError(new MyClass(), ['', 'a'], validationType, message);
   });
 
-  it('should return error object with proper data', () => {
+  it('should return error object with proper data for a value that is too long', () => {
     const validationType = 'isLength';
     const message = 'someProperty must be shorter than or equal to ' + constraintToString(constraint2) + ' characters';
     return checkReturnedError(new MyClass(), ['aaaa', 'azzazza'], validationType, message);
+  });
+
+  it('should give a message, not a TypeError, for a missing value when the lower bound is null', () => {
+    // A project without strict null checks, such as these tests, can pass null as the lower bound.
+    class NoLowerBound {
+      @Length(null, constraint2)
+      someProperty: string;
+    }
+
+    const message =
+      'someProperty must be longer than or equal to ' +
+      constraintToString(null) +
+      ' and shorter than or equal to ' +
+      constraintToString(constraint2) +
+      ' characters';
+    return checkReturnedError(new NoLowerBound(), [undefined, null], 'isLength', message);
   });
 });
 
@@ -4399,6 +4561,34 @@ describe('Matches pattern string with modifier', () => {
     const validationType = 'matches';
     const message = 'someProperty must match ' + constraintToString(constraint) + ' regular expression';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+});
+
+describe('Matches with a global, sticky or invalid pattern', () => {
+  it('gives the same answer on every check of a global or sticky pattern', async () => {
+    class Patterns {
+      @Matches('b', 'g')
+      global = 'abc';
+
+      @Matches(/a/y)
+      sticky = 'abc';
+    }
+
+    for (let check = 0; check < 3; check++) {
+      expect(await validate(new Patterns())).toEqual([]);
+    }
+    const sticky = /a/y;
+    expect([matches('abc', sticky), matches('abc', sticky)]).toEqual([true, true]);
+  });
+
+  it('fails when the class is defined if the pattern is invalid', () => {
+    expect(() => {
+      class InvalidPattern {
+        @Matches('(')
+        someProperty: string;
+      }
+      return InvalidPattern;
+    }).toThrow(SyntaxError);
   });
 });
 
@@ -4773,7 +4963,6 @@ describe('IsISSN', () => {
 });
 
 describe('IsISSN with options', () => {
-  // eslint-disable-next-line @typescript-eslint/camelcase
   const options = { case_sensitive: true, require_hyphen: true };
   const validValues = ['2434-561X', '0378-5955'];
   const invalidValues = [null, undefined, '2434-561x', '2434561X', '2434561x', '03785955'];
@@ -4841,6 +5030,16 @@ describe('ArrayContains', () => {
     const message = 'someProperty must contain ' + constraintToString(constraint) + ' values';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
+
+  it('finds NaN in the array', async () => {
+    class ContainsNaN {
+      @ArrayContains([NaN])
+      someProperty: number[];
+    }
+
+    expect(arrayContains([1, NaN], [NaN])).toBe(true);
+    await checkValidValues(new ContainsNaN(), [[1, NaN]]);
+  });
 });
 
 describe('ArrayNotContains', () => {
@@ -4879,6 +5078,16 @@ describe('ArrayNotContains', () => {
     const validationType = 'arrayNotContains';
     const message = 'someProperty should not contain ' + constraintToString(constraint) + ' values';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('finds NaN in the array', async () => {
+    class WithoutNaN {
+      @ArrayNotContains([NaN])
+      someProperty: number[];
+    }
+
+    expect(arrayNotContains([1, NaN], [NaN])).toBe(false);
+    await checkInvalidValues(new WithoutNaN(), [[1, NaN]]);
   });
 });
 
@@ -5030,6 +5239,14 @@ describe('ArrayUnique', () => {
     const message = "All someProperty's elements must be unique";
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
+
+  it('counts NaN once, as it counts any other value', async () => {
+    expect(arrayUnique([NaN])).toBe(true);
+    expect(arrayUnique([1, NaN])).toBe(true);
+    expect(arrayUnique([NaN, NaN])).toBe(false);
+    await checkValidValues(new MyClass(), [[NaN], [1, NaN]]);
+    await checkInvalidValues(new MyClass(), [[NaN, NaN]]);
+  });
 });
 
 describe('ArrayUnique with identifier', () => {
@@ -5114,6 +5331,21 @@ describe('isInstance', () => {
     const message = 'someProperty must be an instance of MySubClass';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
+
+  // A class imported in a cycle can still be undefined when the decorator runs.
+  it('should return false, not undefined, for a class that is undefined', () => {
+    expect(isInstance(new MySubClass(), undefined)).toBe(false);
+  });
+
+  it('should say in the message that the class is undefined', () => {
+    class Cyclic {
+      @IsInstance(undefined)
+      someProperty: unknown;
+    }
+
+    const message = 'isInstance decorator expects and object as value, but got falsy value.';
+    return checkReturnedError(new Cyclic(), [new MySubClass()], 'isInstance', message);
+  });
 });
 
 describe('IsStrongPassword', () => {
@@ -5197,7 +5429,6 @@ describe('IsStrongPassword with options', () => {
 });
 
 describe('IsBase58', () => {
-  const constraint = '';
   const validValues = ['4Fcj4ooZqEQiyH68xykKJFnwZbePBCxgTjwQVtce1VyS'];
   const invalidValues = [null, undefined, 'my*name-isKinggodHoon'];
 

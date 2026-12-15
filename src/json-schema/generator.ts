@@ -1,0 +1,337 @@
+/* Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
+
+import type { AnyClass } from '../class-constructor.type.js';
+import { getMetadataStorage, type MetadataStorage } from '../metadata/MetadataStorage.js';
+import type { ValidationMetadata } from '../metadata/ValidationMetadata.js';
+import { ValidationTypes } from '../validation/ValidationTypes.js';
+import { defaultConverters } from './converters.js';
+import { collectionKind, collectionSchema, getDeclaredType } from './declared-type.js';
+import { DecoratorSchemas } from './decorator.js';
+import { allowNull, clone, intersect, override } from './merge.js';
+import type {
+  ClassTransformerDirectionOptions,
+  DecoratorSchema,
+  JsonSchema,
+  JsonSchemaOptions,
+  SchemaConverterContext,
+  SchemaConverters,
+} from './types.js';
+
+const DEFAULT_REF_PREFIX = '#/$defs/';
+
+type ResolvedOptions = JsonSchemaOptions &
+  Required<Pick<JsonSchemaOptions, 'refPointerPrefix' | 'schemaNameField' | 'direction'>>;
+
+function isSubclassOf(type: AnyClass, base: AnyClass): boolean {
+  return type === base || (type.prototype as unknown) instanceof base;
+}
+
+/**
+ * The schema of a built-in type, which is never referenced: its values have a JSON shape of their own, or none.
+ */
+function builtInSchema(type: AnyClass): JsonSchema | undefined {
+  if (type === String) return { type: 'string' };
+  if (type === Number) return { type: 'number' };
+  if (type === Boolean) return { type: 'boolean' };
+  if (type === Object) return { type: 'object' };
+  if (isSubclassOf(type, Array)) return { type: 'array' };
+  if (isSubclassOf(type, Set)) return { type: 'array', uniqueItems: true };
+  if (isSubclassOf(type, Map)) return { type: 'object' };
+  if (isSubclassOf(type, Date)) return { type: 'string', format: 'date-time' };
+  // Promise, RegExp, the typed arrays and the other globals: a promise is described by the rules of its value.
+  if ((globalThis as unknown as Record<string, unknown>)[type.name] === type) return {};
+  return undefined;
+}
+
+/**
+ * The rules grouped by property, the properties of the ancestors first, from the root of the hierarchy down. The
+ * storage lists the rules of the class itself first, then those of its ancestors from the root down.
+ */
+function byProperty(target: AnyClass, rules: ValidationMetadata[]): Map<string, ValidationMetadata[]> {
+  const inherited = rules.filter(rule => rule.target !== target);
+  const own = rules.filter(rule => rule.target === target);
+  const grouped = new Map<string, ValidationMetadata[]>();
+  for (const rule of [...inherited, ...own]) {
+    const list = grouped.get(rule.propertyName);
+    if (list) list.push(rule);
+    else grouped.set(rule.propertyName, [rule]);
+  }
+  return grouped;
+}
+
+/**
+ * Whether a missing value fails one of the rules. `@ValidateNested`, `@ValidatePromise` and `@Allow` accept it, and so
+ * do the rules that `@IsOptional`, `@ValidateIf` or a `validateIf` option may skip.
+ */
+function isRequired(rules: ValidationMetadata[], options: JsonSchemaOptions): boolean {
+  if (rules.some(rule => rule.type === ValidationTypes.CONDITIONAL_VALIDATION)) return false;
+  if (rules.some(rule => rule.type === ValidationTypes.IS_DEFINED && !rule.validateIf)) return true;
+  // With skipMissingProperties, only @IsDefined runs on a missing value.
+  if (options.skipMissingProperties === true) return false;
+  return rules.some(failsOnUndefined);
+}
+
+function failsOnUndefined(rule: ValidationMetadata): boolean {
+  if (rule.validateIf || rule.type !== ValidationTypes.CUSTOM_VALIDATION) return false;
+  const [first] = rule.constraints as unknown[];
+  switch (rule.name) {
+    case 'isEmpty':
+      return false;
+    case 'equals':
+      return first !== undefined;
+    case 'notEquals':
+      return first === undefined;
+    case 'isIn':
+      return !(Array.isArray(first) && first.includes(undefined));
+    case 'isNotIn':
+      return Array.isArray(first) && first.includes(undefined);
+    default:
+      return true;
+  }
+}
+
+/**
+ * Whether the validation accepts null: `@IsOptional()` skips every rule then, and so does `skipMissingProperties`,
+ * except for `@IsDefined()`.
+ */
+function acceptsNull(rules: ValidationMetadata[], options: JsonSchemaOptions): boolean {
+  if (rules.some(rule => rule.type === ValidationTypes.CONDITIONAL_VALIDATION && rule.name === 'isOptional'))
+    return true;
+  return options.skipMissingProperties === true && !rules.some(rule => rule.type === ValidationTypes.IS_DEFINED);
+}
+
+/** Whether `@Exclude` or `@Expose` with `toClassOnly` or `toPlainOnly` applies in the direction of the schema. */
+function appliesTo(options: ClassTransformerDirectionOptions | undefined, direction: 'input' | 'output'): boolean {
+  const toClassOnly = options?.toClassOnly === true;
+  const toPlainOnly = options?.toPlainOnly === true;
+  if (toClassOnly === toPlainOnly) return true;
+  return toClassOnly ? direction === 'input' : direction === 'output';
+}
+
+/**
+ * A name as the fragment of a `$ref`: escaped as a JSON Pointer, then percent-encoded where a URI needs it.
+ */
+function pointerTo(name: string): string {
+  return name
+    .replace(/~/g, '~0')
+    .replace(/\//g, '~1')
+    .replace(/[^\w\-.~!$&'()*+,;=:@/?]/gu, character => encodeURIComponent(character));
+}
+
+/**
+ * Makes the schemas of one call. It resolves the metadata storage and the converters once, and keeps what the call
+ * learns: the names of the classes, the classes still to describe and the `@JSONSchema` schemas it has read.
+ */
+class SchemaGenerator {
+  readonly #options: ResolvedOptions;
+  readonly #storage: MetadataStorage = getMetadataStorage();
+  readonly #converters: SchemaConverters;
+  readonly #decorators = new DecoratorSchemas();
+  readonly #names = new Map<AnyClass, string>();
+  readonly #classesByName = new Map<string, AnyClass>();
+  readonly #queue: AnyClass[] = [];
+  readonly #queued = new Set<AnyClass>();
+  /** The classes whose schema is being made, which an inline schema must reference instead of repeating. */
+  readonly #building = new Set<AnyClass>();
+
+  constructor(options: JsonSchemaOptions) {
+    this.#options = {
+      ...options,
+      refPointerPrefix: options.refPointerPrefix ?? DEFAULT_REF_PREFIX,
+      schemaNameField: options.schemaNameField ?? 'name',
+      direction: options.direction ?? 'input',
+    };
+    this.#converters = Object.assign(
+      Object.create(null) as SchemaConverters,
+      defaultConverters,
+      options.additionalConverters
+    );
+  }
+
+  /** Whether the `$ref`s point into the `$defs` of the schema, which can then bundle the schemas they reference. */
+  get bundlesDefinitions(): boolean {
+    return this.#options.refPointerPrefix === DEFAULT_REF_PREFIX;
+  }
+
+  /** The name a class has by schemaNameField or by itself, without checking it. */
+  schemaName(target: AnyClass): string {
+    const field = this.#options.schemaNameField;
+    const value = Object.hasOwn(target, field) ? (target as unknown as Record<string, unknown>)[field] : undefined;
+    return typeof value === 'string' && value !== '' ? value : target.name;
+  }
+
+  /** The name of the schema of a class, which must not be empty or be the name of another class. */
+  nameOf(target: AnyClass): string {
+    const known = this.#names.get(target);
+    if (known !== undefined) return known;
+    const name = this.schemaName(target);
+    const field = this.#options.schemaNameField;
+    if (name === '') {
+      throw new TypeError(
+        `A class without a name cannot have a schema of its own: give it a name, or a static ${field} property.`
+      );
+    }
+    if (this.#classesByName.has(name)) {
+      throw new TypeError(
+        `Two classes are named ${name}, and the name of a schema must be unique: rename one of them, or give it a ` +
+          'static property with another name and pass that property as the schemaNameField option.'
+      );
+    }
+    this.#names.set(target, name);
+    this.#classesByName.set(name, target);
+    return name;
+  }
+
+  enqueue(target: AnyClass): void {
+    if (this.#queued.has(target)) return;
+    this.#queued.add(target);
+    this.#queue.push(target);
+  }
+
+  /** Makes the schemas of the queued classes, and of the classes they reference, by name. */
+  drain(): Map<string, JsonSchema> {
+    const schemas = new Map<string, JsonSchema>();
+    // The iteration also reaches the classes that the schemas made here add to the queue.
+    for (const target of this.#queue) schemas.set(this.nameOf(target), this.build(target));
+    return schemas;
+  }
+
+  /** The schema of a class, from its own and its inherited rules and its own class `@JSONSchema`. */
+  build(target: AnyClass): JsonSchema {
+    this.#building.add(target);
+    try {
+      const { always = false, strictGroups = false, groups } = this.#options;
+      const rules = this.#storage.getTargetValidationMetadatas(target, always, strictGroups, groups);
+      const context: SchemaConverterContext = { target, schemaOf: type => this.#schemaOf(type) };
+      const properties = new Map<string, JsonSchema>();
+      const required: string[] = [];
+      for (const [propertyName, propertyRules] of byProperty(target, rules)) {
+        const name = this.#plainName(target, propertyName);
+        if (name === undefined) continue;
+        properties.set(name, this.#propertySchema(context, propertyName, propertyRules));
+        if (isRequired(propertyRules, this.#options)) required.push(name);
+      }
+      let schema: JsonSchema = { type: 'object', properties: Object.fromEntries(properties) };
+      if (required.length > 0) schema.required = required;
+      for (const decoratorSchema of this.#decorators.classSchemas(target)) {
+        schema = this.#apply(decoratorSchema, schema, target.name);
+      }
+      return schema;
+    } finally {
+      this.#building.delete(target);
+    }
+  }
+
+  #propertySchema(context: SchemaConverterContext, propertyName: string, rules: ValidationMetadata[]): JsonSchema {
+    let schema: JsonSchema = {};
+    for (const rule of rules) {
+      const fragment = this.#convert(context, rule);
+      if (fragment !== undefined) schema = intersect(schema, fragment);
+    }
+    if (acceptsNull(rules, this.#options)) schema = allowNull(schema);
+    for (const decoratorSchema of this.#decorators.propertySchemas(context.target, propertyName)) {
+      schema = this.#apply(decoratorSchema, schema, `${context.target.name}.${propertyName}`);
+    }
+    return schema;
+  }
+
+  /**
+   * The schema of the values a rule accepts. The converter is looked up by the name of the rule, then by the name of
+   * its constraint class, then by its type: a custom rule without a converter of its own gets the one of custom
+   * validation, which reads the declared type.
+   */
+  #convert(context: SchemaConverterContext, rule: ValidationMetadata): JsonSchema | undefined {
+    const constraintName = rule.constraintCls
+      ? this.#storage.getTargetValidatorConstraints(rule.constraintCls)[0]?.name
+      : undefined;
+    const key = [rule.name, constraintName].find(name => name !== undefined && name in this.#converters) ?? rule.type;
+    const converter = this.#converters[key];
+    let schema: JsonSchema | undefined;
+    try {
+      schema = typeof converter === 'function' ? converter(rule, this.#options, context) : converter;
+    } catch (error) {
+      throw new Error(`The ${key} converter failed on ${context.target.name}.${rule.propertyName}.`, { cause: error });
+    }
+    if (schema === undefined) return undefined;
+    schema = clone(schema);
+    if (!rule.each) return schema;
+    // A rule with each checks the items of a collection, and a single value as it is.
+    const kind = collectionKind(getDeclaredType(this.#options, context.target, rule.propertyName));
+    return kind === 'value' ? schema : collectionSchema(kind ?? 'array', schema);
+  }
+
+  #schemaOf(type: unknown): JsonSchema {
+    if (typeof type !== 'function') return {};
+    const target = type as AnyClass;
+    const builtIn = builtInSchema(target);
+    if (builtIn) return builtIn;
+    if (this.#options.inline === true && !this.#building.has(target)) return this.build(target);
+    const name = this.nameOf(target);
+    this.enqueue(target);
+    const prefix = this.#options.refPointerPrefix;
+    if (typeof prefix === 'function') return { $ref: prefix(name) };
+    return { $ref: prefix + (prefix.includes('#') ? pointerTo(name) : encodeURIComponent(name)) };
+  }
+
+  /**
+   * The name of a property in the plain object, or undefined when class-transformer leaves it out.
+   */
+  #plainName(target: AnyClass, propertyName: string): string | undefined {
+    const storage = this.#options.classTransformerMetadataStorage;
+    if (!storage) return propertyName;
+    const { direction } = this.#options;
+    const expose = storage.findExposeMetadata(target, propertyName);
+    const exposed = expose !== undefined && appliesTo(expose.options, direction);
+    if (!exposed && storage.getStrategy(target) === 'excludeAll') return undefined;
+    const exclude = storage.findExcludeMetadata(target, propertyName);
+    if (exclude !== undefined && appliesTo(exclude.options, direction)) return undefined;
+    const name = exposed ? expose.options?.name : undefined;
+    return name === undefined || name === '' ? propertyName : name;
+  }
+
+  #apply(decoratorSchema: DecoratorSchema, schema: JsonSchema, where: string): JsonSchema {
+    if (typeof decoratorSchema !== 'function') return override(schema, decoratorSchema);
+    let result: JsonSchema;
+    try {
+      result = decoratorSchema(clone(schema), this.#options);
+    } catch (error) {
+      throw new Error(`The @JSONSchema() function of ${where} failed.`, { cause: error });
+    }
+    return clone(result);
+  }
+}
+
+/**
+ * The schemas of classes, keyed by schema name, for the `$defs` of a JSON Schema or the `components.schemas` of
+ * OpenAPI 3.1. They describe the classes of the `classes` option and every class those reference through
+ * `@ValidateNested`, `@Type` or `@IsInstance`. Without that option they describe the classes the metadata storage
+ * knows, and their references: with standard decorators, the storage learns a class only when it is first validated
+ * or described, so pass the classes.
+ */
+export function validationMetadatasToSchemas(options: JsonSchemaOptions = {}): Record<string, JsonSchema> {
+  const generator = new SchemaGenerator(options);
+  if (options.classes) {
+    for (const target of options.classes) generator.enqueue(target);
+  } else {
+    // An anonymous class, such as a mixin, cannot be referenced: its subclasses describe its rules.
+    for (const target of getMetadataStorage().getTargets()) {
+      if (generator.schemaName(target) !== '') generator.enqueue(target);
+    }
+  }
+  return Object.fromEntries(generator.drain());
+}
+
+/**
+ * The schema of one class, from its own and its inherited rules. With the default refPointerPrefix, the schemas of
+ * the classes it references are bundled in its `$defs`; with another prefix, generate them with
+ * `validationMetadatasToSchemas`.
+ */
+export function targetConstructorToSchema(target: AnyClass, options: JsonSchemaOptions = {}): JsonSchema {
+  const generator = new SchemaGenerator(options);
+  const schema = generator.build(target);
+  if (!generator.bundlesDefinitions) return schema;
+  const definitions = generator.drain();
+  if (definitions.size === 0) return schema;
+  const existing = typeof schema.$defs === 'object' ? Object.entries(schema.$defs) : [];
+  return { ...schema, $defs: Object.fromEntries([...existing, ...definitions]) };
+}

@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import matchesValidator from 'validator/lib/matches';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as matchesValidatorModule from 'validator/lib/matches.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const matchesValidator = /* @__PURE__ */ fromModule(matchesValidatorModule);
 
 export const IS_MILITARY_TIME = 'isMilitaryTime';
 
@@ -17,12 +22,13 @@ export function isMilitaryTime(value: unknown): boolean {
  * Checks if the string represents a time without a given timezone in the format HH:MM (military)
  * If the given value does not match the pattern HH:MM, then it returns false.
  */
-export function IsMilitaryTime(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsMilitaryTime(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsMilitaryTime()',
     {
       name: IS_MILITARY_TIME,
       validator: {
-        validate: (value, args): boolean => isMilitaryTime(value),
+        validate: (value): boolean => isMilitaryTime(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a valid representation of military time in the format HH:MM',
           validationOptions

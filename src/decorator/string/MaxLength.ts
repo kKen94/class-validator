@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isLengthValidator from 'validator/lib/isLength';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isLengthValidatorModule from 'validator/lib/isLength.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isLengthValidator = /* @__PURE__ */ fromModule(isLengthValidatorModule);
 
 export const MAX_LENGTH = 'maxLength';
 
@@ -16,13 +21,14 @@ export function maxLength(value: unknown, max: number): boolean {
  * Checks if the string's length is not more than given number. Note: this function takes into account surrogate pairs.
  * If given value is not a string, then it returns false.
  */
-export function MaxLength(max: number, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function MaxLength(max: number, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@MaxLength()',
     {
       name: MAX_LENGTH,
       constraints: [max],
       validator: {
-        validate: (value, args): boolean => maxLength(value, args?.constraints[0]),
+        validate: (value): boolean => maxLength(value, max),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be shorter than or equal to $constraint1 characters',
           validationOptions

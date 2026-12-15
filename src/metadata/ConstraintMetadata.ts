@@ -1,8 +1,9 @@
-import { ValidatorConstraintInterface } from '../validation/ValidatorConstraintInterface';
-import { getFromContainer } from '../container';
+import type { ClassConstructor } from '../class-constructor.type.js';
+import type { ValidatorConstraintInterface } from '../validation/ValidatorConstraintInterface.js';
 
 /**
- * This metadata interface contains information for custom validators.
+ * What `@ValidatorConstraint` declares about a constraint class. The executor takes the instance from the user's
+ * container, which can inject services into it.
  */
 export class ConstraintMetadata {
   // -------------------------------------------------------------------------
@@ -12,12 +13,12 @@ export class ConstraintMetadata {
   /**
    * Target class which performs validation.
    */
-  target: Function;
+  target: ClassConstructor<ValidatorConstraintInterface>;
 
   /**
    * Custom validation's name, that will be used as validation error type.
    */
-  name: string;
+  name?: string;
 
   /**
    * Indicates if this validation is asynchronous or not.
@@ -28,20 +29,9 @@ export class ConstraintMetadata {
   // Constructor
   // -------------------------------------------------------------------------
 
-  constructor(target: Function, name?: string, async: boolean = false) {
+  constructor(target: ClassConstructor<ValidatorConstraintInterface>, name?: string, async = false) {
     this.target = target;
     this.name = name;
     this.async = async;
-  }
-
-  // -------------------------------------------------------------------------
-  // Accessors
-  // -------------------------------------------------------------------------
-
-  /**
-   * Instance of the target custom validation class which performs validation.
-   */
-  get instance(): ValidatorConstraintInterface {
-    return getFromContainer<ValidatorConstraintInterface>(this.target);
   }
 }

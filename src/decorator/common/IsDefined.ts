@@ -1,8 +1,10 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from './ValidateBy';
-import { ValidationTypes } from '../../validation/ValidationTypes';
+import { customValidationArgs } from '../../register-decorator.js';
+import { ValidationTypes } from '../../validation/ValidationTypes.js';
+import { propertyDecorator } from '../decorator-helpers.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import { buildMessage } from './ValidateBy.js';
 
-// isDefined is (yet) a special case
 export const IS_DEFINED = ValidationTypes.IS_DEFINED;
 
 /**
@@ -15,18 +17,22 @@ export function isDefined<T>(value: T | undefined | null): value is T {
 /**
  * Checks if value is defined (!== undefined, !== null).
  */
-export function IsDefined(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
-    {
-      name: IS_DEFINED,
-      validator: {
-        validate: (value): boolean => isDefined(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property should not be null or undefined',
-          validationOptions
-        ),
+export function IsDefined(validationOptions?: ValidationOptions): MemberDecorator {
+  return propertyDecorator('@IsDefined()', () => ({
+    ...customValidationArgs(
+      {
+        name: IS_DEFINED,
+        validator: {
+          validate: (value): boolean => isDefined(value),
+          defaultMessage: buildMessage(
+            eachPrefix => eachPrefix + '$property should not be null or undefined',
+            validationOptions
+          ),
+        },
       },
-    },
-    validationOptions
-  );
+      validationOptions
+    ),
+    // A type of its own makes the executor apply the rule even when skipMissingProperties skips the others.
+    type: ValidationTypes.IS_DEFINED,
+  }));
 }

@@ -1,40 +1,40 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
 
 export const ARRAY_UNIQUE = 'arrayUnique';
-export type ArrayUniqueIdentifier<T = any> = (o: T) => any;
+export type ArrayUniqueIdentifier<T = any> = (o: T) => unknown;
 
 /**
- * Checks if all array's values are unique. Comparison for objects is reference-based.
+ * Checks if all array's values are unique. Comparison for objects is reference-based, and NaN equals NaN.
  * If null or undefined is given then this function returns false.
  */
-export function arrayUnique(array: unknown[], identifier?: ArrayUniqueIdentifier): boolean {
+export function arrayUnique(array: unknown, identifier?: ArrayUniqueIdentifier): boolean {
   if (!Array.isArray(array)) return false;
 
-  if (identifier) {
-    array = array.map(o => (o != null ? identifier(o) : o));
-  }
-
-  const uniqueItems = array.filter((a, b, c) => c.indexOf(a) === b);
-  return array.length === uniqueItems.length;
+  const items: unknown[] = identifier ? array.map((o: unknown) => (o != null ? identifier(o) : o)) : array;
+  // A Set, unlike indexOf, finds NaN, so a lone NaN counts once; and it takes one pass instead of a search per item.
+  return new Set(items).size === items.length;
 }
 
 /**
- * Checks if all array's values are unique. Comparison for objects is reference-based.
+ * Checks if all array's values are unique. Comparison for objects is reference-based, and NaN equals NaN.
  * If null or undefined is given then this function returns false.
  */
 export function ArrayUnique<T = any>(
   identifierOrOptions?: ArrayUniqueIdentifier<T> | ValidationOptions,
   validationOptions?: ValidationOptions
-): PropertyDecorator {
+): MemberDecorator {
   const identifier = typeof identifierOrOptions === 'function' ? identifierOrOptions : undefined;
   const options = typeof identifierOrOptions !== 'function' ? identifierOrOptions : validationOptions;
 
-  return ValidateBy(
+  return namedValidateBy(
+    '@ArrayUnique()',
     {
       name: ARRAY_UNIQUE,
       validator: {
-        validate: (value, args): boolean => arrayUnique(value, identifier),
+        validate: (value): boolean => arrayUnique(value, identifier),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + "All $property's elements must be unique", options),
       },
     },

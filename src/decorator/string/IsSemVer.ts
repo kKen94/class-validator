@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isSemVerValidator from 'validator/lib/isSemVer';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isSemVerValidatorModule from 'validator/lib/isSemVer.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isSemVerValidator = /* @__PURE__ */ fromModule(isSemVerValidatorModule);
 
 export const IS_SEM_VER = 'isSemVer';
 
@@ -16,12 +21,13 @@ export function isSemVer(value: unknown): boolean {
  * Check if the string is a Semantic Versioning Specification (SemVer).
  * If given value is not a string, then it returns false.
  */
-export function IsSemVer(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsSemVer(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsSemVer()',
     {
       name: IS_SEM_VER,
       validator: {
-        validate: (value, args): boolean => isSemVer(value),
+        validate: (value): boolean => isSemVer(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a Semantic Versioning Specification',
           validationOptions

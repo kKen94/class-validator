@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isEthereumAddressValidator from 'validator/lib/isEthereumAddress';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isEthereumAddressValidatorModule from 'validator/lib/isEthereumAddress.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isEthereumAddressValidator = /* @__PURE__ */ fromModule(isEthereumAddressValidatorModule);
 
 export const IS_ETHEREUM_ADDRESS = 'isEthereumAddress';
 
@@ -16,12 +21,13 @@ export function isEthereumAddress(value: unknown): boolean {
  * Check if the string is an Ethereum address using basic regex. Does not validate address checksums.
  * If given value is not a string, then it returns false.
  */
-export function IsEthereumAddress(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsEthereumAddress(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsEthereumAddress()',
     {
       name: IS_ETHEREUM_ADDRESS,
       validator: {
-        validate: (value, args): boolean => isEthereumAddress(value),
+        validate: (value): boolean => isEthereumAddress(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be an Ethereum address',
           validationOptions

@@ -1,8 +1,26 @@
-import { Allow, IsDefined, IsOptional, Min } from '../../src/decorator/decorators';
-import { Validator } from '../../src/validation/Validator';
-import { ValidationTypes } from '../../src';
+import { Allow, IsDefined, IsOptional, IsString, Min, ValidateNested } from '../../src/decorator/decorators';
+import { ValidationTypes, validate, validateSync } from '../../src';
 
-const validator = new Validator();
+// Input copied onto an instance, as Object.assign(new Profile(), body) does, can carry these keys as own properties.
+const OBJECT_PROTOTYPE_KEYS = ['__proto__', 'constructor', 'hasOwnProperty', 'toString'];
+
+class Profile {
+  @IsString()
+  name = 'ok';
+}
+
+function profileWithKeysOfObjectPrototype(): Profile {
+  const profile = new Profile();
+  for (const key of OBJECT_PROTOTYPE_KEYS) {
+    Object.defineProperty(profile, key, {
+      value: { isAdmin: true },
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  }
+  return profile;
+}
 
 describe('whitelist validation', () => {
   it('should strip non whitelisted properties, but leave whitelisted untouched', () => {
@@ -19,7 +37,7 @@ describe('whitelist validation', () => {
     model.title = 'hello';
     model.views = 56;
     model.unallowedProperty = 42;
-    return validator.validate(model, { whitelist: true }).then(errors => {
+    return validate(model, { whitelist: true }).then(errors => {
       expect(errors.length).toEqual(0);
       expect(model.unallowedProperty).toBeUndefined();
       expect(model.title).toEqual('hello');
@@ -38,7 +56,7 @@ describe('whitelist validation', () => {
     model.views = 420;
     model.unallowedProperty = 'non-whitelisted';
 
-    return validator.validate(model, { whitelist: true }).then(errors => {
+    return validate(model, { whitelist: true }).then(errors => {
       expect(errors.length).toEqual(0);
       expect(model.unallowedProperty).toBeUndefined();
       expect(model.views).toEqual(420);
@@ -64,12 +82,85 @@ describe('whitelist validation', () => {
 
     const instance = new MyPayload('non-whitelisted');
 
-    return validator.validate(instance, { whitelist: true, forbidNonWhitelisted: true }).then(errors => {
+    return validate(instance, { whitelist: true, forbidNonWhitelisted: true }).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toEqual(instance);
+      expect(errors[0].target).toBeUndefined();
       expect(errors[0].property).toEqual('nonDecorated');
       expect(errors[0].constraints).toHaveProperty(ValidationTypes.WHITELIST);
       expect(() => errors[0].toString()).not.toThrow();
+    });
+  });
+
+  it('strips own properties named like the members of Object.prototype', () => {
+    const profile = profileWithKeysOfObjectPrototype();
+
+    expect(validateSync(profile, { whitelist: true })).toEqual([]);
+    expect(Object.keys(profile)).toEqual(['name']);
+  });
+
+  it('forbids own properties named like the members of Object.prototype', () => {
+    const errors = validateSync(profileWithKeysOfObjectPrototype(), { whitelist: true, forbidNonWhitelisted: true });
+
+    expect(errors.map(error => error.property)).toEqual(OBJECT_PROTOTYPE_KEYS);
+  });
+
+  it('strips the properties whose rules all belong to other groups', () => {
+    class Article {
+      @IsString({ groups: ['create'] })
+      title = 'draft';
+    }
+    const article: any = new Article();
+    article.extra = 1;
+
+    expect(validateSync(article, { whitelist: true, groups: ['update'] })).toEqual([]);
+    expect(Object.keys(article)).toEqual([]);
+  });
+
+  describe('with forbidUnknownValues: false', () => {
+    // A value whose class has no rules gives no error of its own then, but none of its properties is whitelisted: the
+    // NestJS ValidationPipe turns forbidUnknownValues off, and the whitelist must still hold there.
+    class Undecorated {
+      name = 'x';
+      isAdmin = true;
+    }
+
+    class Order {
+      @IsString()
+      title = 'ok';
+
+      @ValidateNested()
+      customer: unknown = { name: 'n', isAdmin: true };
+    }
+
+    const options = { whitelist: true, forbidUnknownValues: false };
+
+    it('strips every property of an object whose class has no rules, at the root and nested', () => {
+      const undecorated = new Undecorated();
+      const order = new Order();
+      // Keys that Object.prototype has are no more whitelisted than the others.
+      const body: Record<string, unknown> = { constructor: Order, toString: 'x', name: 'n' };
+
+      expect(validateSync(undecorated, options)).toEqual([]);
+      expect(validateSync(order, options)).toEqual([]);
+      expect(validateSync(body, options)).toEqual([]);
+      expect(Object.keys(undecorated)).toEqual([]);
+      expect(order.customer).toEqual({});
+      expect(Object.keys(body)).toEqual([]);
+    });
+
+    it('reports every property of an object whose class has no rules, at the root and nested', () => {
+      const forbid = { ...options, forbidNonWhitelisted: true };
+
+      expect(validateSync(new Undecorated(), forbid).map(error => [error.property, error.constraints])).toEqual([
+        ['name', { [ValidationTypes.WHITELIST]: 'property name should not exist' }],
+        ['isAdmin', { [ValidationTypes.WHITELIST]: 'property isAdmin should not exist' }],
+      ]);
+      const errors = validateSync(new Order(), forbid);
+      expect(errors.map(error => error.property)).toEqual(['customer']);
+      expect(errors[0].children.map(error => [error.property, error.constraints])).toEqual([
+        ['name', { [ValidationTypes.WHITELIST]: 'property name should not exist' }],
+        ['isAdmin', { [ValidationTypes.WHITELIST]: 'property isAdmin should not exist' }],
+      ]);
     });
   });
 });

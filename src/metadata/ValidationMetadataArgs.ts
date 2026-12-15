@@ -1,4 +1,7 @@
-import { ValidationOptions } from '../decorator/ValidationOptions';
+import type { AnyClass, ClassConstructor } from '../class-constructor.type.js';
+import type { ValidationOptions } from '../decorator/ValidationOptions.js';
+import type { ValidationTypes } from '../validation/ValidationTypes.js';
+import type { ValidatorConstraintInterface } from '../validation/ValidatorConstraintInterface.js';
 
 /**
  * Constructor arguments for ValidationMetadata class.
@@ -7,7 +10,7 @@ export interface ValidationMetadataArgs {
   /**
    * Validation type.
    */
-  type: string;
+  type: ValidationTypes;
 
   /**
    * Validator name.
@@ -15,9 +18,9 @@ export interface ValidationMetadataArgs {
   name?: string;
 
   /**
-   * Object that is used to be validated.
+   * The class whose instances are validated.
    */
-  target: Function | string;
+  target: AnyClass;
 
   /**
    * Property of the object to be validated.
@@ -27,20 +30,26 @@ export interface ValidationMetadataArgs {
   /**
    * Constraint class that performs validation. Used only for custom validations.
    */
-  constraintCls?: Function;
+  constraintCls?: ClassConstructor<ValidatorConstraintInterface>;
+
+  /**
+   * Validator object that performs validation, such as those of the built-in decorators. Used only for custom
+   * validations.
+   */
+  validator?: ValidatorConstraintInterface;
+
+  /**
+   * Whether the validator object returns promises.
+   */
+  async?: boolean;
 
   /**
    * Array of constraints of this validation.
    */
-  constraints?: any[];
+  constraints?: unknown[];
 
   /**
    * Validation options.
    */
   validationOptions?: ValidationOptions;
-
-  /**
-   * Extra options specific to validation type.
-   */
-  validationTypeOptions?: any;
 }

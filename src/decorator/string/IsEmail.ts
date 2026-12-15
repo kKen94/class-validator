@@ -1,7 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isEmailValidator from 'validator/lib/isEmail';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isEmailValidatorModule from 'validator/lib/isEmail.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isEmailValidator = /* @__PURE__ */ fromModule(isEmailValidatorModule);
 
 export const IS_EMAIL = 'isEmail';
 
@@ -17,16 +22,14 @@ export function isEmail(value: unknown, options?: ValidatorJS.IsEmailOptions): b
  * Checks if the string is an email.
  * If given value is not a string, then it returns false.
  */
-export function IsEmail(
-  options?: ValidatorJS.IsEmailOptions,
-  validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return ValidateBy(
+export function IsEmail(options?: ValidatorJS.IsEmailOptions, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsEmail()',
     {
       name: IS_EMAIL,
       constraints: [options],
       validator: {
-        validate: (value, args): boolean => isEmail(value, args?.constraints[0]),
+        validate: (value): boolean => isEmail(value, options),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an email', validationOptions),
       },
     },

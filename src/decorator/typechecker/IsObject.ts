@@ -1,5 +1,7 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
 
 export const IS_OBJECT = 'isObject';
 
@@ -15,12 +17,13 @@ export function isObject<T = object>(value: unknown): value is T {
  * Checks if the value is valid Object.
  * Returns false if the value is not an object.
  */
-export function IsObject(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsObject(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsObject()',
     {
       name: IS_OBJECT,
       validator: {
-        validate: (value, args): boolean => isObject(value),
+        validate: (value): boolean => isObject(value),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an object', validationOptions),
       },
     },

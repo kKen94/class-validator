@@ -1,7 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isUrlValidator from 'validator/lib/isURL';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isUrlValidatorModule from 'validator/lib/isURL.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isUrlValidator = /* @__PURE__ */ fromModule(isUrlValidatorModule);
 
 export const IS_URL = 'isUrl';
 
@@ -9,7 +14,7 @@ export const IS_URL = 'isUrl';
  * Checks if the string is a url.
  * If given value is not a string, then it returns false.
  */
-export function isURL(value: string, options?: ValidatorJS.IsURLOptions): boolean {
+export function isURL(value: unknown, options?: ValidatorJS.IsURLOptions): boolean {
   return typeof value === 'string' && isUrlValidator(value, options);
 }
 
@@ -17,13 +22,14 @@ export function isURL(value: string, options?: ValidatorJS.IsURLOptions): boolea
  * Checks if the string is a url.
  * If given value is not a string, then it returns false.
  */
-export function IsUrl(options?: ValidatorJS.IsURLOptions, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsUrl(options?: ValidatorJS.IsURLOptions, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsUrl()',
     {
       name: IS_URL,
       constraints: [options],
       validator: {
-        validate: (value, args): boolean => isURL(value, args?.constraints[0]),
+        validate: (value): boolean => isURL(value, options),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a URL address', validationOptions),
       },
     },

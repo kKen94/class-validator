@@ -7,22 +7,19 @@ import {
   MinLength,
   IsArray,
   Validate,
+  ValidateBy,
   ValidateNested,
   ValidatorConstraint,
-  IsOptional,
   Min,
 } from '../../src/decorator/decorators';
-import { Validator } from '../../src/validation/Validator';
 import {
   registerDecorator,
   ValidationArguments,
   ValidationError,
   ValidationOptions,
   ValidatorConstraintInterface,
-  isValidationOptions,
+  validate,
 } from '../../src';
-
-const validator = new Validator();
 
 describe('message', () => {
   it('should contain a custom message', () => {
@@ -36,7 +33,7 @@ describe('message', () => {
     const model = new MyClass();
     // TODO: Why is this commented out?
     // model.someProperty = "hell no world";
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({ contains: 'String is not valid. You string must contain a hello word' });
     });
@@ -52,7 +49,7 @@ describe('message', () => {
 
     const model = new MyClass();
     model.someProperty = 'hell no world';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({
         contains: 'hell no world is not valid. You string must contain a hello word',
@@ -74,7 +71,7 @@ describe('message', () => {
 
     const model = new MyClass();
     model.name = '';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({ minLength: ' is too short, minimum length is 2 characters name' });
     });
@@ -88,7 +85,7 @@ describe('message', () => {
 
     const model = new MyClass();
     model.val = 101;
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({
         max: 'Maximum value is 100, but actual is 101',
@@ -104,7 +101,7 @@ describe('message', () => {
 
     const model = new MyClass();
     model.val = false;
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({
         equals: 'Value must be true, but actual is false',
@@ -122,7 +119,7 @@ describe('message', () => {
 
     const model = new MyClass();
     model.someProperty = 'hell no world';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({ contains: 'String is not valid. You string must contain a hello word' });
     });
@@ -138,7 +135,7 @@ describe('message', () => {
 
     const model = new MyClass();
     model.someProperty = 'hell no world';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({ contains: 'MyClass is not valid.' });
     });
@@ -154,7 +151,7 @@ describe('message', () => {
 
     const model = new MyClass();
     model.someProperty = 'hell no world';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({ contains: 'someProperty is not valid.' });
     });
@@ -170,11 +167,51 @@ describe('message', () => {
 
     const model = new MyClass();
     model.someProperty = 'hell no world';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({
         contains: 'MyClass#someProperty is not valid: hell no world must contain a hello word',
       });
+    });
+  });
+
+  it('puts the value in the message verbatim, without expanding the $ patterns of replace', () => {
+    class MyClass {
+      @MinLength(10, { message: 'got "$value"' })
+      someProperty = 'a$&b';
+    }
+
+    return validate(new MyClass()).then(errors => {
+      expect(errors[0].constraints).toEqual({ minLength: 'got "a$&b"' });
+    });
+  });
+
+  it('leaves the tokens that the value holds as they are', () => {
+    class MyClass {
+      @MinLength(10, { message: 'value "$value" too short' })
+      v = '$property';
+    }
+
+    return validate(new MyClass()).then(errors => {
+      expect(errors[0].constraints).toEqual({ minLength: 'value "$property" too short' });
+    });
+  });
+
+  it('tells $constraint10 from $constraint1, and keeps a token past the last constraint', () => {
+    class MyClass {
+      value = 1;
+    }
+    registerDecorator({
+      name: 'never',
+      target: MyClass,
+      propertyName: 'value',
+      constraints: ['first', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'tenth'],
+      options: { message: '$constraint1 and $constraint10, not $constraint11' },
+      validator: { validate: () => false },
+    });
+
+    return validate(new MyClass()).then(errors => {
+      expect(errors[0].constraints).toEqual({ never: 'first and tenth, not $constraint11' });
     });
   });
 });
@@ -191,11 +228,11 @@ describe('each', () => {
 
       const model = new MyClass();
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -217,7 +254,7 @@ describe('each', () => {
 
       const model = new MyClass();
       model.someArrayOfNonArrayItems = ['not array', 'also not array', 'not array at all'];
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });
@@ -239,11 +276,11 @@ describe('each', () => {
 
       const model = new MyClass();
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ customContainsHelloConstraint: '' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -266,11 +303,11 @@ describe('each', () => {
 
       const model = new MyClass();
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -293,11 +330,11 @@ describe('each', () => {
 
       const model = new MyClass();
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ customMixedContainsHelloConstraint: '' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -320,11 +357,11 @@ describe('each', () => {
         'hello world',
         'hello dear friend',
       ]);
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -346,7 +383,7 @@ describe('each', () => {
 
       const model = new MyClass();
       model.someSetOfNonSetItems = new Set<string>(['not array', 'also not array', 'not array at all']);
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });
@@ -374,11 +411,11 @@ describe('each', () => {
         'hello world',
         'hello dear friend',
       ]);
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ customContainsHelloConstraint: '' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -407,11 +444,11 @@ describe('each', () => {
         'hello world',
         'hello dear friend',
       ]);
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -440,11 +477,11 @@ describe('each', () => {
         'hello world',
         'hello dear friend',
       ]);
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ customMixedContainsHelloConstraint: '' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -467,11 +504,11 @@ describe('each', () => {
         ['key4', 'hello world'],
         ['key5', 'hello dear friend'],
       ]);
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -497,7 +534,7 @@ describe('each', () => {
         ['key2', 'also not array'],
         ['key3', 'not array at all'],
       ]);
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });
@@ -525,11 +562,11 @@ describe('each', () => {
         ['key4', 'hello world'],
         ['key5', 'hello dear friend'],
       ]);
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ customContainsHelloConstraint: '' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -558,11 +595,11 @@ describe('each', () => {
         ['key4', 'hello world'],
         ['key5', 'hello dear friend'],
       ]);
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -591,11 +628,11 @@ describe('each', () => {
         ['key4', 'hello world'],
         ['key5', 'hello dear friend'],
       ]);
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints).toEqual({ customMixedContainsHelloConstraint: '' });
         expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toEqual(model);
+        expect(errors[0].target).toBeUndefined();
         expect(errors[0].property).toEqual('someProperty');
       });
     });
@@ -641,26 +678,26 @@ describe('groups', () => {
 
   describe('should validate only properties of the given group: title-validation', () => {
     it('with valid title', () => {
-      return validator.validate(validTitle, { groups: ['title-validation'] }).then(errors => {
+      return validate(validTitle, { groups: ['title-validation'] }).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });
 
     it('with valid text', () => {
-      return validator.validate(validText, { groups: ['title-validation'] }).then(errors => {
+      return validate(validText, { groups: ['title-validation'] }).then(errors => {
         expect(errors.length).toEqual(1);
         expectTitleContains(errors[0]);
       });
     });
 
     it('with both valid', () => {
-      return validator.validate(validBoth, { groups: ['title-validation'] }).then(errors => {
+      return validate(validBoth, { groups: ['title-validation'] }).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });
 
     it('with none valid', () => {
-      return validator.validate(validNone, { groups: ['title-validation'] }).then(errors => {
+      return validate(validNone, { groups: ['title-validation'] }).then(errors => {
         expect(errors.length).toEqual(1);
         expectTitleContains(errors[0]);
       });
@@ -669,26 +706,26 @@ describe('groups', () => {
 
   describe('should validate only properties of the given group: text-validation', () => {
     it('with valid title', () => {
-      return validator.validate(validTitle, { groups: ['text-validation'] }).then(errors => {
+      return validate(validTitle, { groups: ['text-validation'] }).then(errors => {
         expect(errors.length).toEqual(1);
         expectTextContains(errors[0]);
       });
     });
 
     it('with valid text', () => {
-      return validator.validate(validText, { groups: ['text-validation'] }).then(errors => {
+      return validate(validText, { groups: ['text-validation'] }).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });
 
     it('with both valid', () => {
-      return validator.validate(validBoth, { groups: ['text-validation'] }).then(errors => {
+      return validate(validBoth, { groups: ['text-validation'] }).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });
 
     it('with none valid', () => {
-      return validator.validate(validNone, { groups: ['text-validation'] }).then(errors => {
+      return validate(validNone, { groups: ['text-validation'] }).then(errors => {
         expect(errors.length).toEqual(1);
         expectTextContains(errors[0]);
       });
@@ -697,27 +734,27 @@ describe('groups', () => {
 
   describe('should validate only properties of the given groups: both groups', () => {
     it('with valid title', () => {
-      return validator.validate(validTitle, { groups: ['title-validation', 'text-validation'] }).then(errors => {
+      return validate(validTitle, { groups: ['title-validation', 'text-validation'] }).then(errors => {
         expect(errors.length).toEqual(1);
         expectTextContains(errors[0]);
       });
     });
 
     it('with valid text', () => {
-      return validator.validate(validText, { groups: ['title-validation', 'text-validation'] }).then(errors => {
+      return validate(validText, { groups: ['title-validation', 'text-validation'] }).then(errors => {
         expect(errors.length).toEqual(1);
         expectTitleContains(errors[0]);
       });
     });
 
     it('with both valid', () => {
-      return validator.validate(validBoth, { groups: ['title-validation', 'text-validation'] }).then(errors => {
+      return validate(validBoth, { groups: ['title-validation', 'text-validation'] }).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });
 
     it('with none valid', () => {
-      return validator.validate(validNone, { groups: ['title-validation', 'text-validation'] }).then(errors => {
+      return validate(validNone, { groups: ['title-validation', 'text-validation'] }).then(errors => {
         expect(errors.length).toEqual(2);
         expectTitleContains(errors[0]);
         expectTextContains(errors[1]);
@@ -728,7 +765,7 @@ describe('groups', () => {
   describe('should validate all if no group is given', () => {
     it('with valid title', () => {
       // todo: all or without? what is better expected behaviour?
-      return validator.validate(validTitle).then(errors => {
+      return validate(validTitle).then(errors => {
         expect(errors.length).toEqual(1);
         expectTextContains(errors[0]);
       });
@@ -736,7 +773,7 @@ describe('groups', () => {
 
     it('with valid text', () => {
       // todo: all or without? what is better expected behaviour?
-      return validator.validate(validText).then(errors => {
+      return validate(validText).then(errors => {
         expect(errors.length).toEqual(1);
         expectTitleContains(errors[0]);
       });
@@ -744,14 +781,14 @@ describe('groups', () => {
 
     it('with both valid', () => {
       // todo: all or without? what is better expected behaviour?
-      return validator.validate(validBoth).then(errors => {
+      return validate(validBoth).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });
 
     it('with none valid', () => {
       // todo: all or without? what is better expected behaviour?
-      return validator.validate(validNone).then(errors => {
+      return validate(validNone).then(errors => {
         expect(errors.length).toEqual(2);
         expectTitleContains(errors[0]);
         expectTextContains(errors[1]);
@@ -761,27 +798,27 @@ describe('groups', () => {
 
   describe('should validate all groups if empty group array is given', () => {
     it('with valid title', () => {
-      return validator.validate(validTitle, { groups: [] }).then(errors => {
+      return validate(validTitle, { groups: [] }).then(errors => {
         expect(errors.length).toEqual(1);
         expectTextContains(errors[0]);
       });
     });
 
     it('with valid text', () => {
-      return validator.validate(validText, { groups: [] }).then(errors => {
+      return validate(validText, { groups: [] }).then(errors => {
         expect(errors.length).toEqual(1);
         expectTitleContains(errors[0]);
       });
     });
 
     it('with both valid', () => {
-      return validator.validate(validBoth, { groups: [] }).then(errors => {
+      return validate(validBoth, { groups: [] }).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });
 
     it('with none valid', () => {
-      return validator.validate(validNone, { groups: [] }).then(errors => {
+      return validate(validNone, { groups: [] }).then(errors => {
         expect(errors.length).toEqual(2);
         expectTitleContains(errors[0]);
         expectTextContains(errors[1]);
@@ -814,26 +851,26 @@ describe('groups', () => {
 
     describe('group: contains', () => {
       it('with valid contains', () => {
-        return validator.validate(validContains, { groups: ['contains'] }).then(errors => {
+        return validate(validContains, { groups: ['contains'] }).then(errors => {
           expect(errors.length).toEqual(0);
         });
       });
 
       it('with valid matches', () => {
-        return validator.validate(validMatches, { groups: ['contains'] }).then(errors => {
+        return validate(validMatches, { groups: ['contains'] }).then(errors => {
           expect(errors.length).toEqual(1);
           expectTitleContains(errors[0]);
         });
       });
 
       it('with valid both', () => {
-        return validator.validate(validBoth, { groups: ['contains'] }).then(errors => {
+        return validate(validBoth, { groups: ['contains'] }).then(errors => {
           expect(errors.length).toEqual(0);
         });
       });
 
       it('with valid none', () => {
-        return validator.validate(validNone, { groups: ['contains'] }).then(errors => {
+        return validate(validNone, { groups: ['contains'] }).then(errors => {
           expect(errors.length).toEqual(1);
           expectTitleContains(errors[0]);
         });
@@ -842,26 +879,26 @@ describe('groups', () => {
 
     describe('group: matches', () => {
       it('with valid contains', () => {
-        return validator.validate(validContains, { groups: ['matches'] }).then(errors => {
+        return validate(validContains, { groups: ['matches'] }).then(errors => {
           expect(errors.length).toEqual(1);
           expectTitleMatches(errors[0]);
         });
       });
 
       it('with valid matches', () => {
-        return validator.validate(validMatches, { groups: ['matches'] }).then(errors => {
+        return validate(validMatches, { groups: ['matches'] }).then(errors => {
           expect(errors.length).toEqual(0);
         });
       });
 
       it('with valid both', () => {
-        return validator.validate(validBoth, { groups: ['matches'] }).then(errors => {
+        return validate(validBoth, { groups: ['matches'] }).then(errors => {
           expect(errors.length).toEqual(0);
         });
       });
 
       it('with valid none', () => {
-        return validator.validate(validNone, { groups: ['matches'] }).then(errors => {
+        return validate(validNone, { groups: ['matches'] }).then(errors => {
           expect(errors.length).toEqual(1);
           expectTitleMatches(errors[0]);
         });
@@ -870,27 +907,27 @@ describe('groups', () => {
 
     describe('groups: contains & matches', () => {
       it('with valid contains', () => {
-        return validator.validate(validContains, { groups: ['contains', 'matches'] }).then(errors => {
+        return validate(validContains, { groups: ['contains', 'matches'] }).then(errors => {
           expect(errors.length).toEqual(1);
           expectTitleMatches(errors[0]);
         });
       });
 
       it('with valid matches', () => {
-        return validator.validate(validMatches, { groups: ['contains', 'matches'] }).then(errors => {
+        return validate(validMatches, { groups: ['contains', 'matches'] }).then(errors => {
           expect(errors.length).toEqual(1);
           expectTitleContains(errors[0]);
         });
       });
 
       it('with valid both', () => {
-        return validator.validate(validBoth, { groups: ['contains', 'matches'] }).then(errors => {
+        return validate(validBoth, { groups: ['contains', 'matches'] }).then(errors => {
           expect(errors.length).toEqual(0);
         });
       });
 
       it('with valid none', () => {
-        return validator.validate(validNone, { groups: ['contains', 'matches'] }).then(errors => {
+        return validate(validNone, { groups: ['contains', 'matches'] }).then(errors => {
           expect(errors.length).toEqual(1);
           expect(errors[0].constraints).toEqual({
             contains: 'title must contain a hello string',
@@ -947,43 +984,33 @@ describe('groups', () => {
     model4.alwaysTrue = 'XXX';
 
     it('should validate decorator without options', function () {
-      return validator.validate(model1, { always: true, groups: ['A'] }).then(errors => {
+      return validate(model1, { always: true, groups: ['A'] }).then(errors => {
         expect(errors).toHaveLength(1);
       });
     });
 
     it('should not validate decorator with groups if validating without matching groups', function () {
-      return validator.validate(model2, { always: true, groups: ['B'] }).then(errors => {
+      return validate(model2, { always: true, groups: ['B'] }).then(errors => {
         expect(errors).toHaveLength(0);
       });
     });
 
     it('should not validate decorator with always set to false', function () {
-      return validator.validate(model3, { always: true, groups: ['A'] }).then(errors => {
+      return validate(model3, { always: true, groups: ['A'] }).then(errors => {
         expect(errors).toHaveLength(0);
       });
     });
 
     it('should validate decorator with always set to true', function () {
-      return validator.validate(model4, { always: true, groups: ['A'] }).then(errors => {
+      return validate(model4, { always: true, groups: ['A'] }).then(errors => {
         expect(errors).toHaveLength(1);
       });
     });
   });
 
   describe('strictGroups', function () {
+    // The rules of a class in other groups make it known, so that forbidUnknownValues lets it through.
     class MyPayload {
-      /**
-       * Since forbidUnknownValues defaults to true, we must add a property to
-       * register the class in the metadata storage. Otherwise the unknown value check
-       * would take priority (first check) and exit without running the grouping logic.
-       *
-       * To solve this we register this property with always: true, so at least a single
-       * metadata is returned for each validation preventing the unknown value was passed error.
-       */
-      @IsOptional({ always: true })
-      propertyToRegisterClass: string;
-
       @Contains('hello', { groups: ['A'] })
       title: string;
     }
@@ -991,26 +1018,26 @@ describe('groups', () => {
     const instance = new MyPayload();
 
     it('should ignore decorators with groups if validating without groups', function () {
-      return validator.validate(instance, { strictGroups: true }).then(errors => {
+      return validate(instance, { strictGroups: true }).then(errors => {
         expect(errors).toHaveLength(0);
       });
     });
 
     it('should ignore decorators with groups if validating with empty groups array', function () {
-      return validator.validate(instance, { strictGroups: true, groups: [] }).then(errors => {
+      return validate(instance, { strictGroups: true, groups: [] }).then(errors => {
         expect(errors).toHaveLength(0);
       });
     });
 
     it('should include decorators with groups if validating with matching groups', function () {
-      return validator.validate(instance, { strictGroups: true, groups: ['A'] }).then(errors => {
+      return validate(instance, { strictGroups: true, groups: ['A'] }).then(errors => {
         expect(errors).toHaveLength(1);
         expectTitleContains(errors[0]);
       });
     });
 
     it('should not include decorators with groups if validating with different groups', function () {
-      return validator.validate(instance, { strictGroups: true, groups: ['B'] }).then(errors => {
+      return validate(instance, { strictGroups: true, groups: ['B'] }).then(errors => {
         expect(errors).toHaveLength(0);
       });
     });
@@ -1033,7 +1060,7 @@ describe('groups', () => {
     const model = new MyClass();
 
     it('should always validate a marked field even if another group is specified', () => {
-      return validator.validate(model, { groups: ['sometimes'] }).then(errors => {
+      return validate(model, { groups: ['sometimes'] }).then(errors => {
         expect(errors.length).toEqual(2);
         expectTitleContains(errors[0]);
         expectTextContains(errors[1]);
@@ -1041,14 +1068,14 @@ describe('groups', () => {
     });
 
     it('should always validate a marked field if its group is specified also (doubly enabled)', () => {
-      return validator.validate(model, { groups: ['always'] }).then(errors => {
+      return validate(model, { groups: ['always'] }).then(errors => {
         expect(errors.length).toEqual(1);
         expectTextContains(errors[0]);
       });
     });
 
     it('should always validate *all* fields if group is not specified', () => {
-      return validator.validate(model, { groups: undefined }).then(errors => {
+      return validate(model, { groups: undefined }).then(errors => {
         expect(errors.length).toEqual(2);
         expectTitleContains(errors[0]);
         expectTextContains(errors[1]);
@@ -1056,7 +1083,7 @@ describe('groups', () => {
     });
 
     it('should always validate *all* fields if groups array is empty', () => {
-      return validator.validate(model, { groups: [] }).then(errors => {
+      return validate(model, { groups: [] }).then(errors => {
         expect(errors.length).toEqual(2);
         expectTitleContains(errors[0]);
         expectTextContains(errors[1]);
@@ -1094,7 +1121,7 @@ describe('groups', () => {
     }
 
     it('should validate all children if no group is given', () => {
-      return validator.validate(model, { groups: undefined }).then(errors => {
+      return validate(model, { groups: undefined }).then(errors => {
         expect(errors.length).toEqual(3);
         expectChildConstraint(errors[0], 'always');
         expectChildConstraint(errors[1], 'sometimes');
@@ -1103,15 +1130,15 @@ describe('groups', () => {
     });
 
     it('should validate only the given group + always', () => {
-      return validator.validate(model, { groups: ['sometimes'] }).then(errors => {
+      return validate(model, { groups: ['sometimes'] }).then(errors => {
         expect(errors.length).toEqual(2);
         expectChildConstraint(errors[0], 'always');
         expectChildConstraint(errors[1], 'sometimes');
       });
     });
 
-    it('should validate only the given group + always', () => {
-      return validator.validate(model, { groups: ['always'] }).then(errors => {
+    it('should validate only the always group when it is the given group', () => {
+      return validate(model, { groups: ['always'] }).then(errors => {
         expect(errors.length).toEqual(1);
         expectChildConstraint(errors[0], 'always');
       });
@@ -1122,11 +1149,8 @@ describe('groups', () => {
 describe('context', () => {
   it('should map context', () => {
     function IsLongerThan(property: string, validationOptions?: ValidationOptions) {
-      return function (object: object, propertyName: string): void {
-        registerDecorator({
-          target: object.constructor,
-          propertyName: propertyName,
-          options: validationOptions,
+      return ValidateBy(
+        {
           constraints: [property],
           name: 'isLongerThan',
           validator: {
@@ -1140,8 +1164,9 @@ describe('context', () => {
               );
             },
           },
-        });
-      };
+        },
+        validationOptions
+      );
     }
 
     class MyClass {
@@ -1181,7 +1206,7 @@ describe('context', () => {
     model.firstName = 'Short';
     model.lastName = 'LongerThanFirstName';
 
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(4);
       expect(errors[0].contexts['contains']).toEqual({ hi: 'there' });
       expect(errors[1].contexts['contains']).toEqual({ bye: 'now' });
@@ -1208,10 +1233,29 @@ describe('context', () => {
 
     const model = new MyClass();
     model.someProperty = 'bippity';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].contexts['contains']).toEqual({ hi: 'there' });
       expect(errors[0].contexts['minLength']).toEqual({ whats: 'up' });
+    });
+  });
+
+  it('records the context of the rule that failed, not of a passing rule with the same key', () => {
+    @ValidatorConstraint({ name: 'minWords' })
+    class MinWords implements ValidatorConstraintInterface {
+      validate(value: string, args: ValidationArguments): boolean {
+        return value.split(' ').length >= args.constraints[0];
+      }
+    }
+
+    class MyClass {
+      @Validate(MinWords, [2], { context: { severity: 'low' } })
+      @Validate(MinWords, [5], { context: { severity: 'high' } })
+      text = 'three little words';
+    }
+
+    return validate(new MyClass()).then(errors => {
+      expect(errors[0].contexts).toEqual({ minWords: { severity: 'high' } });
     });
   });
 
@@ -1233,7 +1277,7 @@ describe('context', () => {
 
     const model = new MyClass();
     // model.someProperty = "hell no world";
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(2);
       expect(errors[0].contexts).toBeUndefined();
       expect(errors[1].contexts['contains']).toEqual({ bye: 'now' });
@@ -1265,14 +1309,14 @@ describe('context', () => {
     const model = new MyClass();
     model.nestedWithPrimitiveValue = 'invalid' as any;
 
-    const hasStopAtFirstError = validator.validate(model, { stopAtFirstError: true }).then(errors => {
+    const hasStopAtFirstError = validate(model, { stopAtFirstError: true }).then(errors => {
       expect(errors.length).toEqual(2);
       expect(Object.keys(errors[0].constraints).length).toBe(1);
       expect(errors[0].constraints['isDefined']).toBe('isDefined');
       expect(Object.keys(errors[1].constraints).length).toBe(1);
       expect(errors[1].constraints).toHaveProperty('isArray');
     });
-    const hasNotStopAtFirstError = validator.validate(model, { stopAtFirstError: false }).then(errors => {
+    const hasNotStopAtFirstError = validate(model, { stopAtFirstError: false }).then(errors => {
       expect(errors.length).toEqual(2);
       expect(Object.keys(errors[0].constraints).length).toBe(2);
       expect(errors[0].constraints).toHaveProperty('contains');
@@ -1290,7 +1334,7 @@ describe('validateIf', () => {
   class MyClass {
     @Min(5, {
       message: 'min',
-      validateIf: (obj: MyClass, value) => {
+      validateIf: (obj: MyClass) => {
         return !obj.someOtherProperty || obj.someOtherProperty === 'min';
       },
     })
@@ -1304,20 +1348,11 @@ describe('validateIf', () => {
   }
 
   describe('should validate if validateIf return true.', () => {
-    it('should be true', () => {
-      const result = isValidationOptions({
-        validateIf: (obj: MyClass, value) => {
-          return obj.someOtherProperty;
-        },
-      });
-      expect(result).toEqual(true);
-    });
-
     it('should only validate min', () => {
       const model = new MyClass();
       model.someProperty = 4;
       model.someOtherProperty = 'min';
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints['min']).toBe('min');
         expect(errors[0].constraints['max']).toBe(undefined);
@@ -1327,7 +1362,7 @@ describe('validateIf', () => {
       const model = new MyClass();
       model.someProperty = 4;
       model.someOtherProperty = 'max';
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints['min']).toBe(undefined);
         expect(errors[0].constraints['max']).toBe('max');
@@ -1336,7 +1371,7 @@ describe('validateIf', () => {
     it('should validate both', () => {
       const model = new MyClass();
       model.someProperty = 4;
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].constraints['min']).toBe('min');
         expect(errors[0].constraints['max']).toBe('max');
@@ -1346,7 +1381,7 @@ describe('validateIf', () => {
       const model = new MyClass();
       model.someProperty = 4;
       model.someOtherProperty = 'other';
-      return validator.validate(model).then(errors => {
+      return validate(model).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });

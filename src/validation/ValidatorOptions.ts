@@ -3,11 +3,6 @@
  */
 export interface ValidatorOptions {
   /**
-   * If set to true then class-validator will print extra warning messages to the console when something is not right.
-   */
-  enableDebugMessages?: boolean;
-
-  /**
    * If set to true then validator will skip validation of all properties that are undefined in the validating object.
    */
   skipUndefinedProperties?: boolean;
@@ -23,7 +18,8 @@ export interface ValidatorOptions {
   skipMissingProperties?: boolean;
 
   /**
-   * If set to true validator will strip validated object of any properties that do not have any decorators.
+   * If set to true validator will strip validated object of any properties that do not have any decorators. With
+   * groups, it also strips the properties whose decorators all belong to other groups.
    *
    * Tip: if no other decorator is suitable for your property use @Allow decorator.
    */
@@ -61,18 +57,20 @@ export interface ValidatorOptions {
    */
   validationError?: {
     /**
-     * Indicates if target should be exposed in ValidationError.
+     * Indicates if target should be exposed in ValidationError. Defaults to false: the target repeats the whole object
+     * in every error, its secrets included, and makes the errors large to serialize.
      */
     target?: boolean;
 
     /**
-     * Indicates if validated value should be exposed in ValidationError.
+     * Indicates if validated value should be exposed in ValidationError. Defaults to true.
      */
     value?: boolean;
   };
 
   /**
-   * Fails validation for objects unknown to class-validator. Defaults to true.
+   * Fails validation for values unknown to class-validator: null, undefined, primitives, and objects whose class and
+   * ancestors have no rules at all. A class whose rules all belong to other groups is known. Defaults to true.
    *
    * For instance, since a plain empty object has no annotations used for validation:
    * - `validate({})` // fails.

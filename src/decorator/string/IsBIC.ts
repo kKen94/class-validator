@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isBICValidator from 'validator/lib/isBIC';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isBICValidatorModule from 'validator/lib/isBIC.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isBICValidator = /* @__PURE__ */ fromModule(isBICValidatorModule);
 
 export const IS_BIC = 'isBIC';
 
@@ -16,12 +21,13 @@ export function isBIC(value: unknown): boolean {
  * Check if a string is a BIC (Bank Identification Code) or SWIFT code.
  * If given value is not a string, then it returns false.
  */
-export function IsBIC(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsBIC(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsBIC()',
     {
       name: IS_BIC,
       validator: {
-        validate: (value, args): boolean => isBIC(value),
+        validate: (value): boolean => isBIC(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a BIC or SWIFT code',
           validationOptions

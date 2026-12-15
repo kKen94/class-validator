@@ -1,7 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isMobilePhoneValidator from 'validator/lib/isMobilePhone';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isMobilePhoneValidatorModule from 'validator/lib/isMobilePhone.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isMobilePhoneValidator = /* @__PURE__ */ fromModule(isMobilePhoneValidatorModule);
 
 export const IS_MOBILE_PHONE = 'isMobilePhone';
 
@@ -41,13 +46,14 @@ export function IsMobilePhone(
   locale?: ValidatorJS.MobilePhoneLocale,
   options?: ValidatorJS.IsMobilePhoneOptions,
   validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return ValidateBy(
+): MemberDecorator {
+  return namedValidateBy(
+    '@IsMobilePhone()',
     {
       name: IS_MOBILE_PHONE,
       constraints: [locale, options],
       validator: {
-        validate: (value, args): boolean => isMobilePhone(value, args?.constraints[0], args?.constraints[1]),
+        validate: (value): boolean => isMobilePhone(value, locale, options),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a phone number', validationOptions),
       },
     },

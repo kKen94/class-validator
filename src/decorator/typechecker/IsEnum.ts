@@ -1,35 +1,46 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
 
 export const IS_ENUM = 'isEnum';
 
 /**
- * Checks if a given value is the member of the provided enum.
+ * The values of an enum. TypeScript also gives each member of a numeric enum a reverse mapping, from the number back
+ * to the name: `enum Level { Low = 1 }` compiles to `{ Low: 1, '1': 'Low' }`. The names are not values of the enum, so
+ * the keys that map a number back to the name holding it are left out.
  */
-export function isEnum(value: unknown, entity: any): boolean {
-  const enumValues = Object.keys(entity).map(k => entity[k]);
-  return enumValues.includes(value);
+function enumValues(entity: object): unknown[] {
+  const members = entity as Record<string, unknown>;
+  return Object.keys(members)
+    .filter(key => {
+      const value = members[key];
+      return !(typeof value === 'string' && typeof members[value] === 'number' && String(members[value]) === key);
+    })
+    .map(key => members[key]);
 }
 
 /**
- * Returns the possible values from an enum (both simple number indexed and string indexed enums).
+ * Checks if a given value is the member of the provided enum.
  */
-function validEnumValues(entity: any): string[] {
-  return Object.entries(entity)
-    .filter(([key, value]) => isNaN(parseInt(key)))
-    .map(([key, value]) => value as string);
+export function isEnum(value: unknown, entity: object): boolean {
+  return enumValues(entity).includes(value);
 }
 
 /**
  * Checks if a given value is the member of the provided enum.
  */
-export function IsEnum(entity: object, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsEnum(entity: object, validationOptions?: ValidationOptions): MemberDecorator {
+  // The values are read once, when the class is defined: the check and the message use the same list.
+  const values = enumValues(entity);
+  const allowed = new Set(values);
+  return namedValidateBy(
+    '@IsEnum()',
     {
       name: IS_ENUM,
-      constraints: [entity, validEnumValues(entity)],
+      constraints: [entity, values],
       validator: {
-        validate: (value, args): boolean => isEnum(value, args?.constraints[0]),
+        validate: (value): boolean => allowed.has(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be one of the following values: $constraint2',
           validationOptions

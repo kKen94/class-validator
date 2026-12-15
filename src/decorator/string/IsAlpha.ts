@@ -1,7 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isAlphaValidator from 'validator/lib/isAlpha';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isAlphaValidatorModule from 'validator/lib/isAlpha.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isAlphaValidator = /* @__PURE__ */ fromModule(isAlphaValidatorModule);
 
 export const IS_ALPHA = 'isAlpha';
 
@@ -17,13 +22,14 @@ export function isAlpha(value: unknown, locale?: ValidatorJS.AlphaLocale): boole
  * Checks if the string contains only letters (a-zA-Z).
  * If given value is not a string, then it returns false.
  */
-export function IsAlpha(locale?: ValidatorJS.AlphaLocale, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsAlpha(locale?: ValidatorJS.AlphaLocale, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsAlpha()',
     {
       name: IS_ALPHA,
       constraints: [locale],
       validator: {
-        validate: (value, args): boolean => isAlpha(value, args?.constraints[0]),
+        validate: (value): boolean => isAlpha(value, locale),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain only letters (a-zA-Z)',
           validationOptions

@@ -1,7 +1,9 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import * as ValidatorJS from 'validator';
-import { isISO8601 } from './IsISO8601';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import type * as ValidatorJS from 'validator';
+import { isISO8601 } from './IsISO8601.js';
 
 export const IS_DATE_STRING = 'isDateString';
 
@@ -18,8 +20,9 @@ export function isDateString(value: unknown, options?: ValidatorJS.IsISO8601Opti
 export function IsDateString(
   options?: ValidatorJS.IsISO8601Options,
   validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return ValidateBy(
+): MemberDecorator {
+  return namedValidateBy(
+    '@IsDateString()',
     {
       name: IS_DATE_STRING,
       constraints: [options],

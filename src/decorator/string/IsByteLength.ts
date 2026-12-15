@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isByteLengthValidator from 'validator/lib/isByteLength';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isByteLengthValidatorModule from 'validator/lib/isByteLength.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isByteLengthValidator = /* @__PURE__ */ fromModule(isByteLengthValidatorModule);
 
 export const IS_BYTE_LENGTH = 'isByteLength';
 
@@ -16,13 +21,14 @@ export function isByteLength(value: unknown, min: number, max?: number): boolean
  * Checks if the string's length (in bytes) falls in a range.
  * If given value is not a string, then it returns false.
  */
-export function IsByteLength(min: number, max?: number, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsByteLength(min: number, max?: number, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsByteLength()',
     {
       name: IS_BYTE_LENGTH,
       constraints: [min, max],
       validator: {
-        validate: (value, args): boolean => isByteLength(value, args?.constraints[0], args?.constraints[1]),
+        validate: (value): boolean => isByteLength(value, min, max),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + "$property's byte length must fall into ($constraint1, $constraint2) range",
           validationOptions

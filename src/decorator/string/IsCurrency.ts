@@ -1,7 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isCurrencyValidator from 'validator/lib/isCurrency';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isCurrencyValidatorModule from 'validator/lib/isCurrency.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isCurrencyValidator = /* @__PURE__ */ fromModule(isCurrencyValidatorModule);
 
 export const IS_CURRENCY = 'isCurrency';
 
@@ -20,13 +25,14 @@ export function isCurrency(value: unknown, options?: ValidatorJS.IsCurrencyOptio
 export function IsCurrency(
   options?: ValidatorJS.IsCurrencyOptions,
   validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return ValidateBy(
+): MemberDecorator {
+  return namedValidateBy(
+    '@IsCurrency()',
     {
       name: IS_CURRENCY,
       constraints: [options],
       validator: {
-        validate: (value, args): boolean => isCurrency(value, args?.constraints[0]),
+        validate: (value): boolean => isCurrency(value, options),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a currency', validationOptions),
       },
     },

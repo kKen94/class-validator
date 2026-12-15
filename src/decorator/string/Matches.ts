@@ -1,45 +1,60 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import matchesValidator from 'validator/lib/matches';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
 
 export const MATCHES = 'matches';
 
 /**
- * Checks if string matches the pattern. Either matches('foo', /foo/i).
- * If given value is not a string, then it returns false.
+ * test() on a global or sticky expression starts at its lastIndex and moves it: starting at 0 each time keeps one
+ * check from depending on the ones before it.
  */
-export function matches(value: string, pattern: RegExp): boolean;
-export function matches(value: string, pattern: string, modifiers: string): boolean;
-export function matches(value: string, pattern: RegExp | string, modifiers?: string): boolean {
-  return typeof value === 'string' && matchesValidator(value, pattern as unknown as any, modifiers);
+function test(regex: RegExp, value: string): boolean {
+  if (regex.global || regex.sticky) regex.lastIndex = 0;
+  return regex.test(value);
 }
 
 /**
- * Checks if string matches the pattern. Either matches('foo', /foo/i)
+ * Checks if string matches the pattern. Either matches('foo', /foo/i) or matches('foo', 'foo', 'i'); a string pattern
+ * is compiled on each call, so the decorator compiles it once instead.
  * If given value is not a string, then it returns false.
  */
-export function Matches(pattern: RegExp, validationOptions?: ValidationOptions): PropertyDecorator;
-export function Matches(pattern: string, modifiers?: string, validationOptions?: ValidationOptions): PropertyDecorator;
+export function matches(value: unknown, pattern: RegExp): boolean;
+export function matches(value: unknown, pattern: string, modifiers?: string): boolean;
+export function matches(value: unknown, pattern: RegExp | string, modifiers?: string): boolean {
+  if (typeof value !== 'string') return false;
+  return test(typeof pattern === 'string' ? new RegExp(pattern, modifiers) : pattern, value);
+}
+
+/**
+ * Checks if string matches the pattern: Matches(/foo/i) or Matches('foo', 'i').
+ * If given value is not a string, then it returns false.
+ */
+export function Matches(pattern: RegExp, validationOptions?: ValidationOptions): MemberDecorator;
+export function Matches(pattern: string, modifiers?: string, validationOptions?: ValidationOptions): MemberDecorator;
 export function Matches(
   pattern: RegExp | string,
   modifiersOrAnnotationOptions?: string | ValidationOptions,
   validationOptions?: ValidationOptions
-): PropertyDecorator {
-  let modifiers: string;
+): MemberDecorator {
+  let modifiers: string | undefined;
   if (modifiersOrAnnotationOptions && modifiersOrAnnotationOptions instanceof Object && !validationOptions) {
     validationOptions = modifiersOrAnnotationOptions;
   } else {
     modifiers = modifiersOrAnnotationOptions as string;
   }
+  // Compiled when the class is defined, so that an invalid pattern fails there, and once rather than on each check.
+  const regex = typeof pattern === 'string' ? new RegExp(pattern, modifiers) : pattern;
 
-  return ValidateBy(
+  return namedValidateBy(
+    '@Matches()',
     {
       name: MATCHES,
       constraints: [pattern, modifiers],
       validator: {
-        validate: (value, args): boolean => matches(value, args?.constraints[0], args?.constraints[1]),
+        validate: (value): boolean => typeof value === 'string' && test(regex, value),
         defaultMessage: buildMessage(
-          (eachPrefix, args) => eachPrefix + '$property must match $constraint1 regular expression',
+          eachPrefix => eachPrefix + '$property must match $constraint1 regular expression',
           validationOptions
         ),
       },

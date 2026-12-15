@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isRgbColorValidator from 'validator/lib/isRgbColor';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isRgbColorValidatorModule from 'validator/lib/isRgbColor.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isRgbColorValidator = /* @__PURE__ */ fromModule(isRgbColorValidatorModule);
 
 export const IS_RGB_COLOR = 'isRgbColor';
 
@@ -23,13 +28,14 @@ export function isRgbColor(value: unknown, includePercentValues?: boolean): bool
  * `includePercentValues` defaults to true. If you don't want to allow to set rgb or rgba values with percents, like rgb(5%,5%,5%), or rgba(90%,90%,90%,.3), then set it to false.
  * If given value is not a string, then it returns false.
  */
-export function IsRgbColor(includePercentValues?: boolean, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsRgbColor(includePercentValues?: boolean, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsRgbColor()',
     {
       name: IS_RGB_COLOR,
       constraints: [includePercentValues],
       validator: {
-        validate: (value, args): boolean => isRgbColor(value, args?.constraints[0]),
+        validate: (value): boolean => isRgbColor(value, includePercentValues),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be RGB color', validationOptions),
       },
     },

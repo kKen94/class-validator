@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isIsinValidator from 'validator/lib/isISIN';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isIsinValidatorModule from 'validator/lib/isISIN.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isIsinValidator = /* @__PURE__ */ fromModule(isIsinValidatorModule);
 
 export const IS_ISIN = 'isIsin';
 
@@ -16,12 +21,13 @@ export function isISIN(value: unknown): boolean {
  * Checks if the string is an ISIN (stock/security identifier).
  * If given value is not a string, then it returns false.
  */
-export function IsISIN(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsISIN(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsISIN()',
     {
       name: IS_ISIN,
       validator: {
-        validate: (value, args): boolean => isISIN(value),
+        validate: (value): boolean => isISIN(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be an ISIN (stock/security identifier)',
           validationOptions

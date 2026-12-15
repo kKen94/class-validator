@@ -1,5 +1,8 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import { constraintToString } from '../../validation/ValidationUtils.js';
 
 export const MAX_DATE = 'maxDate';
 
@@ -13,17 +16,19 @@ export function maxDate(date: unknown, maxDate: Date | (() => Date)): boolean {
 /**
  * Checks if the value is a date that's before the specified date.
  */
-export function MaxDate(date: Date | (() => Date), validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function MaxDate(date: Date | (() => Date), validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@MaxDate()',
     {
       name: MAX_DATE,
       constraints: [date],
       validator: {
-        validate: (value, args): boolean => maxDate(value, args?.constraints[0]),
-        defaultMessage: buildMessage(
-          eachPrefix => 'maximal allowed date for ' + eachPrefix + '$property is $constraint1',
-          validationOptions
-        ),
+        validate: (value): boolean => maxDate(value, date),
+        // The message names the date itself, the one a function returns now, rather than the source of the function.
+        defaultMessage: buildMessage(eachPrefix => {
+          const shown = constraintToString(date instanceof Date ? date : date());
+          return 'maximal allowed date for ' + eachPrefix + '$property is ' + shown;
+        }, validationOptions),
       },
     },
     validationOptions

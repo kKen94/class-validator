@@ -1,27 +1,27 @@
 /**
- * Arguments being sent to message builders - user can create message either by simply returning a string,
- * either by returning a function that accepts MessageArguments and returns a message string built based on these arguments.
+ * What a validator and a message function receive about the value they check. The type parameter types the object
+ * being validated, for constraint classes that read its other properties.
  */
-export interface ValidationArguments {
+export interface ValidationArguments<T extends object = object> {
   /**
    * Validating value.
    */
   value: any;
 
   /**
-   * Constraints set by this validation type.
+   * Constraints set by this validation type. Empty when the decorator has none.
    */
   constraints: any[];
 
   /**
-   * Name of the target that is being validated.
+   * Name of the class of the object being validated; empty for an object without a class.
    */
   targetName: string;
 
   /**
    * Object that is being validated.
    */
-  object: object;
+  object: T;
 
   /**
    * Name of the object's property being validated.

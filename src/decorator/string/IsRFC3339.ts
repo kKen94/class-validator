@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isRFC3339Validator from 'validator/lib/isRFC3339';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isRFC3339ValidatorModule from 'validator/lib/isRFC3339.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isRFC3339Validator = /* @__PURE__ */ fromModule(isRFC3339ValidatorModule);
 
 export const IS_RFC_3339 = 'isRFC3339';
 
@@ -16,12 +21,13 @@ export function isRFC3339(value: unknown): boolean {
  * Check if the string is a valid RFC 3339 date.
  * If given value is not a string, then it returns false.
  */
-export function IsRFC3339(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsRFC3339(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsRFC3339()',
     {
       name: IS_RFC_3339,
       validator: {
-        validate: (value, args): boolean => isRFC3339(value),
+        validate: (value): boolean => isRFC3339(value),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be RFC 3339 date', validationOptions),
       },
     },

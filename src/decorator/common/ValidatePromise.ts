@@ -1,20 +1,14 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { ValidationMetadataArgs } from '../../metadata/ValidationMetadataArgs';
-import { ValidationTypes } from '../../validation/ValidationTypes';
-import { ValidationMetadata } from '../../metadata/ValidationMetadata';
-import { getMetadataStorage } from '../../metadata/MetadataStorage';
+import { ValidationTypes } from '../../validation/ValidationTypes.js';
+import { propertyDecorator } from '../decorator-helpers.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import type { ValidationOptions } from '../ValidationOptions.js';
 
 /**
  * Resolve promise before validation
  */
-export function ValidatePromise(validationOptions?: ValidationOptions): PropertyDecorator {
-  return function (object: object, propertyName: string): void {
-    const args: ValidationMetadataArgs = {
-      type: ValidationTypes.PROMISE_VALIDATION,
-      target: object.constructor,
-      propertyName: propertyName,
-      validationOptions: validationOptions,
-    };
-    getMetadataStorage().addValidationMetadata(new ValidationMetadata(args));
-  };
+export function ValidatePromise(validationOptions?: ValidationOptions): MemberDecorator {
+  return propertyDecorator('@ValidatePromise()', () => ({
+    type: ValidationTypes.PROMISE_VALIDATION,
+    validationOptions,
+  }));
 }

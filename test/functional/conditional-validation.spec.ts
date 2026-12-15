@@ -1,20 +1,18 @@
 import { IsNotEmpty, ValidateIf, IsOptional, Equals } from '../../src/decorator/decorators';
-import { Validator } from '../../src/validation/Validator';
-
-const validator = new Validator();
+import { validate } from '../../src';
 
 describe('conditional validation', () => {
   it("shouldn't validate a property when the condition is false", () => {
     expect.assertions(1);
 
     class MyClass {
-      @ValidateIf(o => false)
+      @ValidateIf(() => false)
       @IsNotEmpty()
       title: string;
     }
 
     const model = new MyClass();
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(0);
     });
   });
@@ -23,15 +21,15 @@ describe('conditional validation', () => {
     expect.assertions(5);
 
     class MyClass {
-      @ValidateIf(o => true)
+      @ValidateIf(() => true)
       @IsNotEmpty()
       title: string = '';
     }
 
     const model = new MyClass();
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toEqual(model);
+      expect(errors[0].target).toBeUndefined();
       expect(errors[0].property).toEqual('title');
       expect(errors[0].constraints).toEqual({ isNotEmpty: 'title should not be empty' });
       expect(errors[0].value).toEqual('');
@@ -52,7 +50,7 @@ describe('conditional validation', () => {
     }
 
     const model = new MyClass();
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(0);
     });
   });
@@ -67,9 +65,9 @@ describe('conditional validation', () => {
     }
 
     const model = new MyClass();
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toEqual(model);
+      expect(errors[0].target).toBeUndefined();
       expect(errors[0].property).toEqual('title');
       expect(errors[0].constraints).toEqual({ equals: 'title must be equal to test' });
       expect(errors[0].value).toEqual('');
@@ -84,9 +82,9 @@ describe('conditional validation', () => {
     }
 
     const model = new MyClass();
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toEqual(model);
+      expect(errors[0].target).toBeUndefined();
       expect(errors[0].property).toEqual('title');
       expect(errors[0].constraints).toEqual({ equals: 'title must be equal to test' });
       expect(errors[0].value).toEqual('bad_value');

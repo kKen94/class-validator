@@ -1,24 +1,19 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { ValidationMetadataArgs } from '../../metadata/ValidationMetadataArgs';
-import { ValidationTypes } from '../../validation/ValidationTypes';
-import { ValidationMetadata } from '../../metadata/ValidationMetadata';
-import { getMetadataStorage } from '../../metadata/MetadataStorage';
+import { ValidationTypes } from '../../validation/ValidationTypes.js';
+import { propertyDecorator } from '../decorator-helpers.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import type { ValidationOptions } from '../ValidationOptions.js';
 
 /**
  * Objects / object arrays marked with this decorator will also be validated.
  */
-export function ValidateNested(validationOptions?: ValidationOptions): PropertyDecorator {
+export function ValidateNested(validationOptions?: ValidationOptions): MemberDecorator {
   const opts: ValidationOptions = { ...validationOptions };
   const eachPrefix = opts.each ? 'each value in ' : '';
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty message gives the default too.
   opts.message = opts.message || eachPrefix + 'nested property $property must be either object or array';
 
-  return function (object: object, propertyName: string): void {
-    const args: ValidationMetadataArgs = {
-      type: ValidationTypes.NESTED_VALIDATION,
-      target: object.constructor,
-      propertyName: propertyName,
-      validationOptions: opts,
-    };
-    getMetadataStorage().addValidationMetadata(new ValidationMetadata(args));
-  };
+  return propertyDecorator('@ValidateNested()', () => ({
+    type: ValidationTypes.NESTED_VALIDATION,
+    validationOptions: opts,
+  }));
 }

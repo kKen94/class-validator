@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isVariableWidthValidator from 'validator/lib/isVariableWidth';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isVariableWidthValidatorModule from 'validator/lib/isVariableWidth.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isVariableWidthValidator = /* @__PURE__ */ fromModule(isVariableWidthValidatorModule);
 
 export const IS_VARIABLE_WIDTH = 'isVariableWidth';
 
@@ -16,12 +21,13 @@ export function isVariableWidth(value: unknown): boolean {
  * Checks if the string contains variable-width chars.
  * If given value is not a string, then it returns false.
  */
-export function IsVariableWidth(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsVariableWidth(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsVariableWidth()',
     {
       name: IS_VARIABLE_WIDTH,
       validator: {
-        validate: (value, args): boolean => isVariableWidth(value),
+        validate: (value): boolean => isVariableWidth(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain a full-width and half-width characters',
           validationOptions

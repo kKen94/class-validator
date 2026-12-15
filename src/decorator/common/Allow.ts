@@ -1,20 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { ValidationMetadataArgs } from '../../metadata/ValidationMetadataArgs';
-import { ValidationTypes } from '../../validation/ValidationTypes';
-import { ValidationMetadata } from '../../metadata/ValidationMetadata';
-import { getMetadataStorage } from '../../metadata/MetadataStorage';
+import { ValidationTypes } from '../../validation/ValidationTypes.js';
+import { propertyDecorator } from '../decorator-helpers.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import type { ValidationOptions } from '../ValidationOptions.js';
 
 /**
- * If object has both allowed and not allowed properties a validation error will be thrown.
+ * Marks a property as allowed, without validating it, so that the whitelist option keeps it.
  */
-export function Allow(validationOptions?: ValidationOptions): PropertyDecorator {
-  return function (object: object, propertyName: string): void {
-    const args: ValidationMetadataArgs = {
-      type: ValidationTypes.WHITELIST,
-      target: object.constructor,
-      propertyName: propertyName,
-      validationOptions: validationOptions,
-    };
-    getMetadataStorage().addValidationMetadata(new ValidationMetadata(args));
-  };
+export function Allow(validationOptions?: ValidationOptions): MemberDecorator {
+  return propertyDecorator('@Allow()', () => ({ type: ValidationTypes.WHITELIST, validationOptions }));
 }

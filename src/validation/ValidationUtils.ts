@@ -1,51 +1,55 @@
-import { ValidationArguments } from './ValidationArguments';
+import type { ValidationArguments } from './ValidationArguments.js';
 
 /**
- * Convert the constraint to a string to be shown in an error
+ * Convert the constraint to a string to be shown in an error. A date is written in ISO 8601, in UTC: the message then
+ * reads the same whatever the time zone of the server.
  */
 export function constraintToString(constraint: unknown): string {
   if (Array.isArray(constraint)) {
-    return constraint.join(', ');
+    // Each item as a constraint of its own: join alone would write dates in the time zone of the server, and throw on
+    // symbols.
+    return (constraint as unknown[]).map(constraintToString).join(', ');
   }
 
   if (typeof constraint === 'symbol') {
     constraint = constraint.description;
   }
 
-  return `${constraint}`;
+  // toISOString throws on an invalid date, whose String is 'Invalid Date'.
+  if (constraint instanceof Date && !Number.isNaN(constraint.getTime())) {
+    return constraint.toISOString();
+  }
+
+  return String(constraint);
 }
 
-export class ValidationUtils {
-  static replaceMessageSpecialTokens(
-    message: string | ((args: ValidationArguments) => string),
-    validationArguments: ValidationArguments
-  ): string {
-    let messageString: string;
-    if (message instanceof Function) {
-      messageString = (message as (args: ValidationArguments) => string)(validationArguments);
-    } else if (typeof message === 'string') {
-      messageString = message;
+const SPECIAL_TOKENS = /\$(?:constraint(\d+)|value|property|target)/g;
+
+/**
+ * Builds the text of a message, replacing $constraint1, $constraint2 and so on, $value, $property and $target. One
+ * pass reads the template only: the values go in verbatim, so that a value holding `$property` or `$&` stays as it
+ * is, and $constraint1 does not match the start of $constraint10.
+ */
+export function replaceMessageSpecialTokens(
+  message: string | ((args: ValidationArguments) => string),
+  validationArguments: ValidationArguments
+): string {
+  // typeof, unlike instanceof Function, also recognizes functions made in another realm, such as a vm context.
+  const template = typeof message === 'function' ? message(validationArguments) : message;
+  if (!template) return '';
+
+  const { constraints, property, targetName } = validationArguments;
+  const value: unknown = validationArguments.value;
+  return template.replace(SPECIAL_TOKENS, (token, position: string | undefined) => {
+    if (position !== undefined) {
+      const index = Number(position) - 1;
+      return index >= 0 && index < constraints.length ? constraintToString(constraints[index]) : token;
     }
-
-    if (messageString && Array.isArray(validationArguments.constraints)) {
-      validationArguments.constraints.forEach((constraint, index) => {
-        messageString = messageString.replace(
-          new RegExp(`\\$constraint${index + 1}`, 'g'),
-          constraintToString(constraint)
-        );
-      });
+    if (token === '$value') {
+      return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+        ? String(value)
+        : token;
     }
-
-    if (
-      messageString &&
-      validationArguments.value !== undefined &&
-      validationArguments.value !== null &&
-      ['string', 'boolean', 'number'].includes(typeof validationArguments.value)
-    )
-      messageString = messageString.replace(/\$value/g, validationArguments.value);
-    if (messageString) messageString = messageString.replace(/\$property/g, validationArguments.property);
-    if (messageString) messageString = messageString.replace(/\$target/g, validationArguments.targetName);
-
-    return messageString;
-  }
+    return token === '$property' ? property : targetName;
+  });
 }

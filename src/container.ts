@@ -1,59 +1,75 @@
+import type { ClassConstructor } from './class-constructor.type.js';
+
 /**
- * Container options.
+ * A dependency injection container, such as TypeDI's `Container` or the application context of NestJS. It creates
+ * the constraint classes of `@Validate` and `registerDecorator`, so that they can receive services.
+ */
+export interface IocContainer {
+  /**
+   * The instance of a constraint class. When the container returns undefined or null, the library creates the
+   * instance itself.
+   */
+  get<T>(cls: ClassConstructor<T>): T | undefined;
+}
+
+/**
+ * Options of `useContainer`.
  */
 export interface UseContainerOptions {
   /**
-   * If set to true, then default container will be used in the case if given container haven't returned anything.
-   */
-  fallback?: boolean;
-
-  /**
-   * If set to true, then default container will be used in the case if given container thrown an exception.
+   * When the container throws instead of returning an instance, the library creates the instance itself instead of
+   * failing the validation. Some containers throw for the classes they were not given: the application context of
+   * NestJS throws for classes that are not providers, and TypeDI throws for classes without `@Service`.
    */
   fallbackOnErrors?: boolean;
 }
 
 /**
- * Container to be used by this library for inversion control. If container was not implicitly set then by default
- * container simply creates a new instance of the given class.
+ * The container state lives on the global object, next to the metadata storage, so that a container set through one
+ * build of this major version, ESM or CommonJS, is used by the validations of the other. Its shape stays the same
+ * across the 1.x releases, which may share it in one process.
  */
-const defaultContainer: { get<T>(someClass: { new (...args: any[]): T } | Function): T } = new (class {
-  private instances: { type: Function; object: any }[] = [];
-  get<T>(someClass: { new (...args: any[]): T }): T {
-    let instance = this.instances.find(instance => instance.type === someClass);
-    if (!instance) {
-      instance = { type: someClass, object: new someClass() };
-      this.instances.push(instance);
-    }
+interface ContainerState {
+  container: IocContainer | undefined;
+  options: UseContainerOptions;
+  /** The instances the library created itself, one per class. */
+  readonly instances: Map<ClassConstructor<unknown>, unknown>;
+}
 
-    return instance.object;
-  }
-})();
+const CONTAINER_KEY = Symbol.for('@kken94/class-validator.container.v1');
+const globalScope = globalThis as unknown as Record<symbol, ContainerState | undefined>;
 
-let userContainer: { get<T>(someClass: { new (...args: any[]): T } | Function): T };
-let userContainerOptions: UseContainerOptions;
-
-/**
- * Sets container to be used by this library.
- */
-export function useContainer(iocContainer: { get(someClass: any): any }, options?: UseContainerOptions): void {
-  userContainer = iocContainer;
-  userContainerOptions = options;
+function getContainerState(): ContainerState {
+  return (globalScope[CONTAINER_KEY] ??= { container: undefined, options: {}, instances: new Map() });
 }
 
 /**
- * Gets the IOC container used by this library.
+ * Sets the container that creates the constraint classes. `useContainer(undefined)` goes back to the instances the
+ * library creates itself.
  */
-export function getFromContainer<T>(someClass: { new (...args: any[]): T } | Function): T {
-  if (userContainer) {
-    try {
-      const instance = userContainer.get(someClass);
-      if (instance) return instance;
+export function useContainer(container: IocContainer | undefined, options: UseContainerOptions = {}): void {
+  const state = getContainerState();
+  state.container = container ?? undefined;
+  state.options = { ...options };
+}
 
-      if (!userContainerOptions || !userContainerOptions.fallback) return instance;
+/**
+ * The instance of a constraint class: the container's, else one the library creates and keeps.
+ */
+export function getFromContainer<T>(cls: ClassConstructor<T>): T {
+  const state = getContainerState();
+  if (state.container) {
+    try {
+      const instance = state.container.get(cls);
+      if (instance !== undefined && instance !== null) return instance;
     } catch (error) {
-      if (!userContainerOptions || !userContainerOptions.fallbackOnErrors) throw error;
+      if (state.options.fallbackOnErrors !== true) throw error;
     }
   }
-  return defaultContainer.get<T>(someClass);
+  let instance = state.instances.get(cls) as T | undefined;
+  if (instance === undefined) {
+    instance = new cls();
+    state.instances.set(cls, instance);
+  }
+  return instance;
 }

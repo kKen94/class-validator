@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isHSLValidator from 'validator/lib/isHSL';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isHSLValidatorModule from 'validator/lib/isHSL.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isHSLValidator = /* @__PURE__ */ fromModule(isHSLValidatorModule);
 
 export const IS_HSL = 'isHSL';
 
@@ -18,12 +23,13 @@ export function isHSL(value: unknown): boolean {
  * Comma-separated format supported. Space-separated format supported with the exception of a few edge cases (ex: hsl(200grad+.1%62%/1)).
  * If given value is not a string, then it returns false.
  */
-export function IsHSL(validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsHSL(validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsHSL()',
     {
       name: IS_HSL,
       validator: {
-        validate: (value, args): boolean => isHSL(value),
+        validate: (value): boolean => isHSL(value),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a HSL color', validationOptions),
       },
     },

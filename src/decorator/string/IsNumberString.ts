@@ -1,7 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isNumericValidator from 'validator/lib/isNumeric';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isNumericValidatorModule from 'validator/lib/isNumeric.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isNumericValidator = /* @__PURE__ */ fromModule(isNumericValidatorModule);
 
 export const IS_NUMBER_STRING = 'isNumberString';
 
@@ -20,13 +25,14 @@ export function isNumberString(value: unknown, options?: ValidatorJS.IsNumericOp
 export function IsNumberString(
   options?: ValidatorJS.IsNumericOptions,
   validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return ValidateBy(
+): MemberDecorator {
+  return namedValidateBy(
+    '@IsNumberString()',
     {
       name: IS_NUMBER_STRING,
       constraints: [options],
       validator: {
-        validate: (value, args): boolean => isNumberString(value, args?.constraints[0]),
+        validate: (value): boolean => isNumberString(value, options),
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a number string', validationOptions),
       },
     },

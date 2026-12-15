@@ -1,0 +1,24 @@
+{
+  // The tests run in Jest as CommonJS, with the decorators of experimentalDecorators.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "bundler",
+    "verbatimModuleSyntax": false,
+    "types": ["node", "jest"],
+    "experimentalDecorators": true,
+    // The JSON Schema generation reads the declared type of a property, which only this mode records.
+    "emitDecoratorMetadata": true,
+    "strict": false,
+    "noUncheckedIndexedAccess": false,
+    "erasableSyntaxOnly": false,
+    "noImplicitReturns": false,
+    "declaration": false,
+    "noEmit": true,
+    "rootDir": ".."
+  },
+  "include": ["./**/*.ts"],
+  // The tests of standard decorators, and the type tests with the strict settings of the library, have projects of
+  // their own.
+  "exclude": ["standard-decorators", "types"]
+}

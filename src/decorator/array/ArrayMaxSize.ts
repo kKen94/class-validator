@@ -1,5 +1,7 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
 
 export const ARRAY_MAX_SIZE = 'arrayMaxSize';
 
@@ -15,13 +17,14 @@ export function arrayMaxSize(array: unknown, max: number): boolean {
  * Checks if the array's length is less or equal to the specified number.
  * If null or undefined is given then this function returns false.
  */
-export function ArrayMaxSize(max: number, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function ArrayMaxSize(max: number, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@ArrayMaxSize()',
     {
       name: ARRAY_MAX_SIZE,
       constraints: [max],
       validator: {
-        validate: (value, args): boolean => arrayMaxSize(value, args?.constraints[0]),
+        validate: (value): boolean => arrayMaxSize(value, max),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain no more than $constraint1 elements',
           validationOptions

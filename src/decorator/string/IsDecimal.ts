@@ -1,7 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isDecimalValidator from 'validator/lib/isDecimal';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isDecimalValidatorModule from 'validator/lib/isDecimal.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isDecimalValidator = /* @__PURE__ */ fromModule(isDecimalValidatorModule);
 
 export const IS_DECIMAL = 'isDecimal';
 
@@ -20,13 +25,14 @@ export function isDecimal(value: unknown, options?: ValidatorJS.IsDecimalOptions
 export function IsDecimal(
   options?: ValidatorJS.IsDecimalOptions,
   validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return ValidateBy(
+): MemberDecorator {
+  return namedValidateBy(
+    '@IsDecimal()',
     {
       name: IS_DECIMAL,
       constraints: [options],
       validator: {
-        validate: (value, args): boolean => isDecimal(value, args?.constraints[0]),
+        validate: (value): boolean => isDecimal(value, options),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property is not a valid decimal number.',
           validationOptions

@@ -1,19 +1,15 @@
-import { Validator } from '../../src/validation/Validator';
 import { ValidationArguments } from '../../src/validation/ValidationArguments';
-import { registerDecorator } from '../../src/register-decorator';
 import { ValidationOptions } from '../../src/decorator/ValidationOptions';
-import { buildMessage, ValidatorConstraint } from '../../src/decorator/decorators';
+import { buildMessage, ValidateBy, ValidatorConstraint } from '../../src/decorator/decorators';
 import { ValidatorConstraintInterface } from '../../src/validation/ValidatorConstraintInterface';
+import { validate } from '../../src';
 
-const validator = new Validator();
+// Custom decorators built on ValidateBy work with standard decorators and with experimentalDecorators.
 
 describe('decorator with inline validation', () => {
   function IsLongerThan(property: string, validationOptions?: ValidationOptions) {
-    return function (object: object, propertyName: string): void {
-      registerDecorator({
-        target: object.constructor,
-        propertyName: propertyName,
-        options: validationOptions,
+    return ValidateBy(
+      {
         constraints: [property],
         name: 'isLongerThan',
         validator: {
@@ -32,8 +28,9 @@ describe('decorator with inline validation', () => {
             return asPromise ? Promise.resolve(result) : result;
           },
         },
-      });
-    };
+      },
+      validationOptions
+    );
   }
 
   class MyClass {
@@ -58,7 +55,7 @@ describe('decorator with inline validation', () => {
     expect.assertions(1);
     const model = new MyClass();
     model.firstName = 'hell no world';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(0);
     });
   });
@@ -68,7 +65,7 @@ describe('decorator with inline validation', () => {
     const model = new MyClass();
     model.firstName = '';
     model.lastName = 'Kim';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({ isLongerThan: 'firstName must be longer then lastName. Given value: ' });
     });
@@ -79,7 +76,7 @@ describe('decorator with inline validation', () => {
     const model = new MyClass();
     model.firstName = 'Li';
     model.lastName = 'Kim';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({
         isLongerThan: 'firstName must be longer then lastName. Given value: Li',
@@ -94,10 +91,10 @@ describe('decorator with inline validation', () => {
     model.firstName = asyncModel.firstName = 'Paul';
     model.lastName = asyncModel.lastName = 'Walker';
 
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].contexts).toEqual({ isLongerThan: { foo: 'bar' } });
-      return validator.validate(asyncModel).then(errors => {
+      return validate(asyncModel).then(errors => {
         expect(errors.length).toEqual(1);
         expect(errors[0].contexts).toHaveProperty('isLongerThan.foo', 'bar');
       });
@@ -107,11 +104,8 @@ describe('decorator with inline validation', () => {
 
 describe('decorator with default message', () => {
   function IsLonger(property: string, validationOptions?: ValidationOptions) {
-    return function (object: object, propertyName: string): void {
-      registerDecorator({
-        target: object.constructor,
-        propertyName: propertyName,
-        options: validationOptions,
+    return ValidateBy(
+      {
         constraints: [property],
         name: 'isLonger',
         validator: {
@@ -126,8 +120,9 @@ describe('decorator with default message', () => {
             return args.property + ' must be longer then ' + args.constraints[0];
           },
         },
-      });
-    };
+      },
+      validationOptions
+    );
   }
 
   class SecondClass {
@@ -140,7 +135,7 @@ describe('decorator with default message', () => {
     expect.assertions(1);
     const model = new SecondClass();
     model.firstName = 'hell no world';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(0);
     });
   });
@@ -150,7 +145,7 @@ describe('decorator with default message', () => {
     const model = new SecondClass();
     model.firstName = '';
     model.lastName = 'Kim';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({ isLonger: 'firstName must be longer then lastName' });
     });
@@ -161,7 +156,7 @@ describe('decorator with default message', () => {
     const model = new SecondClass();
     model.firstName = 'Li';
     model.lastName = 'Kim';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({ isLonger: 'firstName must be longer then lastName' });
     });
@@ -180,16 +175,9 @@ describe('decorator with separate validation constraint class', () => {
     }
   }
 
+  // The constraint class names the errors, so the rule needs no name of its own.
   function IsShorterThan(property: string, validationOptions?: ValidationOptions) {
-    return function (object: object, propertyName: string): void {
-      registerDecorator({
-        target: object.constructor,
-        propertyName: propertyName,
-        options: validationOptions,
-        constraints: [property],
-        validator: IsShortenThanConstraint,
-      });
-    };
+    return ValidateBy({ constraints: [property], validator: IsShortenThanConstraint }, validationOptions);
   }
 
   class MyClass {
@@ -205,7 +193,7 @@ describe('decorator with separate validation constraint class', () => {
     expect.assertions(1);
     const model = new MyClass();
     model.firstName = 'hell no world';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(0);
     });
   });
@@ -215,7 +203,7 @@ describe('decorator with separate validation constraint class', () => {
     const model = new MyClass();
     model.firstName = '';
     model.lastName = 'Kim';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({
         isShortenThan: 'lastName must be shorter then firstName. Given value: Kim',
@@ -228,7 +216,7 @@ describe('decorator with separate validation constraint class', () => {
     const model = new MyClass();
     model.firstName = 'Li';
     model.lastName = 'Kim';
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints).toEqual({
         isShortenThan: 'lastName must be shorter then firstName. Given value: Kim',
@@ -240,12 +228,10 @@ describe('decorator with separate validation constraint class', () => {
 describe('decorator with symbol constraint', () => {
   const mySymbol = Symbol('mySymbol');
 
+  // Without a name, the errors of a validator object take the key of the custom validation type.
   function IsSameType(property: unknown, validationOptions?: ValidationOptions) {
-    return function (object: object, propertyName: string): void {
-      registerDecorator({
-        target: object.constructor,
-        propertyName: propertyName,
-        options: validationOptions,
+    return ValidateBy(
+      {
         constraints: [property],
         validator: {
           validate(value: any, args: ValidationArguments) {
@@ -256,8 +242,9 @@ describe('decorator with symbol constraint', () => {
             validationOptions
           ),
         },
-      });
-    };
+      },
+      validationOptions
+    );
   }
 
   class MyClass {
@@ -268,7 +255,7 @@ describe('decorator with symbol constraint', () => {
   it('if property is not a symbol then it should fail', () => {
     expect.assertions(2);
     const model = new MyClass();
-    return validator.validate(model).then(errors => {
+    return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
       expect(errors[0].constraints.customValidation).toEqual('property must be of type symbol');
     });

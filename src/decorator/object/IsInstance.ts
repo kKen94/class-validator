@@ -1,36 +1,36 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
+import type { AnyClass } from '../../class-constructor.type.js';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
 
 export const IS_INSTANCE = 'isInstance';
 
 /**
  * Checks if the value is an instance of the specified object.
  */
-export function isInstance(object: unknown, targetTypeConstructor: new (...args: any[]) => any): boolean {
-  return (
-    targetTypeConstructor && typeof targetTypeConstructor === 'function' && object instanceof targetTypeConstructor
-  );
+export function isInstance(object: unknown, targetTypeConstructor: AnyClass): boolean {
+  // A class imported in a cycle can still be undefined when its decorator runs, and instanceof would throw on it.
+  return typeof targetTypeConstructor === 'function' && object instanceof targetTypeConstructor;
 }
 
 /**
  * Checks if the value is an instance of the specified object.
  */
-export function IsInstance(
-  targetType: new (...args: any[]) => any,
-  validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return ValidateBy(
+export function IsInstance(targetType: AnyClass, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsInstance()',
     {
       name: IS_INSTANCE,
       constraints: [targetType],
       validator: {
-        validate: (value, args): boolean => isInstance(value, args?.constraints[0]),
+        validate: (value): boolean => isInstance(value, targetType),
         defaultMessage: buildMessage((eachPrefix, args) => {
-          if (args?.constraints[0]) {
-            return eachPrefix + `$property must be an instance of ${args?.constraints[0].name as string}`;
-          } else {
-            return eachPrefix + `${IS_INSTANCE} decorator expects and object as value, but got falsy value.`;
-          }
+          // The class as the decorator got it, which a cycle of imports can leave undefined.
+          const [target] = args.constraints as [AnyClass | undefined];
+          return target
+            ? eachPrefix + `$property must be an instance of ${target.name}`
+            : eachPrefix + `${IS_INSTANCE} decorator expects and object as value, but got falsy value.`;
         }, validationOptions),
       },
     },

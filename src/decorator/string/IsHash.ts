@@ -1,7 +1,12 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import isHashValidator from 'validator/lib/isHash';
-import * as ValidatorJS from 'validator';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as isHashValidatorModule from 'validator/lib/isHash.js';
+import type * as ValidatorJS from 'validator';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const isHashValidator = /* @__PURE__ */ fromModule(isHashValidatorModule);
 
 export const IS_HASH = 'isHash';
 
@@ -19,13 +24,16 @@ export function isHash(value: unknown, algorithm: ValidatorJS.HashAlgorithm): bo
  * Algorithm is one of ['md4', 'md5', 'sha1', 'sha256', 'sha384', 'sha512', 'ripemd128', 'ripemd160', 'tiger128',
  * 'tiger160', 'tiger192', 'crc32', 'crc32b']
  */
-export function IsHash(algorithm: string, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function IsHash(algorithm: string, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@IsHash()',
     {
       name: IS_HASH,
       constraints: [algorithm],
       validator: {
-        validate: (value, args): boolean => isHash(value, args?.constraints[0]),
+        // The decorator takes any string, as in 0.15. validator.js does not check it: an algorithm it does not know gives
+        // a pattern that no hash matches.
+        validate: (value): boolean => isHash(value, algorithm as ValidatorJS.HashAlgorithm),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a hash of type $constraint1',
           validationOptions

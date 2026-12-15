@@ -1,6 +1,8 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import { isObject } from '../typechecker/IsObject';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import { isObject } from '../typechecker/IsObject.js';
 
 export const IS_NOT_EMPTY_OBJECT = 'isNotEmptyObject';
 
@@ -17,13 +19,9 @@ export function isNotEmptyObject(value: unknown, options?: { nullable?: boolean 
     return !Object.values(value).every(propertyValue => propertyValue === null || propertyValue === undefined);
   }
 
-  for (const key in value) {
-    if (value.hasOwnProperty(key)) {
-      return true;
-    }
-  }
-
-  return false;
+  // Object.keys, unlike value.hasOwnProperty, also works on objects without a prototype, such as those of
+  // Object.create(null) and Object.groupBy.
+  return Object.keys(value).length > 0;
 }
 
 /**
@@ -33,13 +31,14 @@ export function isNotEmptyObject(value: unknown, options?: { nullable?: boolean 
 export function IsNotEmptyObject(
   options?: { nullable?: boolean },
   validationOptions?: ValidationOptions
-): PropertyDecorator {
-  return ValidateBy(
+): MemberDecorator {
+  return namedValidateBy(
+    '@IsNotEmptyObject()',
     {
       name: IS_NOT_EMPTY_OBJECT,
       constraints: [options],
       validator: {
-        validate: (value, args): boolean => isNotEmptyObject(value, args?.constraints[0]),
+        validate: (value): boolean => isNotEmptyObject(value, options),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a non-empty object',
           validationOptions

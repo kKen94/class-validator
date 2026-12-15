@@ -1,6 +1,11 @@
-import { ValidationOptions } from '../ValidationOptions';
-import { buildMessage, ValidateBy } from '../common/ValidateBy';
-import containsValidator from 'validator/lib/contains';
+import type { ValidationOptions } from '../ValidationOptions.js';
+import type { MemberDecorator } from '../decorator-signatures.js';
+import { buildMessage } from '../common/ValidateBy.js';
+import { namedValidateBy } from '../decorator-helpers.js';
+import * as containsValidatorModule from 'validator/lib/contains.js';
+import { fromModule } from '../../utils/from-module.util.js';
+
+const containsValidator = /* @__PURE__ */ fromModule(containsValidatorModule);
 
 export const CONTAINS = 'contains';
 
@@ -16,13 +21,14 @@ export function contains(value: unknown, seed: string): boolean {
  * Checks if the string contains the seed.
  * If given value is not a string, then it returns false.
  */
-export function Contains(seed: string, validationOptions?: ValidationOptions): PropertyDecorator {
-  return ValidateBy(
+export function Contains(seed: string, validationOptions?: ValidationOptions): MemberDecorator {
+  return namedValidateBy(
+    '@Contains()',
     {
       name: CONTAINS,
       constraints: [seed],
       validator: {
-        validate: (value, args): boolean => contains(value, args?.constraints[0]),
+        validate: (value): boolean => contains(value, seed),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain a $constraint1 string',
           validationOptions

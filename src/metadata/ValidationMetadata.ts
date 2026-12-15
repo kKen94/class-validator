@@ -1,5 +1,8 @@
-import { ValidationMetadataArgs } from './ValidationMetadataArgs';
-import { ValidationArguments } from '../validation/ValidationArguments';
+import type { AnyClass, ClassConstructor } from '../class-constructor.type.js';
+import type { ValidationArguments } from '../validation/ValidationArguments.js';
+import type { ValidationTypes } from '../validation/ValidationTypes.js';
+import type { ValidatorConstraintInterface } from '../validation/ValidatorConstraintInterface.js';
+import type { ValidationMetadataArgs } from './ValidationMetadataArgs.js';
 
 /**
  * This metadata contains validation rules.
@@ -12,7 +15,7 @@ export class ValidationMetadata {
   /**
    * Validation type.
    */
-  type: string;
+  type: ValidationTypes;
 
   /**
    * Validator name.
@@ -20,9 +23,9 @@ export class ValidationMetadata {
   name?: string;
 
   /**
-   * Target class to which this validation is applied.
+   * The class whose instances are validated.
    */
-  target: Function | string;
+  target: AnyClass;
 
   /**
    * Property of the object to be validated.
@@ -30,19 +33,33 @@ export class ValidationMetadata {
   propertyName: string;
 
   /**
-   * Constraint class that performs validation. Used only for custom validations.
+   * Constraint class that performs validation, through an instance that the user's container may give. Used only for
+   * custom validations.
    */
-  constraintCls: Function;
+  constraintCls?: ClassConstructor<ValidatorConstraintInterface>;
 
   /**
-   * Array of constraints of this validation.
+   * Validator object that performs validation, such as those of the built-in decorators. The executor calls it
+   * directly: nothing can be injected into it. Used only for custom validations.
+   */
+  validator?: ValidatorConstraintInterface;
+
+  /**
+   * Whether the validator object returns promises, so that validateSync skips it. A constraint class declares it in
+   * `@ValidatorConstraint` instead.
+   */
+  async: boolean;
+
+  /**
+   * Array of constraints of this validation. Empty when the decorator has none, as ValidationArguments promises an
+   * array to validators and messages.
    */
   constraints: any[];
 
   /**
    * Validation message to be shown in the case of error.
    */
-  message: string | ((args: ValidationArguments) => string);
+  message?: string | ((args: ValidationArguments) => string);
 
   /**
    * Validation groups used for this validation.
@@ -57,22 +74,17 @@ export class ValidationMetadata {
   /**
    * Specifies if validated value is an array and each of its item must be validated.
    */
-  each: boolean = false;
+  each = false;
 
   /*
    * A transient set of data passed through to the validation result for response mapping
    */
-  context?: any = undefined;
+  context?: any;
 
   /**
    * validation will be performed while the result is true
    */
   validateIf?: (object: any, value: any) => boolean;
-
-  /**
-   * Extra options specific to validation type.
-   */
-  validationTypeOptions: any;
 
   // -------------------------------------------------------------------------
   // Constructor
@@ -83,14 +95,16 @@ export class ValidationMetadata {
     this.name = args.name;
     this.target = args.target;
     this.propertyName = args.propertyName;
-    this.constraints = args?.constraints;
+    this.constraints = args.constraints ?? [];
     this.constraintCls = args.constraintCls;
-    this.validationTypeOptions = args.validationTypeOptions;
+    this.validator = args.validator;
+    this.async = args.async ?? false;
     if (args.validationOptions) {
       this.message = args.validationOptions.message;
-      this.groups = args.validationOptions.groups;
+      this.groups = args.validationOptions.groups ?? [];
       this.always = args.validationOptions.always;
-      this.each = args.validationOptions.each;
+      this.each = args.validationOptions.each ?? false;
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the user's own value, any in the options too.
       this.context = args.validationOptions.context;
       this.validateIf = args.validationOptions.validateIf;
     }
