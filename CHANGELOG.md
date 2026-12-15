@@ -2,6 +2,257 @@
 
 _This changelog follows the [keep a changelog][keep-a-changelog]_ format to maintain a human readable changelog.
 
+## [1.0.0][v1.0.0] [BREAKING CHANGE] - unreleased
+
+First release of the fork, published on npm as `@kken94/class-validator`. It brings the library to current TypeScript
+and Node.js: standard decorators next to `experimentalDecorators`, ESM and CommonJS builds, and a core that is stricter
+and faster. Phone numbers move to their own entry point, and the JSON Schema generation of class-validator-jsonschema
+5.2.0 is folded in. See [Migrating from 0.15](#migrating-from-015) below.
+
+### Breaking Changes
+
+#### Package
+
+- Node.js 22 or later is required, and TypeScript 5.2 or later for the type declarations. The code targets ES2022.
+- The package declares its entry points in `exports`: the root, `@kken94/class-validator/phone` and
+  `@kken94/class-validator/json-schema`, each with an ESM build for `import` and a CommonJS build for `require`. Deep
+  imports such as `class-validator/cjs/...` no longer resolve, and the UMD bundle and the ES5 and ES2015 builds are
+  gone.
+- `IsPhoneNumber`, `isPhoneNumber` and `IS_PHONE_NUMBER` are only in `@kken94/class-validator/phone`.
+  libphonenumber-js `^1.13.0` is an optional peer dependency: install it to use them.
+- The rules and the container are kept on `globalThis` under
+  `Symbol.for('@kken94/class-validator.metadata-storage.v1')` and `Symbol.for('@kken94/class-validator.container.v1')`,
+  instead of the `classValidatorMetadataStorage` property and a container per build. The ESM and CommonJS builds share
+  them, and the original class-validator no longer does: its decorators and this package do not see each other's rules.
+
+#### Removed APIs
+
+- Validation schemas: `registerSchema`, `ValidationSchema`, the `schemaName` overloads of `validate`,
+  `validateOrReject` and `validateSync`, and string targets. `MetadataStorage.getTargetValidationMetadatas` lost its
+  `targetSchema` parameter and is now `(target, always, strictGroups, groups?)`. `validationTypeOptions` is gone from
+  `ValidationMetadata` and its arguments.
+- The `Validator` class: use `validate`, `validateSync` and `validateOrReject`.
+- `getFromContainer` and `isValidationOptions`. `MetadataStorage`, `ValidationMetadata` and `ConstraintMetadata` are
+  exported as types only; `getMetadataStorage` stays.
+- `MetadataStorage.hasValidationMetaData` and `ConstraintMetadata.instance`.
+- The `enableDebugMessages` option: the library no longer writes to the console.
+- The `IsMACAddress(validationOptions)` overload: use `IsMACAddress(undefined, validationOptions)`.
+- `ValidationTypes.isValid`. `ValidationTypes` is a constant object with a type of the same name, instead of a class.
+- The `fallback` option of `useContainer`.
+
+#### Changed APIs
+
+- `useContainer(container, options?)` takes an `IocContainer`, `{ get<T>(cls: ClassConstructor<T>): T | undefined }`.
+  When `get` returns `undefined` or `null`, the library creates the instance itself, which replaces the `fallback`
+  option; `fallbackOnErrors` stays. `useContainer(undefined)` goes back to the default. The container is asked only for
+  the constraint classes of your rules, no longer for the built-in validators or the `Validator` class.
+- `validationError.target` defaults to `false` for every error: root, nested and unknown value. Pass
+  `{ validationError: { target: true } }` to get it back. `value` still defaults to `true`.
+- `validateOrReject` rejects with a `ValidationFailedError`, an `AggregateError` whose `errors` are the
+  `ValidationError` list, instead of the bare list.
+- `ValidationError.toString(options?)` takes `{ decorate?, showConstraintMessages? }` instead of four positional
+  parameters.
+- `Function` is replaced by `ClassConstructor` and `AnyClass` in the public types: the target of `@ValidatorConstraint`,
+  the `constraintClass` of `@Validate`, the `validator` of `registerDecorator`, `ValidationMetadata.target` and
+  `constraintCls`, `ConstraintMetadata.target`, and the methods of `MetadataStorage`.
+- `ValidatorConstraintInterface`: the `validationArguments` parameter of `validate` and `defaultMessage` is required,
+  and `ValidationArguments` takes a type parameter for `object`. Implementations that declare fewer parameters still
+  conform.
+- The decorator factories return `MemberDecorator` instead of `PropertyDecorator`. A wrapper typed `PropertyDecorator`
+  still compiles with `experimentalDecorators`, but not with standard decorators: type custom decorators as
+  `MemberDecorator`.
+- Custom decorators written as in 0.x, `(object, propertyName) => registerDecorator({ target: object.constructor, ... })`,
+  work only with `experimentalDecorators`. With standard decorators TypeScript rejects them (error TS1240): build them
+  on `ValidateBy`, which works with both.
+- `@ValidatorConstraint` returns a `ConstraintClassDecorator`, which accepts only classes that implement
+  `ValidatorConstraintInterface`, and throws a `TypeError` when it decorates a member.
+- `ValidationMetadata.constraints` defaults to `[]`, `groups` to `[]` and `each` to `false`, instead of `undefined`:
+  validators always receive `args.constraints` as an array.
+- The rules of validator objects, those of the built-in decorators and the inline validators of `registerDecorator` and
+  `ValidateBy`, carry `metadata.validator` and `metadata.async` instead of a generated `constraintCls` with its
+  `ConstraintMetadata`.
+- `registerDecorator` no longer turns names equal to a validation type, such as `conditionalValidation`,
+  `nestedValidation` or `isDefined`, into that type: they stay custom validations.
+- `isInt` narrows to `number` instead of the wrapper type `Number`. `isEnum` takes its entity as `object`, and the
+  `values` of `arrayContains` and `arrayNotContains` are `readonly unknown[]`.
+
+#### Validation
+
+- A decorator on a property that a subclass declares again replaces only the same decorator of the parent: same
+  property, same type, and same name or constraint class. The parent's other rules now apply too; before, any custom
+  decorator in the subclass dropped every inherited custom rule of that property. The replacement holds in the
+  subclasses of the subclass too, where 0.15 applied the replaced decorator again. Inherited rules come after the
+  class's own rules, from the root of the hierarchy down.
+- `@Validate`, `ValidateBy` and `registerDecorator` throw a `TypeError` when given a class without
+  `@ValidatorConstraint`, or a value that is not a class, such as the `undefined` of a circular import. Before, the rule
+  was silently ignored.
+- Decorators on `static` members, on members named with a symbol, on methods and on classes throw a `TypeError` when
+  the class is defined, and so do decorators on `#private` members with standard decorators. Before, they registered
+  rules that never ran.
+- `null`, `undefined` and primitives no longer make validation throw a `TypeError`: they give the `unknownValue` error,
+  or no errors with `forbidUnknownValues: false`. A nested object without a prototype is validated as an object, which
+  gives an `unknownValue` child error, instead of a `nestedValidation` error.
+- `ValidationError.property` is `''` on the `unknownValue` error, instead of `undefined`. The optional fields of
+  `ValidationError` are declared, not defined, so an error has only the keys that were set.
+- With `forbidUnknownValues`, a class whose rules all belong to other groups, or that is validated with `strictGroups`
+  and no groups, is known: it gives no errors instead of the `unknownValue` error. With `whitelist`, its properties are
+  removed or reported.
+- The class of an object comes from its prototype: an own `constructor` key no longer changes the rules that apply.
+  NestJS's `ValidationPipe` sets such a key on string and array bodies, which therefore pass unless
+  `forbidUnknownValues` is `true`: see [NestJS](README.md#nestjs) in the README.
+- `validate()` rejects, instead of throwing synchronously, when a validator throws, and it rejects only after every
+  asynchronous validator has settled.
+- `validateSync` throws an `Error` when a validator not declared `async` returns a promise. Before, the rule passed, and
+  a rejection of the promise could crash the process.
+- The `async` option of `ValidateBy` is honored, so `validateSync` skips those validators.
+- Only the context of a failed rule is recorded, under its key.
+- When a nested value, or an item of a nested collection, is not an object, `args.object` and `$target` refer to the
+  object that holds the property instead of the class, whose message read `Function.<property>`.
+- `@ValidateNested` honors its `validateIf` option, which 0.15 ignored.
+
+#### Checks
+
+- `isEnum` and `@IsEnum` reject the names of the members of numeric enums, the keys of their reverse mapping. The
+  message of `@IsEnum` lists only the values.
+- `arrayUnique` accepts an array with a single `NaN`, and `arrayContains` and `arrayNotContains` find `NaN`.
+- `isDivisibleBy` no longer truncates the divisor: `isDivisibleBy(4, 2.5)` is `false` and `isDivisibleBy(1, 0.5)` is
+  `true`. `@IsDivisibleBy` throws a `RangeError` when the class is defined if the divisor is not an integer, or is zero,
+  `NaN` or `Infinity`.
+- `isString` and `isBoolean`, and so `@IsString` and `@IsBoolean`, reject `String` and `Boolean` objects.
+- `isNumber` with `maxDecimalPlaces` counts the decimals of numbers written with an exponent: `1.5e-7` has 8, and
+  `1e-7` no longer throws.
+- A `Date` in a message (`$constraint1` and so on), alone or in a list such as that of `@IsIn`, prints in ISO 8601
+  and UTC, instead of `Date#toString` in the time zone of the server. In a list, `null` and `undefined` print as such
+  instead of nothing, and a symbol as its description instead of throwing a `TypeError`. The default messages of
+  `@MinDate` and `@MaxDate` show the date that a function constraint returns, instead of the source of the function.
+- `@Matches` with an invalid string pattern throws a `SyntaxError` when the class is defined, not at validation. A
+  sticky (`y`) regular expression no longer carries its `lastIndex` from one validation to the next.
+
+#### JSON Schema, for users of class-validator-jsonschema 5.2.0
+
+- Import from `@kken94/class-validator/json-schema`. It has no dependencies, where 5.2.0 needed lodash.groupby,
+  lodash.merge, openapi3-ts, reflect-metadata and tslib. It does not import reflect-metadata: to read the declared
+  types of properties, load a `Reflect.getMetadata` polyfill yourself and compile with `experimentalDecorators` and
+  `emitDecoratorMetadata`.
+- The output is JSON Schema 2020-12, the dialect of OpenAPI 3.1, instead of OpenAPI 3.0:
+  - `$defs`, with `refPointerPrefix` defaulting to `'#/$defs/'` instead of `'#/definitions/'`;
+  - `type: 'null'` instead of `nullable`;
+  - `const` for `@Equals`, and `contains` for `@ArrayContains`;
+  - standard formats only: `url` becomes `uri`; `credit-card`, `currency`, `isbn`, `isin` and `mobile-phone` are gone;
+    base64 becomes `contentEncoding` and JSON `contentMediaType`.
+- `validationMetadataArrayToSchemas` is removed, and so are the deep imports such as `getMetadataSchema`, `IOptions` and
+  `defaultOptions`. The entry exports `defaultConverters` and the types, with `SchemaConverters` for `ISchemaConverters`
+  and `JsonSchemaOptions` for `IOptions`. The `classValidatorMetadataStorage` option is gone: the store is read at each
+  call. The options no longer extend `ValidatorOptions`; of those, only `skipMissingProperties`, `groups`, `always` and
+  `strictGroups` are read.
+- A converter receives a third argument, a context with `target` and `schemaOf`. Converters are chosen by rule name,
+  then by `@ValidatorConstraint` name, then by validation type. `defaultConverters` is frozen: replace converters
+  through `additionalConverters`.
+- `required` follows validation: `@Allow`, `@ValidateNested`, `@ValidatePromise`, `@IsEmpty`, `@ValidateIf`, the rules
+  with `validateIf`, and the rules of a property with `@IsOptional` no longer make it required. `@IsOptional` and
+  `skipMissingProperties` also allow `null`.
+- A class-level `@JSONSchema` no longer applies to subclasses, and a subclass without rules of its own gets its own
+  schema. Two classes with the same name, or an anonymous class that needs a `$ref`, throw a `TypeError` instead of
+  merging silently. A failing converter or `@JSONSchema` function is rethrown as an `Error` that names the class and the
+  property, with the original error as its `cause`.
+- `@Exclude` and `@Expose` with `toClassOnly` or `toPlainOnly` follow the new `direction` option, `'input'` by default:
+  a property excluded with `toPlainOnly` stays in request schemas. Pass `direction: 'output'` for responses.
+- With `each`, a Map is described as an object with `additionalProperties`, and a Set as an array with `uniqueItems`.
+  Built-in classes such as `Date` get their JSON shape instead of a `$ref`. class-transformer discriminators give a
+  `oneOf` with a `discriminator`. Nested classes are collected into the result.
+- Some schemas follow validator.js more closely: `@Contains` escapes its seed, and `@Matches` drops the patterns it
+  cannot express, those with the flags `i`, `m` or `s`. `@IsHexColor`, `@IsNumberString`, `@IsBooleanString`,
+  `@IsDateString`, `@IsIP` and `@IsEnum` changed their schemas, and `@IsNotEmpty` no longer forces `type: 'string'`.
+  `@IsPort` gives the range from 0 to 65535. `@IsEmail` and `@IsFQDN` leave out their format when their options accept
+  more than it, such as `allow_display_name`. A custom rule on a property declared as `Object`, which TypeScript also
+  declares for unions, interfaces, `unknown` and `any`, describes nothing instead of an object.
+
+### Added
+
+- Support for standard decorators, from TypeScript 5.2, next to `experimentalDecorators`. Every decorator works in
+  both. With standard decorators, fields, `accessor` fields, getters and setters can be decorated, and the rules of a
+  class exist once its decorators have run: its static blocks see them, a class decorator does not. The errors of
+  accessors, getters and setters come before those of the other fields. The library defines `Symbol.metadata` when
+  the runtime lacks it, and a decorator that gets no metadata throws a `TypeError` that says so.
+- `@kken94/class-validator/json-schema`: the JSON Schema generation of class-validator-jsonschema 5.2.0, rewritten
+  without dependencies, with the `direction` option for `@Exclude` and `@Expose`.
+- `ValidationFailedError`, and the `MemberDecorator`, `ConstraintClassDecorator`, `IocContainer`, `ClassConstructor`
+  and `AnyClass` types.
+- `MetadataStorage.getTargets()`, which lists the classes that have rules of their own in the storage.
+- `instanceof ValidationError` and `instanceof ValidationFailedError` recognize the errors of both builds, for an
+  application that loads the ESM and the CommonJS build together.
+
+### Changed
+
+- validator.js is updated to 13.15.35.
+- The built-in decorators no longer create a class and a container lookup for each rule. The rules of the ancestors of
+  a class come from its prototype chain, instead of a test of every class that has rules. The default container keeps
+  its instances in a `Map`. `@Matches` compiles a string pattern once, `arrayUnique` uses a `Set`, and the tokens of a
+  message are replaced in one pass.
+- The package ships no source maps.
+- Development needs Node.js `^22.22.1 || >=24` and uses TypeScript 6.0, Jest 30, ESLint 10 with the strict
+  type-checked rules of typescript-eslint, Prettier 3, husky 9 and lint-staged 17. The tests run with both decorator
+  implementations, and CI runs on Node.js 22, 24 and 26.
+- Releases are published from GitHub Actions with npm trusted publishing.
+
+### Fixed
+
+- The tokens of a message are replaced in one pass, so a value that contains a token, such as `$property`, no longer
+  changes the message.
+- `isNotEmptyObject` no longer throws on objects without a prototype.
+- `isPostalCode`, `isIdentityCard` and their decorators accept the codes of any locale when none is given, as with
+  `'any'`, instead of throwing `Invalid locale 'undefined'`.
+- Cyclic object graphs no longer overflow the stack: an object that refers back to an object of the path being
+  validated is not validated again.
+- A `null` key in a nested Map no longer makes validation throw.
+- An own `__proto__` key no longer passes the whitelist.
+- The asynchronous validators of `@ValidatePromise` properties are awaited.
+- `useContainer` applies to both builds.
+
+### Migrating from 0.15
+
+1. Install `@kken94/class-validator` in place of `class-validator`, and change your imports from `class-validator` to
+   `@kken94/class-validator`. Libraries built on the original package keep using it: see
+   [Installation](README.md#installation). With NestJS, pass this package to `ValidationPipe`: see
+   [NestJS](README.md#nestjs).
+2. If you use `@IsPhoneNumber` or `isPhoneNumber`, install libphonenumber-js and import them from
+   `@kken94/class-validator/phone`.
+3. Replace the removed APIs:
+
+   | 0.15                                                  | 1.0                                                                         |
+   | ----------------------------------------------------- | --------------------------------------------------------------------------- |
+   | `new Validator().validate(object)`                    | `validate(object)`                                                          |
+   | `registerSchema(schema)` and `validate(name, object)` | classes with decorators, or `registerDecorator` for classes you cannot edit |
+   | `getFromContainer(MetadataStorage)`                   | `getMetadataStorage()`                                                      |
+   | `useContainer(container, { fallback: true })`         | `useContainer(container)`: `undefined` and `null` results fall back         |
+   | `error.toString(true, false, '', true)`               | `error.toString({ decorate: true, showConstraintMessages: true })`          |
+   | `IsMACAddress(validationOptions)`                     | `IsMACAddress(undefined, validationOptions)`                                |
+   | `ValidationTypes.isValid(type)`                       | `Object.values<string>(ValidationTypes).includes(type)`                     |
+   | `enableDebugMessages: true`                           | nothing: the library no longer logs                                         |
+
+4. Catch the rejection of `validateOrReject` as a `ValidationFailedError` and read its `errors`, instead of treating it
+   as the list.
+5. If you read `error.target`, pass `{ validationError: { target: true } }`.
+6. Give `@ValidatorConstraint` to every class used with `@Validate`, `ValidateBy` or `registerDecorator`, and check for
+   circular imports that make such a class `undefined`: both now throw when the class is defined.
+7. Check the subclasses that decorate a property of their parent: the parent's rules now apply, except the same
+   decorator, which the subclass replaces, also for its own subclasses. Remove the rules of the parent that should not
+   apply to the subclass.
+8. Move decorators off `static` members, members named with a symbol, methods and classes.
+9. Type your custom decorators as `MemberDecorator`, and build them on `ValidateBy` if you move to standard decorators.
+10. With a service container, register the constraint classes that need injection, and pass `fallbackOnErrors: true` if
+    it throws for the others: TypeDI throws for classes without `@Service()`, and NestJS for classes that are not
+    providers.
+11. Review the checks that changed: boxed strings and booleans, the names of numeric enums, `@IsDivisibleBy` with a
+    divisor that is not an integer, `@ValidateNested` with `validateIf`, which now applies, and messages that print
+    dates or the `$target` of nested values.
+12. With class-validator-jsonschema, import from `@kken94/class-validator/json-schema`, uninstall it, and read the
+    JSON Schema changes above: references move from `#/definitions/` to `#/$defs/`, so pass `refPointerPrefix` for
+    OpenAPI documents.
+13. To move to standard decorators, remove `experimentalDecorators` from `tsconfig.json`, give an initializer to the
+    fields that a subclass declares again (`override password = '';`), and pass the `classes` option to
+    `validationMetadatasToSchemas`.
+
 ## [0.15.1](https://github.com/typestack/class-validator/compare/v0.14.4...v0.15.1) (2026-02-26)
 
 ### BREAKING CHANGES
@@ -483,6 +734,7 @@ For more details see [#679](https://github.com/typestack/class-validator/issues/
 - package has changed its name from `validator.ts` to `class-validator`.
 - sanitation functionality has been removed from this library. Use [class-sanitizer][class-sanitizer] instead.
 
+[v1.0.0]: https://github.com/kKen94/class-validator/releases/tag/v1.0.0
 [class-sanitizer]: https://github.com/typestack/class-validator/class-sanitizer
 [validator-js]: https://github.com/chriso/validator.js
 [validator-js-release-notes]: https://github.com/chriso/validator.js/blob/master/CHANGELOG.md
