@@ -1,6 +1,6 @@
 // Two projects, one per decorator implementation of TypeScript. The tests in test/functional run in both;
 // test/experimental-decorators and test/standard-decorators hold what only one of them can do. The tests without
-// decorators, in test/unit and test/utils.spec.ts, run once.
+// decorators, in test/unit and directly in test/ (such as the check of the file names), run once.
 const common = {
   testEnvironment: 'node',
   // The sources import each other with the .js extension that Node ESM needs; Jest resolves the .ts file.
@@ -16,7 +16,7 @@ export default {
         '<rootDir>/test/functional/**/*.spec.ts',
         '<rootDir>/test/experimental-decorators/**/*.spec.ts',
         '<rootDir>/test/unit/**/*.spec.ts',
-        '<rootDir>/test/utils.spec.ts',
+        '<rootDir>/test/*.spec.ts',
       ],
       transform: { '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/test/tsconfig.json' }] },
     },
