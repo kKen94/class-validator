@@ -1,4 +1,4 @@
-import { Allow, IsDefined, IsOptional, IsString, Min, ValidateNested } from '../../src/decorator/decorators';
+import { Allow, IsDefined, IsOptional, IsString, Min, ValidateNested } from '../../src/decorators/index';
 import { ValidationTypes, validate, validateSync } from '../../src';
 
 // Input copied onto an instance, as Object.assign(new Profile(), body) does, can carry these keys as own properties.

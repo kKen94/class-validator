@@ -1,5 +1,5 @@
-import { Contains, IsDefined, IsOptional, MinLength, ValidateNested } from '../../src/decorator/decorators';
-import { ValidationTypes } from '../../src/validation/ValidationTypes';
+import { Contains, IsDefined, IsOptional, MinLength, ValidateNested } from '../../src/decorators/index';
+import { ValidationTypes } from '../../src/constants/validation-types.constant';
 import { validate, validateSync } from '../../src';
 import type { ValidationError } from '../../src';
 

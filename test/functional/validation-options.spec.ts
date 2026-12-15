@@ -11,7 +11,7 @@ import {
   ValidateNested,
   ValidatorConstraint,
   Min,
-} from '../../src/decorator/decorators';
+} from '../../src/decorators/index';
 import {
   registerDecorator,
   ValidationArguments,

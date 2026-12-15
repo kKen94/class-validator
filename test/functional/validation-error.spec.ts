@@ -1,4 +1,4 @@
-import { IsString, IsUrl, IsOptional, ValidateNested, MinLength } from '../../src/decorator/decorators';
+import { IsString, IsUrl, IsOptional, ValidateNested, MinLength } from '../../src/decorators/index';
 import { ValidationError, validate, validateSync } from '../../src';
 
 /**

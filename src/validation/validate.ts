@@ -1,7 +1,7 @@
-import type { ValidationError } from './ValidationError.js';
-import { ValidationExecutor, stripEmptyErrors } from './ValidationExecutor.js';
-import { ValidationFailedError } from './ValidationFailedError.js';
-import type { ValidatorOptions } from './ValidatorOptions.js';
+import type { ValidationError } from './validation-error.js';
+import { ValidationExecutor, stripEmptyErrors } from './validation-executor.js';
+import { ValidationFailedError } from './validation-failed-error.js';
+import type { ValidatorOptions } from '../interfaces/validator-options.interface.js';
 
 /**
  * Validates an object against the rules of its class and of its ancestors, and of the values nested in it. An error

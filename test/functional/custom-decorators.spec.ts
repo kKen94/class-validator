@@ -1,7 +1,7 @@
-import { ValidationArguments } from '../../src/validation/ValidationArguments';
-import { ValidationOptions } from '../../src/decorator/ValidationOptions';
-import { buildMessage, ValidateBy, ValidatorConstraint } from '../../src/decorator/decorators';
-import { ValidatorConstraintInterface } from '../../src/validation/ValidatorConstraintInterface';
+import { ValidationArguments } from '../../src/interfaces/validation-arguments.interface';
+import { ValidationOptions } from '../../src/interfaces/validation-options.interface';
+import { buildMessage, ValidateBy, ValidatorConstraint } from '../../src/decorators/index';
+import { ValidatorConstraintInterface } from '../../src/interfaces/validator-constraint.interface';
 import { validate } from '../../src';
 
 // Custom decorators built on ValidateBy work with standard decorators and with experimentalDecorators.

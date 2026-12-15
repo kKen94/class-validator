@@ -1,4 +1,4 @@
-import { Contains } from '../../src/decorator/decorators';
+import { Contains } from '../../src/decorators/index';
 import { ValidationError, ValidationFailedError, validateOrReject } from '../../src';
 
 class MyClass {

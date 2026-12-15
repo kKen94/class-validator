@@ -1,5 +1,5 @@
-import { ValidationMetadata } from '../../../src/metadata/ValidationMetadata';
-import { ValidationTypes } from '../../../src/validation/ValidationTypes';
+import { ValidationMetadata } from '../../../src/metadata/validation-metadata';
+import { ValidationTypes } from '../../../src/constants/validation-types.constant';
 import { isPort } from '../../../src';
 import { defaultConverters } from '../../../src/json-schema';
 import type { JsonSchema, SchemaConverterContext } from '../../../src/json-schema';

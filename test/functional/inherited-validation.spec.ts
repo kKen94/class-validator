@@ -8,7 +8,7 @@ import {
   MinLength,
   Validate,
   ValidatorConstraint,
-} from '../../src/decorator/decorators';
+} from '../../src/decorators/index';
 import { registerDecorator, validateSync, validate } from '../../src';
 import type { ValidationArguments, ValidatorConstraintInterface } from '../../src';
 

@@ -1,5 +1,5 @@
 import * as api from '../../src/index';
-import * as decorators from '../../src/decorator/decorators';
+import * as decorators from '../../src/decorators/index';
 import * as jsonSchema from '../../src/json-schema';
 import * as phone from '../../src/phone';
 

@@ -1,5 +1,5 @@
-import type { AnyClass } from '../class-constructor.type.js';
-import type { ValidationMetadataArgs } from './ValidationMetadataArgs.js';
+import type { AnyClass } from '../interfaces/class-constructor.type.js';
+import type { ValidationMetadataArgs } from '../interfaces/validation-metadata-args.interface.js';
 
 const SymbolWithMetadata = Symbol as SymbolConstructor & { metadata?: symbol };
 

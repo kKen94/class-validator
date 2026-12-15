@@ -9,9 +9,9 @@ async function otherBuild(): Promise<{
 }> {
   let other: Awaited<ReturnType<typeof otherBuild>> | undefined;
   await jest.isolateModulesAsync(async () => {
-    const { ValidationError: OtherValidationError } = await import('../../src/validation/ValidationError');
+    const { ValidationError: OtherValidationError } = await import('../../src/validation/validation-error');
     const { ValidationFailedError: OtherValidationFailedError } =
-      await import('../../src/validation/ValidationFailedError');
+      await import('../../src/validation/validation-failed-error');
     other = { OtherValidationError, OtherValidationFailedError };
   });
   if (other === undefined) throw new Error('The second copy of the modules did not load.');

@@ -6,7 +6,7 @@ import {
   isPlainObject,
   override,
   typeValue,
-} from '../../../src/json-schema/merge';
+} from '../../../src/json-schema/utils/merge.util';
 
 describe('isPlainObject', () => {
   it('accepts the objects of a JSON schema only', () => {

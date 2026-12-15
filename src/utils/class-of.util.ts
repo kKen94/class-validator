@@ -1,4 +1,4 @@
-import type { AnyClass } from '../class-constructor.type.js';
+import type { AnyClass } from '../interfaces/class-constructor.type.js';
 
 /**
  * The class of a value, which holds its rules. Null, undefined, primitives and objects without a class, such as those

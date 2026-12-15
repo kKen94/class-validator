@@ -1,4 +1,4 @@
-import type { AnyClass } from '../class-constructor.type.js';
+import type { AnyClass } from '../interfaces/class-constructor.type.js';
 
 /**
  * The key that names a public class on its prototype. It is the same in every copy of this major version loaded in one

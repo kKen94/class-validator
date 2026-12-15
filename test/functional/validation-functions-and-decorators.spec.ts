@@ -197,10 +197,10 @@ import {
   IsTaxId,
   IsISO4217CurrencyCode,
   IsISO6391,
-} from '../../src/decorator/decorators';
+} from '../../src/decorators/index';
 import { IsPhoneNumber } from '../../src/phone';
-import { ValidatorOptions } from '../../src/validation/ValidatorOptions';
-import { constraintToString } from '../../src/validation/ValidationUtils';
+import { ValidatorOptions } from '../../src/interfaces/validator-options.interface';
+import { constraintToString } from '../../src/utils/validation.util';
 import * as ValidatorJS from 'validator';
 import { validate } from '../../src';
 

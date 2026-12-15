@@ -1,4 +1,4 @@
-import { IsNotEmpty, ValidateIf, IsOptional, Equals } from '../../src/decorator/decorators';
+import { IsNotEmpty, ValidateIf, IsOptional, Equals } from '../../src/decorators/index';
 import { validate } from '../../src';
 
 describe('conditional validation', () => {

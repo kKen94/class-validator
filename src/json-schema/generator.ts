@@ -1,13 +1,13 @@
 /* Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
 
-import type { AnyClass } from '../class-constructor.type.js';
-import { getMetadataStorage, type MetadataStorage } from '../metadata/MetadataStorage.js';
-import type { ValidationMetadata } from '../metadata/ValidationMetadata.js';
-import { ValidationTypes } from '../validation/ValidationTypes.js';
-import { defaultConverters } from './converters.js';
-import { collectionKind, collectionSchema, getDeclaredType } from './declared-type.js';
-import { DecoratorSchemas } from './decorator.js';
-import { allowNull, clone, intersect, override } from './merge.js';
+import type { AnyClass } from '../interfaces/class-constructor.type.js';
+import { getMetadataStorage, type MetadataStorage } from '../metadata/metadata-storage.js';
+import type { ValidationMetadata } from '../metadata/validation-metadata.js';
+import { ValidationTypes } from '../constants/validation-types.constant.js';
+import { defaultConverters } from './constants/default-converters.constant.js';
+import { collectionKind, collectionSchema, getDeclaredType } from './utils/declared-type.util.js';
+import { DecoratorSchemas } from './decorators/json-schema.decorator.js';
+import { allowNull, clone, intersect, override } from './utils/merge.util.js';
 import type {
   ClassTransformerDirectionOptions,
   DecoratorSchema,
@@ -15,7 +15,7 @@ import type {
   JsonSchemaOptions,
   SchemaConverterContext,
   SchemaConverters,
-} from './types.js';
+} from './interfaces/json-schema.interface.js';
 
 const DEFAULT_REF_PREFIX = '#/$defs/';
 

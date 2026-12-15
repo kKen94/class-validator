@@ -1,5 +1,5 @@
-import { registerDecorator } from '../../src/register-decorator';
-import { ValidationOptions } from '../../src/decorator/ValidationOptions';
+import { registerDecorator } from '../../src/metadata/register-decorator';
+import { ValidationOptions } from '../../src/interfaces/validation-options.interface';
 import {
   ValidatorConstraint,
   Validate,
@@ -7,8 +7,8 @@ import {
   MinLength,
   ValidateBy,
   ValidatePromise,
-} from '../../src/decorator/decorators';
-import { ValidatorConstraintInterface } from '../../src/validation/ValidatorConstraintInterface';
+} from '../../src/decorators/index';
+import { ValidatorConstraintInterface } from '../../src/interfaces/validator-constraint.interface';
 import { validate, validateSync } from '../../src';
 
 describe('sync validation should ignore async validation constraints', () => {

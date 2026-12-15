@@ -1,4 +1,4 @@
-import { IsInt, IsNotEmpty, IsString, MinLength, ValidateNested } from '../../src/decorator/decorators';
+import { IsInt, IsNotEmpty, IsString, MinLength, ValidateNested } from '../../src/decorators/index';
 import { getMetadataStorage, validate, validateSync } from '../../src';
 import type { ValidationError } from '../../src';
 

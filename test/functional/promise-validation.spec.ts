@@ -6,8 +6,8 @@ import {
   ValidateNested,
   ValidatePromise,
   ValidatorConstraint,
-} from '../../src/decorator/decorators';
-import { ValidationTypes } from '../../src/validation/ValidationTypes';
+} from '../../src/decorators/index';
+import { ValidationTypes } from '../../src/constants/validation-types.constant';
 import { validate, validateOrReject } from '../../src';
 import type { ValidatorConstraintInterface } from '../../src';
 

@@ -23,14 +23,14 @@ export default defineConfig(
     // value and the contexts an error carries, the items of an array that isArray narrows and that the ArrayUnique
     // identifier receives. With unknown, every validator, condition and error handler would need a cast.
     files: [
-      'src/decorator/ValidationOptions.ts',
-      'src/decorator/array/ArrayUnique.ts',
-      'src/decorator/common/ValidateIf.ts',
-      'src/decorator/typechecker/IsArray.ts',
-      'src/metadata/ValidationMetadata.ts',
-      'src/validation/ValidationArguments.ts',
-      'src/validation/ValidationError.ts',
-      'src/validation/ValidatorConstraintInterface.ts',
+      'src/interfaces/validation-options.interface.ts',
+      'src/decorators/array/array-unique.decorator.ts',
+      'src/decorators/common/validate-if.decorator.ts',
+      'src/decorators/typechecker/is-array.decorator.ts',
+      'src/metadata/validation-metadata.ts',
+      'src/interfaces/validation-arguments.interface.ts',
+      'src/validation/validation-error.ts',
+      'src/interfaces/validator-constraint.interface.ts',
     ],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
@@ -38,7 +38,7 @@ export default defineConfig(
   },
   {
     // isObject keeps the type parameter it had in 0.15, so that calls passing one explicitly still compile.
-    files: ['src/decorator/typechecker/IsObject.ts'],
+    files: ['src/decorators/typechecker/is-object.decorator.ts'],
     rules: {
       '@typescript-eslint/no-unnecessary-type-parameters': 'off',
     },
