@@ -127,7 +127,7 @@ class-validator-jsonschema are part of this package, in [`@kken94/class-validato
 
 ### Requirements
 
-- Node.js 22 or later, or a browser through a bundler. The code targets ES2022.
+- Node.js 22.12 or later, or a browser through a bundler. The code targets ES2022.
 - TypeScript 5.2 or later, for the type declarations and for standard decorators.
 
 The package has an ESM build for `import` and a CommonJS build for `require`. Both keep their rules in one store on

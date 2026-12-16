@@ -13,7 +13,7 @@ and faster. Phone numbers move to their own entry point, and the JSON Schema gen
 
 #### Package
 
-- Node.js 22 or later is required, and TypeScript 5.2 or later for the type declarations. The code targets ES2022.
+- Node.js 22.12 or later is required, and TypeScript 5.2 or later for the type declarations. The code targets ES2022.
 - The package declares its entry points in `exports`: the root, `@kken94/class-validator/phone` and
   `@kken94/class-validator/json-schema`, each with an ESM build for `import` and a CommonJS build for `require`. Deep
   imports such as `class-validator/cjs/...` no longer resolve, and the UMD bundle and the ES5 and ES2015 builds are
