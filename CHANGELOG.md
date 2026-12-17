@@ -15,6 +15,8 @@ and its entry under Fixed says so.
 
 ## [Unreleased]
 
+## [1.0.0][v1.0.0] - 2026-12-17
+
 First release of the fork, published on npm as `@kken94/class-validator`. It brings the library to current TypeScript
 and Node.js: standard decorators next to `experimentalDecorators`, ESM and CommonJS builds, and a core that is stricter
 and faster. Phone numbers move to their own entry point, and the JSON Schema generation of class-validator-jsonschema
