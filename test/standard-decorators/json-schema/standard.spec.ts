@@ -15,9 +15,8 @@ describe('JSON Schema with standard decorators', () => {
     @JSONSchema({ title: 'Child' })
     class Child extends Base {}
 
-    const metadataKey = (Symbol as { metadata?: symbol }).metadata;
-    const metadataOf = (cls: object): Record<symbol, unknown> =>
-      (cls as Record<symbol, Record<symbol, unknown>>)[metadataKey];
+    const metadataKey = (Symbol as unknown as { metadata: symbol }).metadata;
+    const metadataOf = (cls: object): Record<symbol, unknown> => Reflect.get(cls, metadataKey);
     expect(Object.hasOwn(metadataOf(Base), SCHEMAS)).toBe(true);
     expect(Object.hasOwn(metadataOf(Child), SCHEMAS)).toBe(true);
     expect(metadataOf(Base)[SCHEMAS]).toEqual([
@@ -27,6 +26,7 @@ describe('JSON Schema with standard decorators', () => {
     expect(metadataOf(Child)[SCHEMAS]).toEqual([{ propertyName: undefined, schema: { title: 'Child' } }]);
 
     expect(targetConstructorToSchema(Child)).toEqual({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
       type: 'object',
       title: 'Child',
       properties: { name: { type: 'string', description: 'The name' } },
@@ -73,8 +73,8 @@ describe('JSON Schema with standard decorators', () => {
       return Hidden;
     }).toThrow(
       new TypeError(
-        '@JSONSchema() cannot decorate the private member #secret: only public instance properties are validated.'
-      )
+        '@JSONSchema() cannot decorate the private member #secret: only public instance properties are validated.',
+      ),
     );
   });
 
@@ -83,8 +83,8 @@ describe('JSON Schema with standard decorators', () => {
     expect(() => JSONSchema({})(undefined, context as unknown as ClassFieldDecoratorContext)).toThrow(
       new TypeError(
         '@JSONSchema() needs decorator metadata, which the class did not get: compile it with TypeScript 5.2 or later, ' +
-          'or with experimentalDecorators, and load @kken94/class-validator before it is defined.'
-      )
+          'or with experimentalDecorators, and load @kken94/class-validator before it is defined.',
+      ),
     );
   });
 });

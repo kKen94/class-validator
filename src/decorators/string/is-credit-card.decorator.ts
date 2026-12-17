@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isCreditCardValidator = /* @__PURE__ */ fromModule(isCreditCardValidatorModule);
 
+/**
+ * The name of the rule of `@IsCreditCard()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_CREDIT_CARD = 'isCreditCard';
 
 /**
@@ -31,6 +34,6 @@ export function IsCreditCard(validationOptions?: ValidationOptions): MemberDecor
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a credit card', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

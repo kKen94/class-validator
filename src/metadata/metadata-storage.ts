@@ -1,16 +1,30 @@
 import type { AnyClass, ClassConstructor } from '../interfaces/class-constructor.type.js';
 import type { ValidatorConstraintInterface } from '../interfaces/validator-constraint.interface.js';
 import type { ConstraintMetadata } from './constraint-metadata.js';
+import { insertAtPlace } from './rule-places.js';
+import { getSharedData, type SharedData } from './shared-data.js';
 import { getOwnStandardEntries } from './standard-metadata.js';
-import { ValidationMetadata } from './validation-metadata.js';
-
-type ConstraintClass = ClassConstructor<ValidatorConstraintInterface>;
+import { createValidationMetadata, type ValidationMetadata } from './validation-metadata.js';
+import { VALIDATE_OBJECT, ValidationTypes } from '../constants/validation-types.constant.js';
 
 function prototypeOf(value: unknown): object | null {
   return (typeof value === 'object' && value !== null) || typeof value === 'function'
     ? (Object.getPrototypeOf(value) as object | null)
     : null;
 }
+
+/**
+ * The kinds of rules that shape how a property is validated rather than check its value: `@IsOptional`, `@ValidateIf`,
+ * `@IsNullable` and `@IsUndefinable` (conditions), `@ValidateNested`, `@ValidatePromise` and `@Allow`. Without groups of
+ * their own they apply whatever the groups of the validation, so that the rules of a group never run on a value that
+ * the property declares optional, nested data is never left unvalidated, and the whitelist keeps the property.
+ */
+const STRUCTURAL_TYPES: ReadonlySet<string> = new Set([
+  ValidationTypes.CONDITIONAL_VALIDATION,
+  ValidationTypes.NESTED_VALIDATION,
+  ValidationTypes.PROMISE_VALIDATION,
+  ValidationTypes.WHITELIST,
+]);
 
 /**
  * Tells whether a rule of a class replaces a rule of an ancestor: they must come from the same decorator on the same
@@ -27,36 +41,76 @@ function isSameDecorator(own: ValidationMetadata, inherited: ValidationMetadata)
 }
 
 /**
- * Keeps the validation rules of the decorated classes and the constraint classes that perform custom validations.
- * Decorators applied with `experimentalDecorators` add their rules directly. Standard decorators leave them on the
- * class, and the storage reads them the first time it looks the class up.
+ * The key of the failures of a rule of the whole object, which also tells whether a rule of a subclass replaces it:
+ * its `name` option, else the name that `@ValidatorConstraint` gave its constraint class, else `validateObject`.
+ */
+function objectRuleName(metadata: ValidationMetadata): string {
+  const constraintName = metadata.constraintCls
+    ? getSharedData().constraints.get(metadata.constraintCls)?.[0]?.name
+    : undefined;
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty name gives the default too.
+  return metadata.name || constraintName || VALIDATE_OBJECT;
+}
+
+/**
+ * Whether a rule applies to a validation with the given options. The `always` option of a decorator wins over the one
+ * of the validation, which skips decorators with groups; the rules without groups that shape the validation, such as
+ * `@IsOptional`, apply whatever the groups.
+ */
+function appliesTo(
+  always: boolean,
+  strictGroups: boolean,
+  groups: string[] | undefined,
+): (metadata: ValidationMetadata) => boolean {
+  return metadata => {
+    if (metadata.always ?? (always && metadata.groups.length === 0)) return true;
+    if (metadata.groups.length === 0 && STRUCTURAL_TYPES.has(metadata.type)) return true;
+    if (groups === undefined || groups.length === 0) return !strictGroups || metadata.groups.length === 0;
+    return metadata.groups.some(group => groups.includes(group));
+  };
+}
+
+/**
+ * Adds a rule to the rules of its class in the shared data, at the place of its decorator.
+ */
+function addRule(data: SharedData, metadata: ValidationMetadata): void {
+  const metadatas = data.validations.get(metadata.target);
+  if (metadatas) insertAtPlace(metadatas, metadata);
+  else data.validations.set(metadata.target, [metadata]);
+}
+
+/**
+ * Reads and adds the validation rules of the decorated classes and the constraint classes that perform custom
+ * validations. Decorators applied with `experimentalDecorators` add their rules directly. Standard decorators leave them
+ * on the class, and the storage reads them the first time it looks the class up.
+ *
+ * The rules are plain data that every copy of this major version loaded in one process shares, such as its ESM and its
+ * CommonJS build. Each copy has a storage of its own over that data, so that every method works whichever copy, of
+ * whichever 1.x release, loaded first.
  */
 export class MetadataStorage {
-  readonly #validationMetadatas = new Map<AnyClass, ValidationMetadata[]>();
-  readonly #constraintMetadatas = new Map<ConstraintClass, ConstraintMetadata[]>();
   /** The ancestors of the classes looked up, nearest first; weakly held, so that classes made at run time can go. */
   readonly #ancestors = new WeakMap<AnyClass, readonly AnyClass[]>();
-  /** The classes whose standard decorator rules have been read. */
-  readonly #imported = new WeakSet<AnyClass>();
-  /** The classes whose standard decorator rules, and those of all their ancestors, have been read. */
-  readonly #importedWithAncestors = new WeakSet<AnyClass>();
 
   /**
-   * Adds a new validation metadata.
+   * Adds a rule to a class. The rules of a property run in the order their decorators are written; a rule added
+   * without a decorator, as `registerDecorator` adds it, runs after those of the decorators, in the order of the calls.
    */
   addValidationMetadata(metadata: ValidationMetadata): void {
-    const metadatas = this.#validationMetadatas.get(metadata.target);
-    if (metadatas) metadatas.push(metadata);
-    else this.#validationMetadatas.set(metadata.target, [metadata]);
+    const data = getSharedData();
+    // The rules that standard decorators left on the class come first, as their decorators were applied first.
+    this.#importOwn(data, metadata.target);
+    addRule(data, metadata);
   }
 
   /**
-   * Adds a new constraint metadata.
+   * Adds what `@ValidatorConstraint` declares about a constraint class.
    */
   addConstraintMetadata(metadata: ConstraintMetadata): void {
-    const metadatas = this.#constraintMetadatas.get(metadata.target);
+    const { constraints } = getSharedData();
+    const metadatas = constraints.get(metadata.target);
     if (metadatas) metadatas.push(metadata);
-    else this.#constraintMetadatas.set(metadata.target, [metadata]);
+    else constraints.set(metadata.target, [metadata]);
   }
 
   /**
@@ -71,34 +125,37 @@ export class MetadataStorage {
 
   /**
    * The rules that apply to the instances of a class when validating with the given options: the rules of the class
-   * first, then those of its ancestors, the root's first. An inherited rule is left out when the class, or an ancestor
-   * nearer to it, has the same decorator on the same property: a replaced decorator stays replaced in the subclasses.
+   * first, then those of its ancestors, the root's first, the rules of each class and property in the order their
+   * decorators are written. An inherited rule is left out when the class, or an ancestor nearer to it, has the same
+   * decorator on the same property: a replaced decorator stays replaced in the subclasses. With groups, a rule applies
+   * when it has one of them or its `always` option, or the `always` option of the validation and no groups; the
+   * rules without groups that shape the validation, such as `@IsOptional` and `@ValidateNested`, apply whatever the
+   * groups.
    */
   getTargetValidationMetadatas(
     target: AnyClass,
     always: boolean,
     strictGroups: boolean,
-    groups?: string[]
+    groups?: string[],
   ): ValidationMetadata[] {
     // A value without a class, such as an object made by Object.create(null), has no rules.
     if (typeof target !== 'function') return [];
-    this.#import(target);
+    const data = getSharedData();
+    this.#import(data, target);
 
-    const applies = (metadata: ValidationMetadata): boolean => {
-      // The always option of a decorator wins over the one of the validation, which skips decorators with groups.
-      if (metadata.always ?? (always && metadata.groups.length === 0)) return true;
-      if (groups === undefined || groups.length === 0) return !strictGroups || metadata.groups.length === 0;
-      return metadata.groups.some(group => groups.includes(group));
-    };
+    const appliesToValidation = appliesTo(always, strictGroups, groups);
+    // The rules of the whole object have methods of their own: listed here, they would name a property ''.
+    const applies = (metadata: ValidationMetadata): boolean =>
+      metadata.type !== ValidationTypes.OBJECT_VALIDATION && appliesToValidation(metadata);
 
-    const own = (this.#validationMetadatas.get(target) ?? []).filter(applies);
+    const own = (data.validations.get(target) ?? []).filter(applies);
     // The ancestors are read nearest first, so that the rules kept so far are those that can replace the next ones.
     let kept = own;
     const inherited: ValidationMetadata[][] = [];
     for (const ancestor of this.#getAncestors(target)) {
       const nearer = kept;
-      const rules = (this.#validationMetadatas.get(ancestor) ?? []).filter(
-        metadata => applies(metadata) && !nearer.some(nearerMetadata => isSameDecorator(nearerMetadata, metadata))
+      const rules = (data.validations.get(ancestor) ?? []).filter(
+        metadata => applies(metadata) && !nearer.some(nearerMetadata => isSameDecorator(nearerMetadata, metadata)),
       );
       inherited.unshift(rules);
       kept = kept.concat(rules);
@@ -107,42 +164,74 @@ export class MetadataStorage {
   }
 
   /**
+   * The rules of the whole object, of `@ValidateObject()`, that apply to the instances of a class when validating with
+   * the given options, chosen by the groups as `getTargetValidationMetadatas` chooses the rules of properties. They come
+   * in the order they are written, those of the ancestors first, from the root of the hierarchy down. A rule of a class
+   * replaces an inherited rule with the same name: the key of its failures, which is its `name` option, else the name of
+   * its constraint class, else `validateObject`.
+   */
+  getTargetObjectValidationMetadatas(
+    target: AnyClass,
+    always: boolean,
+    strictGroups: boolean,
+    groups?: string[],
+  ): ValidationMetadata[] {
+    if (typeof target !== 'function') return [];
+    const data = getSharedData();
+    this.#import(data, target);
+
+    const applies = appliesTo(always, strictGroups, groups);
+    const replaced = new Set<string>();
+    const kept: ValidationMetadata[][] = [];
+    // The classes are read nearest first, so that the names kept so far are those that replace the next rules.
+    for (const cls of [target, ...this.#getAncestors(target)]) {
+      const rules = (data.validations.get(cls) ?? []).filter(
+        metadata =>
+          metadata.type === ValidationTypes.OBJECT_VALIDATION &&
+          applies(metadata) &&
+          !replaced.has(objectRuleName(metadata)),
+      );
+      for (const rule of rules) replaced.add(objectRuleName(rule));
+      kept.unshift(rules);
+    }
+    return kept.flat();
+  }
+
+  /**
    * The classes that have rules of their own in the storage. With experimentalDecorators that is every decorated
    * class. Standard decorators leave their rules on the class, which the storage reads only when it first looks the
    * class up, so their classes are listed only from then on.
    */
   getTargets(): AnyClass[] {
-    return [...this.#validationMetadatas.keys()];
+    return [...getSharedData().validations.keys()];
   }
 
   /**
-   * Gets all validator constraints for the given object.
+   * What `@ValidatorConstraint` declared about a constraint class.
    */
-  getTargetValidatorConstraints(target: ConstraintClass): ConstraintMetadata[] {
-    return this.#constraintMetadatas.get(target) ?? [];
+  getTargetValidatorConstraints(target: ClassConstructor<ValidatorConstraintInterface>): ConstraintMetadata[] {
+    return getSharedData().constraints.get(target) ?? [];
   }
 
   /**
    * Adds the rules that standard decorators left on a class and on its ancestors.
    */
-  #import(target: AnyClass): void {
-    if (this.#importedWithAncestors.has(target)) return;
-    let complete = this.#importOwn(target);
-    for (const ancestor of this.#getAncestors(target)) complete = this.#importOwn(ancestor) && complete;
-    if (complete) this.#importedWithAncestors.add(target);
+  #import(data: SharedData, target: AnyClass): void {
+    this.#importOwn(data, target);
+    for (const ancestor of this.#getAncestors(target)) this.#importOwn(data, ancestor);
   }
 
   /**
-   * Adds the rules that standard decorators left on one class. False while the class has no decorator metadata of its
-   * own: it may still be in the middle of its definition, so it is read again at the next lookup.
+   * Adds the rules that standard decorators left on one class, unless a copy of the library already did. A class
+   * without decorator metadata of its own may still be in the middle of its definition: it is read again at the next
+   * lookup.
    */
-  #importOwn(cls: AnyClass): boolean {
-    if (this.#imported.has(cls)) return true;
+  #importOwn(data: SharedData, cls: AnyClass): void {
+    if (data.imported.has(cls)) return;
     const entries = getOwnStandardEntries(cls);
-    if (entries === undefined) return false;
-    this.#imported.add(cls);
-    for (const entry of entries) this.addValidationMetadata(new ValidationMetadata({ ...entry, target: cls }));
-    return true;
+    if (entries === undefined) return;
+    data.imported.add(cls);
+    for (const entry of entries) addRule(data, createValidationMetadata({ ...entry, target: cls }));
   }
 
   /**
@@ -170,17 +259,14 @@ export class MetadataStorage {
   }
 }
 
-/**
- * The global object holds the storage, so that every copy of this major version loaded in one process, such as its
- * ESM and its CommonJS build, shares the rules of the decorated classes. The key is this fork's own: upstream
- * class-validator, loaded next to it, keeps its rules apart.
- */
-const STORAGE_KEY = Symbol.for('@kken94/class-validator.metadata-storage.v1');
-const globalScope = globalThis as unknown as Record<symbol, MetadataStorage | undefined>;
+/** The storage of this copy of the library. */
+const storage = new MetadataStorage();
 
 /**
- * The storage of the validation rules: the entry point for tools that read them, such as schema generators.
+ * The storage of the validation rules: the entry point for tools that read them, such as schema generators. Each copy
+ * of this major version loaded in one process, such as its ESM and its CommonJS build, has a storage of its own, and
+ * every storage reads and changes the same rules.
  */
 export function getMetadataStorage(): MetadataStorage {
-  return (globalScope[STORAGE_KEY] ??= new MetadataStorage());
+  return storage;
 }

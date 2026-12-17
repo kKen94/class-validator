@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isOctalValidator = /* @__PURE__ */ fromModule(isOctalValidatorModule);
 
+/**
+ * The name of the rule of `@IsOctal()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_OCTAL = 'isOctal';
 
 /**
@@ -30,10 +33,10 @@ export function IsOctal(validationOptions?: ValidationOptions): MemberDecorator 
         validate: (value): boolean => isOctal(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be valid octal number',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

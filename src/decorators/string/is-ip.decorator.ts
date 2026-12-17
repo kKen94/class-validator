@@ -7,8 +7,14 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isIPValidator = /* @__PURE__ */ fromModule(isIPValidatorModule);
 
+/**
+ * The IP versions that `isIP` and `@IsIP()` accept as their version: without one, both versions pass.
+ */
 export type IsIpVersion = '4' | '6' | 4 | 6;
 
+/**
+ * The name of the rule of `@IsIP()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_IP = 'isIp';
 
 /**
@@ -35,6 +41,6 @@ export function IsIP(version?: IsIpVersion, validationOptions?: ValidationOption
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an ip address', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

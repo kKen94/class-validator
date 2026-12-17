@@ -1,6 +1,17 @@
 import type { ValidationArguments } from './validation-arguments.interface.js';
 
 /**
+ * A condition of `@ValidateIf()` or of the `validateIf` option: a function of the object being validated and of the
+ * value of the property, whose rules apply only when it returns true. Without types of their own, its parameters are
+ * an `object` and an `unknown` value; a condition may declare the class of the object and the type of the value, as in
+ * `(post: Post) => post.published`, since the type is that of a method, whose parameters TypeScript compares both ways.
+ */
+export type ValidationCondition = {
+  /** Returns true when the rules apply to the value of the property of the object. */
+  condition(object: object, value: unknown): boolean;
+}['condition'];
+
+/**
  * Options used to pass to validation decorators.
  */
 export interface ValidationOptions {
@@ -25,13 +36,16 @@ export interface ValidationOptions {
    */
   always?: boolean;
 
-  /*
-   * A transient set of data passed through to the validation result for response mapping
+  /**
+   * Data that the error of the rule holds when the rule fails, as it is, under the key of the rule in
+   * `ValidationError.contexts`, such as an error code for an API. Undefined gives none. When two rules with one key
+   * fail, their contexts merge if both are plain objects, the later one winning; otherwise the later one replaces the
+   * earlier.
    */
-  context?: any;
+  context?: unknown;
 
   /**
-   * validation will be performed while the result is true
+   * A condition of the rule: the rule applies only when it returns true.
    */
-  validateIf?: (object: any, value: any) => boolean;
+  validateIf?: ValidationCondition;
 }

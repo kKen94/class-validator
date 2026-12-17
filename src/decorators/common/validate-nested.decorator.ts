@@ -4,16 +4,14 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 
 /**
- * Objects / object arrays marked with this decorator will also be validated.
+ * Validates the object that the property holds against the rules of its class, or each item of an array, a Set or a
+ * Map. With `each`, the values of a record, a plain object whose prototype is `Object.prototype` or null, are validated
+ * as those of a Map. A value that is not an object fails with the key `nestedValidation`; undefined is skipped, unless
+ * `@IsDefined()` makes the property required.
  */
 export function ValidateNested(validationOptions?: ValidationOptions): MemberDecorator {
-  const opts: ValidationOptions = { ...validationOptions };
-  const eachPrefix = opts.each ? 'each value in ' : '';
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty message gives the default too.
-  opts.message = opts.message || eachPrefix + 'nested property $property must be either object or array';
-
   return propertyDecorator('@ValidateNested()', () => ({
     type: ValidationTypes.NESTED_VALIDATION,
-    validationOptions: opts,
+    validationOptions: { ...validationOptions },
   }));
 }

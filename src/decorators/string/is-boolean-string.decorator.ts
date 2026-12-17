@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isBooleanValidator = /* @__PURE__ */ fromModule(isBooleanValidatorModule);
 
+/**
+ * The name of the rule of `@IsBooleanString()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_BOOLEAN_STRING = 'isBooleanString';
 
 /**
@@ -30,10 +33,10 @@ export function IsBooleanString(validationOptions?: ValidationOptions): MemberDe
         validate: (value): boolean => isBooleanString(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a boolean string',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

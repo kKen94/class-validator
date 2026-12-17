@@ -11,7 +11,7 @@ class NotDecorated implements ValidatorConstraintInterface {
 describe('constraint classes', () => {
   it('@Validate throws a TypeError that names a class without @ValidatorConstraint', () => {
     expect(() => Validate(NotDecorated)).toThrow(
-      new TypeError('NotDecorated is used as a constraint, but has no @ValidatorConstraint decorator.')
+      new TypeError('NotDecorated is used as a constraint, but has no @ValidatorConstraint decorator.'),
     );
   });
 
@@ -19,14 +19,46 @@ describe('constraint classes', () => {
     class Target {}
 
     expect(() => registerDecorator({ target: Target, propertyName: 'value', validator: NotDecorated })).toThrow(
-      new TypeError('NotDecorated is used as a constraint, but has no @ValidatorConstraint decorator.')
+      new TypeError('NotDecorated is used as a constraint, but has no @ValidatorConstraint decorator.'),
     );
   });
 
   it('throws a TypeError when the constraint is not a class, as when a circular import leaves it undefined', () => {
-    expect(() => Validate(undefined)).toThrow(
-      new TypeError('A class decorated with @ValidatorConstraint was expected, got undefined.')
+    // Undefined on purpose, which the type of the parameter does not allow.
+    expect(() => Validate(undefined as any)).toThrow(
+      new TypeError('A class decorated with @ValidatorConstraint was expected, got undefined.'),
     );
+  });
+
+  it('says that a class without @ValidatorConstraint is anonymous when it has no name', () => {
+    const Anonymous = (() =>
+      class implements ValidatorConstraintInterface {
+        validate(): boolean {
+          return false;
+        }
+      })();
+
+    expect(Anonymous.name).toBe('');
+    expect(() => Validate(Anonymous)).toThrow(
+      new TypeError('An anonymous class is used as a constraint, but has no @ValidatorConstraint decorator.'),
+    );
+  });
+
+  it('names the failures of a constraint class without a name by the default key of its rule', () => {
+    const Anonymous = (() =>
+      class implements ValidatorConstraintInterface {
+        validate(): boolean {
+          return false;
+        }
+      })();
+    ValidatorConstraint()(Anonymous);
+
+    class Target {
+      @Validate(Anonymous)
+      value = 1;
+    }
+
+    expect(validateSync(new Target()).map(error => error.constraints)).toEqual([{ customValidation: '' }]);
   });
 
   it('takes the class name as the name of a constraint without one', () => {
@@ -84,7 +116,7 @@ describe('validator objects', () => {
     expect(constraints).toEqual([]);
   });
 
-  it('runs the unnamed validators of a class and of its parent on the same property', () => {
+  it('runs the unnamed validators of a class and of its parent on the same property, those of the parent first', () => {
     const calls: string[] = [];
     class Parent {
       value = 1;
@@ -108,7 +140,7 @@ describe('validator objects', () => {
 
     validateSync(new Child());
 
-    expect(calls).toEqual(['child', 'parent']);
+    expect(calls).toEqual(['parent', 'child']);
   });
 });
 

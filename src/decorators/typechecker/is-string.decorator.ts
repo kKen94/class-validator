@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsString()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_STRING = 'isString';
 
 /**
@@ -26,6 +29,6 @@ export function IsString(validationOptions?: ValidationOptions): MemberDecorator
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a string', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

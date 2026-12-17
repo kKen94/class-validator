@@ -39,15 +39,15 @@ interface INestApplicationContext {
   get<TInput = any, TResult = TInput>(typeOrToken: Type<TInput> | Function | string | symbol): TResult;
   get<TInput = any, TResult = TInput>(
     typeOrToken: Type<TInput> | Function | string | symbol,
-    options: { strict?: boolean; each?: undefined | false }
+    options: { strict?: boolean; each?: undefined | false },
   ): TResult;
   get<TInput = any, TResult = TInput>(
     typeOrToken: Type<TInput> | Function | string | symbol,
-    options: { strict?: boolean; each: true }
+    options: { strict?: boolean; each: true },
   ): TResult[];
   get<TInput = any, TResult = TInput>(
     typeOrToken: Type<TInput> | Function | string | symbol,
-    options?: { strict?: boolean; each?: boolean }
+    options?: { strict?: boolean; each?: boolean },
   ): TResult | TResult[];
 }
 /* eslint-enable @typescript-eslint/no-unsafe-function-type */

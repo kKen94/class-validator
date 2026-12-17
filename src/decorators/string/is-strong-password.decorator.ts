@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isStrongPasswordValidator = /* @__PURE__ */ fromModule(isStrongPasswordValidatorModule);
 
+/**
+ * The name of the rule of `@IsStrongPassword()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_STRONG_PASSWORD = 'isStrongPassword';
 
 /**
@@ -32,7 +35,7 @@ export function isStrongPassword(value: unknown, options?: IsStrongPasswordOptio
  */
 export function IsStrongPassword(
   options?: IsStrongPasswordOptions,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsStrongPassword()',
@@ -44,6 +47,6 @@ export function IsStrongPassword(
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property is not strong enough', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isFullWidthValidator = /* @__PURE__ */ fromModule(isFullWidthValidatorModule);
 
+/**
+ * The name of the rule of `@IsFullWidth()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_FULL_WIDTH = 'isFullWidth';
 
 /**
@@ -30,10 +33,10 @@ export function IsFullWidth(validationOptions?: ValidationOptions): MemberDecora
         validate: (value): boolean => isFullWidth(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain a full-width characters',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

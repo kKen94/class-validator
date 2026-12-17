@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isIso8601Validator = /* @__PURE__ */ fromModule(isIso8601ValidatorModule);
 
+/**
+ * The name of the rule of `@IsISO8601()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ISO8601 = 'isIso8601';
 
 /**
@@ -26,7 +29,7 @@ export function isISO8601(value: unknown, options?: ValidatorJS.IsISO8601Options
  */
 export function IsISO8601(
   options?: ValidatorJS.IsISO8601Options,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsISO8601()',
@@ -37,10 +40,10 @@ export function IsISO8601(
         validate: (value): boolean => isISO8601(value, options),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a valid ISO 8601 date string',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -142,7 +142,7 @@ describe('class-transformer metadata', () => {
         // @Allow() accepts a missing value.
         Parent: { type: 'object', properties: { inherited: {}, excludedInUser: {} } },
         User: { type: 'object', properties: { inherited: {}, id: { type: 'string' } }, required: ['id'] },
-      }
+      },
     );
   });
 
@@ -180,13 +180,40 @@ describe('class-transformer metadata', () => {
       .expose(Account, 'fullName', { name: 'full_name', toPlainOnly: true });
     const keys = (direction?: 'input' | 'output'): string[] =>
       Object.keys(
-        targetConstructorToSchema(Account, { classTransformerMetadataStorage: storage, direction }).properties ?? {}
+        targetConstructorToSchema(Account, { classTransformerMetadataStorage: storage, direction }).properties ?? {},
       );
 
     // A request body is turned into the class: what only leaves the class still comes in.
     expect(keys()).toEqual(['login', 'password', 'fullName']);
     expect(keys('input')).toEqual(['login', 'password', 'fullName']);
     expect(keys('output')).toEqual(['login', 'createdBy', 'full_name']);
+  });
+
+  it('applies @Exclude() and @Expose() of the ancestors in the directions where the nearer ones do not', () => {
+    class Account {
+      @IsString() role: string;
+      @IsString() password: string;
+      @IsString() email: string;
+    }
+    class AccountInput extends Account {}
+
+    // class-transformer leaves a property out in a direction where any class excludes it, and takes in each direction
+    // the nearest @Expose() that applies there.
+    const storage = new FakeTransformerStorage()
+      .exclude(Account, 'role')
+      .exclude(AccountInput, 'role', { toPlainOnly: true })
+      .exclude(Account, 'password', { toPlainOnly: true })
+      .exclude(AccountInput, 'password', { toClassOnly: true })
+      .expose(Account, 'email', { name: 'email_in', toClassOnly: true })
+      .expose(AccountInput, 'email', { name: 'email_out', toPlainOnly: true });
+    const keys = (direction: 'input' | 'output'): string[] =>
+      Object.keys(
+        targetConstructorToSchema(AccountInput, { classTransformerMetadataStorage: storage, direction }).properties ??
+          {},
+      );
+
+    expect(keys('input')).toEqual(['email_in']);
+    expect(keys('output')).toEqual(['email_out']);
   });
 
   it('describes only the exposed properties of a class with @Exclude()', () => {
@@ -259,6 +286,7 @@ describe('class-transformer metadata', () => {
 
     const schema = targetConstructorToSchema(Owner, { classTransformerMetadataStorage: storage, inline: true });
     expect(schema).toEqual({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
       type: 'object',
       properties: {
         pet: {

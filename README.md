@@ -10,11 +10,11 @@ strings come from [validator.js](https://github.com/validatorjs/validator.js).
 > release 0.15.1. Version 1.0.0 brings it to current TypeScript and Node.js: standard decorators, ESM and CommonJS
 > builds, a stricter and faster core, and JSON Schema generation for OpenAPI 3.1, folded in from
 > [class-validator-jsonschema](https://github.com/epiphone/class-validator-jsonschema). See the
-> [changelog](https://github.com/kKen94/class-validator/blob/main/CHANGELOG.md) for the changes and how to migrate
-> from 0.15.
+> [changelog](https://github.com/kKen94/class-validator/blob/main/CHANGELOG.md) for the changes and how to migrate from
+> 0.15.
 >
-> It is published on npm as [`@kken94/class-validator`](https://www.npmjs.com/package/@kken94/class-validator).
-> The original work is by the [TypeStack contributors](https://github.com/typestack/class-validator/graphs/contributors),
+> It is published on npm as [`@kken94/class-validator`](https://www.npmjs.com/package/@kken94/class-validator). The
+> original work is by the [TypeStack contributors](https://github.com/typestack/class-validator/graphs/contributors),
 > and the JSON Schema generation by Aleksi Pekkala and the contributors of class-validator-jsonschema.
 
 ## Table of contents
@@ -23,18 +23,24 @@ strings come from [validator.js](https://github.com/validatorjs/validator.js).
 - [Installation](#installation)
   - [Requirements](#requirements)
   - [Standard decorators and experimentalDecorators](#standard-decorators-and-experimentaldecorators)
+  - [Compilers and runtimes](#compilers-and-runtimes)
   - [Class fields](#class-fields)
   - [NestJS](#nestjs)
 - [Validation](#validation)
   - [validate, validateSync and validateOrReject](#validate-validatesync-and-validateorreject)
   - [Options](#options)
+  - [Order of the rules](#order-of-the-rules)
 - [Validation errors](#validation-errors)
+- [Standard Schema](#standard-schema)
 - [Validation messages](#validation-messages)
-- [Arrays, Sets and Maps](#arrays-sets-and-maps)
+  - [Messages for every rule](#messages-for-every-rule)
+- [Arrays, Sets, Maps and records](#arrays-sets-maps-and-records)
 - [Nested objects](#nested-objects)
 - [Promises](#promises)
 - [Inheritance](#inheritance)
+- [Mapped types](#mapped-types)
 - [Conditional validation](#conditional-validation)
+- [Object rules](#object-rules)
 - [Whitelisting](#whitelisting)
 - [Passing context to decorators](#passing-context-to-decorators)
 - [Skipping missing properties](#skipping-missing-properties)
@@ -49,6 +55,7 @@ strings come from [validator.js](https://github.com/validatorjs/validator.js).
   - [Schema options](#schema-options)
   - [Converters](#converters)
   - [Using the schemas with Ajv](#using-the-schemas-with-ajv)
+  - [AsyncAPI](#asyncapi)
   - [Limits](#limits)
 - [Decorators reference](#decorators-reference)
 - [The metadata storage](#the-metadata-storage)
@@ -98,6 +105,8 @@ const errors = await validate(post);
 
 Each error names the property, its value and the failed rules, with their messages:
 
+<!-- not compiled: the shape of an error, not a module -->
+
 ```typescript
 {
   property: 'title',
@@ -120,19 +129,21 @@ Coming from class-validator 0.15, change your imports from `class-validator` to 
 [migration guide](https://github.com/kKen94/class-validator/blob/main/CHANGELOG.md#migrating-from-015) lists the other
 changes. `@IsPhoneNumber` moved to [`@kken94/class-validator/phone`](#phone-numbers).
 
-Libraries built on the original package, such as routing-controllers 0.11 and class-validator-jsonschema 5, depend on
-it by name: npm installs it next to this one, and the two packages keep their rules apart, so neither sees the rules
-declared through the other. Do not use those libraries together with this package. The features of
-class-validator-jsonschema are part of this package, in [`@kken94/class-validator/json-schema`](#json-schema-and-openapi).
+Libraries built on the original package, such as routing-controllers 0.11, class-validator-jsonschema 5 and
+`@nestjs/mapped-types`, depend on it by name: npm installs it next to this one, and the two packages keep their rules
+apart, so neither sees the rules declared through the other. Do not use those libraries together with this package:
+[`@kken94/routing-controllers`](https://github.com/kKen94/routing-controllers) builds on this one,
+[`@kken94/class-validator/json-schema`](#json-schema-and-openapi) takes the place of class-validator-jsonschema, and
+[`@kken94/class-validator/mapped-types`](#mapped-types) the place of the helpers of `@nestjs/mapped-types`.
 
 ### Requirements
 
 - Node.js 22.12 or later, or a browser through a bundler. The code targets ES2022.
 - TypeScript 5.2 or later, for the type declarations and for standard decorators.
 
-The package has an ESM build for `import` and a CommonJS build for `require`. Both keep their rules in one store on
-`globalThis`, so classes decorated through one build are validated by the other, and `instanceof` recognizes the errors
-of either build.
+The package has an ESM build for `import` and a CommonJS build for `require`. Both keep their rules as plain data on
+`globalThis`, which every copy of this major version shares, so classes decorated through one build are validated by the
+other, and `instanceof` recognizes the errors of either build: see [The metadata storage](#the-metadata-storage).
 
 validator.js, with its types, is the only dependency. libphonenumber-js is an optional peer dependency, needed only by
 [`@kken94/class-validator/phone`](#phone-numbers).
@@ -168,10 +179,25 @@ class is defined.
 
 A class compiled with one implementation can extend a class compiled with the other: the rules of both apply.
 
+### Compilers and runtimes
+
+Decorators run in the JavaScript that a compiler emits for them, and the compilers differ:
+
+- `tsc` compiles both implementations of decorators. swc compiles `experimentalDecorators` with its `legacyDecorator`
+  setting, and records the declared types with `decoratorMetadata`, as `emitDecoratorMetadata` does.
+- esbuild, and the tools built on it such as tsx, compile `experimentalDecorators` but record no declared types: the
+  [JSON Schema](#json-schema-and-openapi) of a nested object then needs `@Type()` of class-transformer, or a
+  [`@JSONSchema()`](#json-schema-and-openapi) annotation. Validation needs no declared types.
+- The type stripping of Node.js, which runs `.ts` files without compiling them, cannot run decorators: a decorated class
+  is a syntax error there.
+
+Standard decorators follow the TC39 proposals for decorators and for decorator metadata, at Stage 2.7 in December 2026:
+what TypeScript emits for them may change before they become part of JavaScript.
+
 ### Class fields
 
-From target ES2022, TypeScript compiles class fields with `useDefineForClassFields`: every field of a new instance is
-an own property, `undefined` until it gets a value. Two consequences for validation:
+From target ES2022, TypeScript compiles class fields with `useDefineForClassFields`: every field of a new instance is an
+own property, `undefined` until it gets a value. Two consequences for validation:
 
 - A subclass that declares a field of its parent again, to add rules to it, must give it an initializer, such as
   `override password = '';`, or TypeScript reports error TS2612. With `experimentalDecorators`,
@@ -196,7 +222,7 @@ export function useValidation(app: INestApplication): void {
       validatorPackage: { validate },
       transformerPackage: { plainToInstance, classToPlain: instanceToPlain },
       forbidUnknownValues: true,
-    })
+    }),
   );
 }
 ```
@@ -204,6 +230,9 @@ export function useValidation(app: INestApplication): void {
 `forbidUnknownValues: true` restores the default of class-validator, which the pipe turns off. Without it, a request
 body that is a string or an array passes the validation of a class: the pipe marks such a body with an own `constructor`
 key, and class-validator takes the class of a value from its prototype, not from that key.
+
+The `PartialType`, `PickType`, `OmitType` and `IntersectionType` of `@nestjs/mapped-types` copy no rules of this
+package: use those of [`@kken94/class-validator/mapped-types`](#mapped-types).
 
 ## Validation
 
@@ -226,19 +255,19 @@ try {
 }
 ```
 
-- `validate(object, options?)` resolves with the list of errors. If a validator throws or rejects, it rejects with
-  that error, once every asynchronous validator has settled.
+- `validate(object, options?)` resolves with the list of errors. If a validator throws or rejects, it rejects with that
+  error, once every asynchronous validator has settled.
 - `validateOrReject(object, options?)` resolves with nothing when the object is valid, and otherwise rejects with a
   `ValidationFailedError`: an `AggregateError` whose `errors` are the `ValidationError` list.
 - `validateSync(object, options?)` returns the list of errors. It skips the validators declared `async` and the values
-  of [`@ValidatePromise`](#promises) properties. A validator not declared `async` that returns a promise makes it
-  throw an `Error` that names the validator and the property.
+  of [`@ValidatePromise`](#promises) properties. A validator not declared `async` that returns a promise makes it throw
+  an `Error` that names the validator and the property.
 
 A value that is not an object whose class has rules, such as `null`, a string or a plain object, gives one error with
 the constraint `unknownValue` and an empty `property`. The `forbidUnknownValues: false` option turns it off; then such
-values give no errors of their own, but [`whitelist`](#whitelisting) still removes or reports every property of such
-an object, since no rule names them. To validate a plain object, such as a parsed request body, create an instance of
-the class first, for example with `plainToInstance` of
+values give no errors of their own, but [`whitelist`](#whitelisting) still removes or reports every property of such an
+object, since no rule names them. To validate a plain object, such as a parsed request body, create an instance of the
+class first, for example with `plainToInstance` of
 [`@kken94/class-transformer`](https://github.com/kKen94/class-transformer).
 
 ### Options
@@ -253,28 +282,66 @@ The validation functions take these options:
 | `whitelist`               | `false` | Removes the properties without decorators from the object; see [Whitelisting](#whitelisting).                                    |
 | `forbidNonWhitelisted`    | `false` | With `whitelist`, reports the properties without decorators as errors instead of removing them.                                  |
 | `groups`                  | none    | The groups of the validation; see [Validation groups](#validation-groups).                                                       |
-| `always`                  | `false` | The `always` option of the decorators that do not set it.                                                                        |
+| `always`                  | `false` | With `groups`, also applies the rules without groups; a decorator's `always` wins. See [Validation groups](#validation-groups).  |
 | `strictGroups`            | `false` | Without `groups`, ignores the decorators that have groups.                                                                       |
-| `dismissDefaultMessages`  | `false` | Leaves the messages empty, except those given with the `message` option.                                                         |
+| `dismissDefaultMessages`  | `false` | Leaves the messages empty, except those given with the `message` option or the `messages` option.                                |
+| `messages`                | none    | Gives the message of each failure whose decorator gives none; see [Messages for every rule](#messages-for-every-rule).           |
 | `validationError.target`  | `false` | Adds the validated object to each error, as `target`.                                                                            |
 | `validationError.value`   | `true`  | Adds the validated value to each error, as `value`.                                                                              |
 | `forbidUnknownValues`     | `true`  | Fails for values with no rules: `null`, `undefined`, primitives, and objects whose class and its ancestors have no rules at all. |
-| `stopAtFirstError`        | `false` | Stops at the first failed rule of each property.                                                                                 |
+| `stopAtFirstError`        | `false` | Stops at the first failed rule of each property; see [Order of the rules](#order-of-the-rules).                                  |
+| `maxDepth`                | `64`    | The deepest nesting that validation walks; see [Nested objects](#nested-objects).                                                |
 
 Every decorator takes validation options as its last argument:
 
-| Option       | Description                                                                                                |
-| ------------ | ---------------------------------------------------------------------------------------------------------- |
-| `message`    | The error message, as a string or a function; see [Validation messages](#validation-messages).             |
-| `each`       | Applies the rule to each element of an array or a Set, or each value of a Map.                             |
-| `groups`     | The groups the rule belongs to.                                                                            |
-| `always`     | Applies the rule whatever the groups of the validation.                                                    |
-| `context`    | Data copied to the error of the rule; see [Passing context to decorators](#passing-context-to-decorators). |
-| `validateIf` | A function of the object and the value: the rule applies only when it returns `true`.                      |
+| Option       | Description                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| `message`    | The error message, as a string or a function; see [Validation messages](#validation-messages).           |
+| `each`       | Applies the rule to each element of an array or a Set, or each value of a Map or a record.               |
+| `groups`     | The groups the rule belongs to.                                                                          |
+| `always`     | Applies the rule whatever the groups of the validation.                                                  |
+| `context`    | Data held by the error of the rule; see [Passing context to decorators](#passing-context-to-decorators). |
+| `validateIf` | A function of the object and the value: the rule applies only when it returns `true`.                    |
+
+### Order of the rules
+
+The rules of a property run in the order their decorators are written, from the top down, and their failures are listed
+in that order in `constraints`. A decorator that applies others, such as `applyDecorators` of NestJS, keeps the order it
+applies them in:
+
+```typescript
+import { IsString, MinLength, validateSync } from '@kken94/class-validator';
+
+export class Signup {
+  @IsString()
+  @MinLength(3)
+  username: unknown = 42;
+}
+
+validateSync(new Signup()); // constraints: { isString: ..., minLength: ... }
+validateSync(new Signup(), { stopAtFirstError: true }); // constraints: { isString: 'username must be a string' }
+```
+
+The conditions of `@IsOptional`, `@IsNullable`, `@IsUndefinable` and `@ValidateIf` apply before any rule, `@IsDefined`
+runs first, and the values that `@ValidateNested` validates come last. Of the rules on a property of a subclass, those
+of its ancestors run first, from the root of the hierarchy down.
+
+With `stopAtFirstError`, the first rule that fails ends the validation of its property, and an asynchronous rule is
+awaited before the next one starts: a costly check, such as a lookup in a database, never runs for a value that an
+earlier rule rejected, and the nested values wait for the rules of their property. Without it, the asynchronous rules of
+an object run together.
+
+The rules that `registerDecorator` adds run after those of the decorators of their property, in the order of the calls.
+So do the rules of the custom decorators of `experimentalDecorators` that call `registerDecorator`: build them on
+`ValidateBy`, as in [Custom decorators](#custom-decorators), to keep them in their place. A decorator takes its place
+when it is created, so a decorator created once and applied to many properties runs before the decorators created after
+it.
 
 ## Validation errors
 
 `validate` resolves with a list of `ValidationError`:
+
+<!-- not compiled: the shape of an error, not a module -->
 
 ```typescript
 {
@@ -288,8 +355,8 @@ Every decorator takes validation options as its last argument:
 ```
 
 The keys of `constraints` name the rules, such as `isLength` for `@Length`. The package exports each key as a constant,
-such as `IS_LENGTH`. The `target` is left out by default because it repeats the whole object, secrets
-included, in every error; turn it on with the `validationError: { target: true }` option.
+such as `IS_LENGTH`. The `target` is left out by default because it repeats the whole object, secrets included, in every
+error; turn it on with the `validationError: { target: true }` option.
 
 `toString()` describes the errors, nested ones included:
 
@@ -303,8 +370,51 @@ console.log(errors[0].toString({ showConstraintMessages: true }));
 //  - property title has failed the following constraints: title must be longer than or equal to 10 characters
 ```
 
-It names the class when the error has a `target`. The `decorate` option makes the property names and the constraints
-bold with ANSI codes, for terminals.
+An error whose `property` is `''` is about the object itself: a failed rule of [`@ValidateObject()`](#object-rules), or
+a value without rules under `forbidUnknownValues`. Nested, it is a child of the error of the property that holds the
+object.
+
+It names the class when the error has a `target`. A property whose rules failed and whose nested values failed too gets
+a line for its constraints, followed by the lines of the nested values. An error about the object itself gets the line
+` - the object has failed the following constraints: ...` at the root, and the path of the object below it. A path
+writes the position of an item as `[1]` and a name that is not an identifier in quotes, as `["first name"]`, and the
+control characters of names and messages are escaped, as in the messages. The `decorate` option makes the property names
+and the constraints bold with ANSI codes, for terminals.
+
+## Standard Schema
+
+`toStandardSchema()` makes a class a [Standard Schema](https://standardschema.dev) validator, which many libraries
+accept next to the schemas of zod or valibot. Its `transform` builds the instance to validate from the input, usually
+with class-transformer:
+
+```typescript
+import { plainToInstance } from '@kken94/class-transformer';
+import { IsEmail, IsString, toStandardSchema } from '@kken94/class-validator';
+
+export class CreateUserDto {
+  @IsString()
+  name!: string;
+
+  @IsEmail()
+  email!: string;
+}
+
+export const createUserSchema = toStandardSchema(CreateUserDto, {
+  transform: plain => plainToInstance(CreateUserDto, plain),
+  validator: { whitelist: true, forbidNonWhitelisted: true },
+});
+```
+
+The validator answers at once when the transform and the rules are synchronous, and with a promise otherwise. When the
+input passes, the result holds the instance as `value`. Otherwise it holds an issue for each failed constraint, with its
+message and the path of its property: numbers for the items of arrays and Sets, the keys of Maps, and the names of the
+other properties, as in `{ message: 'name should not be empty', path: ['members', 1, 'name'] }`. An input that is not an
+object, or is an array, fails with one issue without a path, and never reaches `transform`. Without `transform`, only
+instances of the class pass. A `transform` that returns anything but an instance of the class throws a `TypeError`, as
+does an error thrown by a validator; the promise rejects instead when the validation is asynchronous.
+
+The types of the specification are copied in this package, as the specification asks, and exported as
+`StandardSchemaV1`: `StandardSchemaV1.InferOutput<typeof createUserSchema>` is `CreateUserDto`.
 
 ## Validation messages
 
@@ -329,21 +439,50 @@ export class Post {
 
 A string message can contain these tokens:
 
-- `$value`: the validated value, when it is a string, a number or a boolean;
-- `$property`: the name of the property;
+- `$value`: the validated value, when it is a string, a number or a boolean, and the token as written otherwise;
+- `$property`: the name of the property, in double quotes when it is not an identifier, as in `"first name"`;
 - `$target`: the name of the class of the validated object;
 - `$constraint1`, `$constraint2`, ... `$constraintN`: the constraints of the rule, usually the arguments of the
   decorator. A `Date` prints in ISO 8601 and UTC, and an array as its elements separated by commas.
 
-A function receives the `ValidationArguments`: `value`, `constraints`, `targetName`, `object` and `property`.
+A function receives the `ValidationArguments`: `value`, `constraints`, `targetName`, `object`, `property` and `root`,
+the object given to the validation. For `@EqualsProperty()`, `$constraint1` is the name of the other property, never its
+value.
 
-`@MinDate` and `@MaxDate` take a date or a function that returns one. Their default messages show the date the
-function returns; in a string message, `$constraint1` prints the source of the function, so give a function message
-instead.
+The control characters of a message, whether they come from the template, the value or the name of a property, are
+written as escapes, such as `\n` for a line break and `\u001b` for the start of an ANSI code, and so are the characters
+that change the direction of text: a value or a key sent by a client cannot add lines or colors to a log. The `property`
+of an error keeps the name as it is.
 
-## Arrays, Sets and Maps
+`@MinDate` and `@MaxDate` take a date or a function that returns one. Their default messages show the date the function
+returns; in a string message, `$constraint1` prints the source of the function, so give a function message instead.
 
-The `each` option applies a rule to each element of an array or a Set, or to each value of a Map:
+### Messages for every rule
+
+The `messages` option gives the message of every failure whose decorator gives none. It receives the failure, with its
+`rule` key, its default message, its `each` option and the usual arguments, and returns a template, or `undefined` for
+the default:
+
+```typescript
+import { validate } from '@kken94/class-validator';
+
+const italian: Record<string, string> = { isEmail: '$property deve essere un indirizzo email' };
+
+export async function validateInItalian(user: object) {
+  return validate(user, { messages: ({ rule }) => italian[rule] });
+}
+```
+
+The function runs when a failure is recorded, so it can read the language of the current request, for example from an
+`AsyncLocalStorage` that a middleware fills. It also names the failures that the validation reports itself:
+`whitelistValidation`, `unknownValue`, `nestedValidation`, and the rules of [`@ValidateObject()`](#object-rules). What
+it throws rejects the validation. The keys of `constraints` are the same rule names, which lets a client translate the
+errors itself instead. `dismissDefaultMessages` leaves empty only the messages that neither the decorator nor `messages`
+gives.
+
+## Arrays, Sets, Maps and records
+
+The `each` option applies a rule to each element of an array or a Set, or to each value of a Map or a record:
 
 ```typescript
 import { IsString, MaxLength } from '@kken94/class-validator';
@@ -360,13 +499,20 @@ export class Post {
 }
 ```
 
-The message of such a rule starts with `each value in`, as in `each value in tags must be shorter than or equal to 20
-characters`.
+The message of such a rule starts with `each value in`, as in
+`each value in tags must be shorter than or equal to 20 characters`.
+
+A plain object, whose prototype is `Object.prototype` or `null`, such as one that `JSON.parse` returns, is a record: a
+rule with `each` checks each of its values, which errors name by key, as for a Map. Keys such as `__proto__` and
+`constructor` are keys like the others. An instance of a class is never a record: `each` checks it as one value. With
+class-transformer, `@Type(() => Photo, { collection: Object })` builds a record of instances, and tells the
+[JSON Schema](#json-schema-and-openapi) generation to describe it. Where a property must hold an array, say so with
+`@IsArray()`: `each` alone accepts a record too.
 
 ## Nested objects
 
 `@ValidateNested()` validates an object with the rules of its class, and each element of an array or a Set, and each
-value of a Map:
+value of a Map, or with `each` of a record:
 
 ```typescript
 import { IsString, MinLength, ValidateNested } from '@kken94/class-validator';
@@ -386,8 +532,10 @@ export class Post {
 }
 ```
 
-The errors of the nested object are the `children` of the error of the property. An element of an array is a child
-whose property is its index:
+The errors of the nested object are the `children` of the error of the property. An element of an array is a child whose
+property is its index:
+
+<!-- not compiled: the shape of an error, not a module -->
 
 ```typescript
 {
@@ -404,12 +552,30 @@ whose property is its index:
 and `toString()` writes its path as `tags[1].name`.
 
 The nested values must be instances of their classes: a plain object has no rules, and gives an `unknownValue` child
-error. Create the instances with `plainToInstance` of [`@kken94/class-transformer`](https://github.com/kKen94/class-transformer)
-and its `@Type` decorator. A nested value that is not an object gives the constraint `nestedValidation`, with the
-message `nested property author must be either object or array`.
+error. Create the instances with `plainToInstance` of
+[`@kken94/class-transformer`](https://github.com/kKen94/class-transformer) and its `@Type` decorator. A nested value
+that is `undefined` is skipped, so a nested object is optional unless `@IsDefined()` requires it. Any other value that
+is not an object, `null` included, gives the constraint `nestedValidation`, with the message
+`nested property author must be either object or array`.
 
-An object that refers back to an object of the path being validated, such as a child that points to its parent, is
-not validated again, so cycles end.
+An object that refers back to an object of the path being validated, such as a child that points to its parent, is not
+validated again, so cycles end.
+
+Validation walks 64 levels of nesting at most: the object given to it is the first level, and each nested object and
+each array, Set or Map that `@ValidateNested()` walks is one more, as in JSON. A deeper value makes `validate` reject,
+and `validateSync` throw, a `ValidationDepthExceededError`, a `RangeError` whose message names the limit only, instead
+of overflowing the stack on a hostile body such as thousands of nested arrays. Answer it as a bad request. The
+`maxDepth` option sets another limit: a positive integer, or `Infinity` for none; any other value throws a `RangeError`.
+
+```typescript
+import { ValidationDepthExceededError, validate } from '@kken94/class-validator';
+
+try {
+  await validate(post, { maxDepth: 16 });
+} catch (error) {
+  if (error instanceof ValidationDepthExceededError) console.log(error.maxDepth); // 16
+}
+```
 
 ## Promises
 
@@ -426,7 +592,10 @@ export class Order {
 ```
 
 `validate` waits for the promise; `validateSync` skips such properties. With `@ValidateNested()`, the resolved object is
-validated with the rules of its class.
+validated with the rules of its class. `@IsNullable()` and `@IsUndefinable()` look at the resolved value too, as does
+the condition of `@ValidateIf()` through its second argument, but `@IsOptional()` looks at the property, which holds the
+promise, so a promise of null or undefined does not skip the rules: use `@IsNullable()` or `@IsUndefinable()` for a
+promise of a value that may be missing.
 
 ## Inheritance
 
@@ -467,14 +636,69 @@ const errors = await validate(user); // errors for name, welcome, password and e
 A subclass that decorates a property of its parent adds its rules to the parent's. A decorator replaces only the same
 decorator of the parent, for the same property: `@MaxLength(20)` in the subclass replaces `@MaxLength(50)` of the
 parent, and the parent's `@IsString()` still applies. The replacement holds in the subclasses of the subclass too: of
-the same decorator, the one of the nearest class applies. The errors of a class's own properties come first.
+the same decorator, the one of the nearest class applies. The errors of a class's own properties come first, and on each
+property the rules of the ancestors run before those of the subclass, from the root of the hierarchy down.
 
 The ancestors are those on the prototype chain of the class, as `extends` and `util.inherits` set it.
 
+## Mapped types
+
+`PartialType`, `PickType`, `OmitType` and `IntersectionType`, from `@kken94/class-validator/mapped-types`, make a class
+from others, with their rules, as the helpers of `@nestjs/mapped-types` do:
+
+```typescript
+import { IsEmail, IsString, MinLength } from '@kken94/class-validator';
+import { OmitType, PartialType } from '@kken94/class-validator/mapped-types';
+
+export class CreateUserDto {
+  @IsString()
+  name!: string;
+
+  @IsEmail()
+  email!: string;
+
+  @IsString()
+  @MinLength(12)
+  password!: string;
+}
+
+export class UpdateUserDto extends PartialType(CreateUserDto) {}
+export class PublicUserDto extends OmitType(CreateUserDto, ['password']) {}
+```
+
+The new class has the rules, the `@JSONSchema()` annotations and the class-transformer decorators of the properties it
+takes, their declared types when reflect-metadata is loaded, and the initial values of the fields of a new instance of
+each class that can be built without arguments; an `accessor` field becomes a data property without its initial value.
+`PartialType` makes every property optional with `@IsOptional()`, or with `@IsUndefinable()` given
+`{ skipNullProperties: false }`, as in `PartialType(CreateUserDto, { skipNullProperties: false })`, so that `null` is
+still validated. `IntersectionType` gives a property declared by several classes all their rules; it refuses classes
+that disagree on whether such a property is optional, or on `@Expose()` or `@Exclude()` on the class. A subclass adds
+rules of its own, with either implementation of decorators.
+
+The class-transformer decorators of a property are those that class-transformer applies to it, those of the ancestors
+included: a property that a class excludes in one direction and an ancestor in the other is excluded in both. The new
+class holds one `@Expose()` per property, so a property exposed by a different `@Expose()` in each direction, such as
+one name to read and another to write, makes the helper throw a `TypeError`, unless a later class of an
+`IntersectionType` exposes it.
+
+The new class does not extend the classes it comes from: it has their data properties, not their methods or getters, and
+`instanceof` does not match them; `PickType` refuses a getter or a method. Object rules (`@ValidateObject()`) are kept
+by `IntersectionType` only. An initial value fills a property the client left out, which an update DTO built with
+`PartialType` may not want. The classes are named `PartialUser`, `PickUser`, `OmitUser`, `IntersectionUserAudit`: as
+names can repeat, `validationMetadatasToSchemas` then needs the `classes` option, and a schema that reaches two classes
+of one name, such as `PickType(User, ['name'])` and `PickType(User, ['email'])`, needs a class of its own for each:
+`class UserName extends PickType(User, ['name']) {}`.
+
+The helpers of `@nestjs/mapped-types` load the packages named `class-validator` and `class-transformer`, so they copy
+none of the rules of these packages: use these helpers instead. They read the decorators of
+[`@kken94/class-transformer`](https://github.com/kKen94/class-transformer) through the data it shares with other
+libraries, so the two packages must come from releases of the same major version.
+
 ## Conditional validation
 
-`@ValidateIf()` takes a function of the object and the value. When the function returns `false`, the other rules of
-the property are skipped:
+`@ValidateIf()` takes a function of the object and the value. When the function returns `false`, the other rules of the
+property are skipped. The function receives an `object` and an `unknown` value: declare the class of the object, as
+below, to read its properties.
 
 ```typescript
 import { IsNotEmpty, ValidateIf } from '@kken94/class-validator';
@@ -502,7 +726,56 @@ export class Range {
 }
 ```
 
-`@IsOptional()` skips every rule of the property when its value is `null` or `undefined`.
+`@IsOptional()` skips every rule of the property when its value is `null` or `undefined`. `@IsNullable()` skips them for
+`null` only, so the property must still be there, and `@IsUndefinable()` for `undefined` only, so a missing property
+passes and `null` is checked:
+
+```typescript
+import { IsNullable, IsString, IsUndefinable } from '@kken94/class-validator';
+
+export class Contact {
+  @IsNullable()
+  @IsString()
+  phone!: string | null; // a string or null, never missing
+
+  @IsUndefinable()
+  @IsString()
+  email?: string; // a string or missing, never null
+}
+```
+
+These three decorators, and `@ValidateIf()`, `@ValidateNested()`, `@ValidatePromise()` and `@Allow()`, apply whatever
+the groups of the validation, unless they have groups of their own: see [Validation groups](#validation-groups).
+
+## Object rules
+
+A rule that needs several properties at once, such as two dates in order, or one lookup for several of them, decorates
+the class with `@ValidateObject()`. It runs after the rules of the properties, once those it reads passed: all of them,
+or those listed in `properties`. Its failure is reported on the object, as an error whose `property` is `''`, or on the
+property that `property` names.
+
+```typescript
+import { IsDate, IsString, ValidateObject } from '@kken94/class-validator';
+
+@ValidateObject(
+  { validate: (booking: Booking) => booking.start < booking.end },
+  { name: 'startBeforeEnd', message: 'end must come after start', properties: ['start', 'end'], property: 'end' },
+)
+export class Booking {
+  @IsDate() start!: Date;
+  @IsDate() end!: Date;
+  @IsString() note!: string;
+}
+```
+
+Without `name`, the key of the failure is `validateObject`, and the default message
+`$target does not satisfy validateObject`. A validator that returns a promise needs `async: true`, as a constraint class
+does: `validate` waits for the rules of the properties and of the nested objects, async ones included, before it runs
+it, and `validateSync` skips it. A constraint class decorated with `@ValidatorConstraint()` can take the place of the
+object, and receives its services from the container, as in [Using a service container](#using-a-service-container): one
+query can then check several properties. The rules of a class apply to its subclasses, and a rule of a subclass replaces
+an inherited one of the same name; `groups` and `always` select them as they select the rules of properties. JSON Schema
+cannot express these rules: the generated schemas leave them out.
 
 ## Whitelisting
 
@@ -526,10 +799,13 @@ await validate(post, { whitelist: true }); // [], and post no longer has nonWhit
 ```
 
 With `forbidNonWhitelisted: true` as well, such properties are kept and reported instead, with the constraint
-`whitelistValidation` and the message `property nonWhitelistedProperty should not exist`.
+`whitelistValidation` and the message `property nonWhitelistedProperty should not exist`; a name that is not an
+identifier is quoted, as in `property "first name" should not exist`.
 
-`@Allow()` marks a property as known without checking it. With `groups`, the properties whose decorators all belong
-to other groups are removed or reported too. So are all the properties of an object whose class has no rules, such as a
+`@Allow()` marks a property as known without checking it. With `groups`, the properties whose decorators all belong to
+other groups are removed or reported too; `@Allow()`, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()`,
+`@ValidateIf()`, `@ValidateNested()` and `@ValidatePromise()` without groups of their own belong to every group, so they
+keep their property. So are all the properties of an object whose class has no rules removed or reported, such as a
 plain object under `@ValidateNested()`, when `forbidUnknownValues: false` lets it pass.
 
 ## Passing context to decorators
@@ -551,7 +827,9 @@ const [error] = await validate(Object.assign(new Account(), { eicCode: 'too shor
 // error.contexts is { minLength: { errorCode: 1003, developerNote: 'The validated string must contain 32 or more characters.' } }
 ```
 
-Only the rules that fail add their context.
+Only the rules that fail add their context. It can be any value but `undefined`, which means no context, and `contexts`
+holds it as it is. When two rules with one key fail, such as two `@Validate()` of one constraint class, their contexts
+merge if both are plain objects, the later rule winning, and otherwise the later one replaces the earlier.
 
 ## Skipping missing properties
 
@@ -559,7 +837,8 @@ To validate a partial object, such as the body of a `PATCH` request, the `skipMi
 rules of the properties that are `null` or `undefined`. `@IsDefined()` still applies, so it marks the properties that
 are always required. `skipUndefinedProperties` and `skipNullProperties` skip only one of the two.
 
-For one property, `@IsOptional()` does the same whatever the options.
+For one property, `@IsOptional()` does the same whatever the options and the groups; `@IsUndefinable()` and
+`@IsNullable()` do it for `undefined` or for `null` only.
 
 ## Validation groups
 
@@ -585,8 +864,14 @@ await validate(user); // fails: without groups, every rule applies
 await validate(user, { strictGroups: true }); // passes: without groups, the rules with groups are ignored
 ```
 
-A rule with `always: true` applies whatever the groups. The `always` option of the validation sets it for every rule
-that does not set it.
+A rule with `always: true` applies whatever the groups. The `always` option of the validation applies the rules without
+groups when groups are given, as if they had `always: true`: a rule with groups still applies only to its groups, unless
+it has `always: true` of its own, and a rule with `always: false` stays out.
+
+The rules that shape the validation rather than check a value, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()`,
+`@ValidateIf()`, `@ValidateNested()`, `@ValidatePromise()` and `@Allow()`, apply whatever the groups when they have none
+of their own: an optional property stays optional in every group, and nested values are validated with the groups of the
+validation. Give them groups to limit them.
 
 ## Custom validation classes
 
@@ -623,8 +908,9 @@ export class Post {
 ```
 
 The second argument of `@Validate` gives the constraints, which the class reads as `args.constraints` and the messages
-as `$constraint1` and so on. The `name` of `@ValidatorConstraint` is the key of the error, and the class name when it
-is not given.
+as `$constraint1` and so on. `args.root` is the object the validation started from, which the rules of nested objects
+may need: `args.object` is the object that holds the property. The `name` of `@ValidatorConstraint` is the key of the
+error, and the class name when it is not given.
 
 `@ValidatorConstraint` checks that the class implements `ValidatorConstraintInterface`, and throws a `TypeError` when it
 decorates anything but a class. `@Validate` throws a `TypeError` when the class has no `@ValidatorConstraint`, or is
@@ -634,11 +920,11 @@ A check that returns a promise needs `async: true`:
 
 ```typescript
 import { ValidatorConstraint, type ValidatorConstraintInterface } from '@kken94/class-validator';
-import { userExists } from './users.js';
 
 @ValidatorConstraint({ name: 'isUserNameFree', async: true })
 export class UserNameFree implements ValidatorConstraintInterface {
   async validate(userName: unknown): Promise<boolean> {
+    // userExists is a query of the application, such as a lookup in its database.
     return typeof userName === 'string' && !(await userExists(userName));
   }
 
@@ -652,8 +938,8 @@ export class UserNameFree implements ValidatorConstraintInterface {
 
 ## Custom decorators
 
-`ValidateBy` builds a decorator from a check, and works with both implementations of decorators. Type your decorator
-as `MemberDecorator`, the type of the built-in ones:
+`ValidateBy` builds a decorator from a check, and works with both implementations of decorators. Type your decorator as
+`MemberDecorator`, the type of the built-in ones:
 
 ```typescript
 import {
@@ -676,11 +962,11 @@ export function IsLongerThan(property: string, validationOptions?: ValidationOpt
         },
         defaultMessage: buildMessage(
           eachPrefix => `${eachPrefix}$property must be longer than $constraint1`,
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }
 
@@ -695,12 +981,11 @@ export class Post {
 `buildMessage` puts `each value in` before the message when the decorator has the `each` option. A validator that
 returns a promise needs `async: true` next to its `name`.
 
-The `validator` can also be a constraint class, which is how a decorator gets services from a
-[container](#using-a-service-container):
+The `validator` can also be a constraint class, such as `UserNameFree` above, which is how a decorator gets services
+from a [container](#using-a-service-container):
 
 ```typescript
 import { ValidateBy, type MemberDecorator, type ValidationOptions } from '@kken94/class-validator';
-import { UserNameFree } from './user-name-free.js';
 
 export function IsUserNameFree(validationOptions?: ValidationOptions): MemberDecorator {
   return ValidateBy({ name: 'isUserNameFree', validator: UserNameFree }, validationOptions);
@@ -725,8 +1010,8 @@ registerDecorator({
 });
 ```
 
-With `experimentalDecorators`, a decorator can also call it with the class of the decorated object, as decorators did
-in class-validator 0.x:
+With `experimentalDecorators`, a decorator can also call it with the class of the decorated object, as decorators did in
+class-validator 0.x:
 
 ```typescript
 import { registerDecorator, type ValidationOptions } from '@kken94/class-validator';
@@ -753,6 +1038,10 @@ export function IsLongerThan(property: string, validationOptions: ValidationOpti
 Standard decorators receive no prototype, so TypeScript rejects such a decorator there (error TS1240): build it on
 `ValidateBy` instead.
 
+The rules of `registerDecorator` run after the rules of the decorators of their property, in the order of the calls, so
+such a decorator runs after the built-in decorators of its property wherever it is written. A decorator built on
+`ValidateBy` runs where it is written; see [Order of the rules](#order-of-the-rules).
+
 ## Using a service container
 
 Constraint classes are created once, with `new` and no arguments. A container can create them instead, to inject their
@@ -765,16 +1054,18 @@ import { Container } from 'typedi';
 useContainer(Container, { fallbackOnErrors: true });
 ```
 
-The container is any object with a `get(cls)` method. It is asked only for the constraint classes of your
-`@Validate`, `ValidateBy` and `registerDecorator` rules, never for the built-in validators. When `get` returns
-`undefined` or `null`, class-validator creates the instance itself. When `get` throws, the error reaches the caller of
-`validate`, unless `fallbackOnErrors` is `true`: then class-validator creates the instance itself.
+The container is any object with a `get(cls)` method. It is asked only for the constraint classes of your `@Validate`,
+`ValidateBy` and `registerDecorator` rules, never for the built-in validators. When `get` returns `undefined` or `null`,
+class-validator creates the instance itself. When `get` throws, the error reaches the caller of `validate`, unless
+`fallbackOnErrors` is `true`: then class-validator creates the instance itself.
 
 Containers often throw for classes they do not manage: TypeDI for classes without `@Service()`, NestJS for classes that
 are not providers. Register the constraint classes that need injection with the container, and pass
 `fallbackOnErrors: true` for the others. With NestJS:
 
 ```typescript
+import { useContainer } from '@kken94/class-validator';
+
 useContainer(app.select(AppModule), { fallbackOnErrors: true });
 ```
 
@@ -824,9 +1115,9 @@ The region is a two-letter country code. The check uses the full metadata of lib
 
 ## JSON Schema and OpenAPI
 
-`@kken94/class-validator/json-schema` turns the rules of your classes into JSON Schema 2020-12, the dialect of
-OpenAPI 3.1. It derives from [class-validator-jsonschema](https://github.com/epiphone/class-validator-jsonschema) 5.2.0
-by Aleksi Pekkala, under the MIT License: see [LICENSE](LICENSE). It has no dependencies of its own.
+`@kken94/class-validator/json-schema` turns the rules of your classes into JSON Schema 2020-12, the dialect of OpenAPI
+3.1. It derives from [class-validator-jsonschema](https://github.com/epiphone/class-validator-jsonschema) 5.2.0 by
+Aleksi Pekkala, under the MIT License: see [LICENSE](LICENSE). It has no dependencies of its own.
 
 `validationMetadatasToSchemas` returns a schema for each class, ready for the `components.schemas` of an OpenAPI
 document:
@@ -902,11 +1193,11 @@ export const document = {
   "Post": {
     "type": "object",
     "properties": {
-      "title": { "type": "string", "maxLength": 100, "minLength": 10 },
+      "title": { "type": "string", "minLength": 10, "maxLength": 100 },
       "summary": { "type": ["string", "null"], "description": "Shown in lists", "examples": ["A short summary"] },
       "status": { "type": "string", "enum": ["draft", "published"] },
       "views": { "type": "integer", "minimum": 0 },
-      "tags": { "type": "array", "maxItems": 10, "items": { "$ref": "#/components/schemas/Tag" } },
+      "tags": { "type": "array", "items": { "$ref": "#/components/schemas/Tag" }, "maxItems": 10 },
       "authorEmail": { "type": "string", "format": "email" }
     },
     "required": ["title", "status", "views", "tags", "authorEmail"],
@@ -920,25 +1211,39 @@ export const document = {
 }
 ```
 
-A property is required when one of its rules fails for `undefined`, as validation does. A custom rule counts as one
-that fails, since the generator cannot run its check. `@IsOptional()` and the `skipMissingProperties` option make the
-property optional and allow `null`.
+A property is required when one of its rules fails for `undefined`, as validation does. A custom rule counts as one that
+fails, since the generator cannot run its check. `@IsOptional()` and the `skipMissingProperties` option make the
+property optional and allow `null`; `@IsUndefinable()` makes it optional, and `@IsNullable()` allows `null` and keeps it
+required.
 
-`targetConstructorToSchema(Post, options)` returns the schema of one class. With the default `refPointerPrefix`,
-`'#/$defs/'`, it holds the classes it refers to in its `$defs`, so it stands alone.
+A `Date` property, and `@IsDate()`, `@MinDate()` and `@MaxDate()`, are described as a string in the `date-time` format:
+the RFC 3339 date-time with an offset that `@Type(() => Date)` of class-transformer turns into a `Date`. The rules of
+date strings, `@IsDateString()` and `@IsISO8601()`, accept a date or a date-time.
+
+`targetConstructorToSchema(Post, options)` returns the schema of one class, as a document of its own: it declares its
+dialect with `"$schema": "https://json-schema.org/draft/2020-12/schema"`, which a `@JSONSchema` on the class can
+replace. With the default `refPointerPrefix`, `'#/$defs/'`, it holds the classes it refers to in its `$defs`, so it
+stands alone. The schemas of `validationMetadatasToSchemas` are parts of a document, such as an OpenAPI one, and declare
+no dialect.
 
 `@JSONSchema` adds to the schema of a class or a property. It takes an object, merged into the schema, or a function
-that receives the schema and the options and returns the new one. On a class, it applies to that class only, not to
-its subclasses.
+that receives the schema and the options and returns the new one. On a class, it applies to that class only, not to its
+subclasses.
 
-The class of a nested property comes from the `@Type` of class-transformer, through its
-`defaultMetadataStorage`. Without it, `tags` above would be an array with no `items`. With `experimentalDecorators`,
-`emitDecoratorMetadata` and a `Reflect.getMetadata` polyfill such as reflect-metadata loaded by your application, the
-declared types of the properties are read too.
+The class of a nested property comes from the `@Type` of class-transformer, through its `defaultMetadataStorage`.
+Without it, `tags` above would be an array with no `items`. A property whose `@Type` has `collection: Object` holds a
+record, described as an object whose `additionalProperties` are its values. A property that `@Expose({ path })` of
+class-transformer reads from a nested object is described at that place, inside objects that are required when a
+property under them is; two properties that take one place throw the `TypeError` of class-transformer. With
+`experimentalDecorators`, `emitDecoratorMetadata` and a `Reflect.getMetadata` polyfill such as reflect-metadata loaded
+by your application, the declared types of the properties are read too. `@Exclude` and `@Expose` apply as
+class-transformer applies them in the direction of the schema, which the `direction` option gives: a property is left
+out when its class or an ancestor excludes it in that direction, and takes the name of the nearest `@Expose` that
+applies there.
 
-With standard decorators, the rules of a class reach the store when the class is first validated or described. Pass
-your classes in the `classes` option: without it, `validationMetadatasToSchemas` describes only the classes the store
-already knows.
+With standard decorators, the rules of a class reach the store when the class is first validated or described. Pass your
+classes in the `classes` option: without it, `validationMetadatasToSchemas` describes only the classes the store already
+knows.
 
 ### Schema options
 
@@ -953,8 +1258,11 @@ already knows.
 | `skipMissingProperties`            | `false`      | Makes every property optional, except those with `@IsDefined`.                                                          |
 | `inline`                           | `false`      | Writes the schemas of nested classes in place, instead of a `$ref`.                                                     |
 | `schemaNameField`                  | none         | A static property whose string names the schema of a class, instead of the class name.                                  |
+| `namingPolicy`                     | none         | Names the properties as class-transformer's option of the same name writes them; the `name` of `@Expose` wins.          |
 
-Two classes with the same schema name throw a `TypeError`, and so does an anonymous class that needs a `$ref`.
+Two classes with the same schema name throw a `TypeError`, and so does an anonymous class that needs a `$ref`. When a
+rule of another class reaches the class, such as `@ValidateNested()`, the error thrown is an `Error` that names that
+class and the property of the rule, with the `TypeError` as its `cause`.
 
 ### Converters
 
@@ -983,18 +1291,27 @@ property, when there is one other than `Object`, which TypeScript also declares 
 ### Using the schemas with Ajv
 
 Ajv reads JSON Schema 2020-12 with the `Ajv2020` class of `ajv/dist/2020`, and checks the formats once ajv-formats adds
-them. Schemas with a class-transformer discriminator carry OpenAPI's `discriminator` keyword with a `mapping`, which
-the `discriminator` option of Ajv rejects. Declare it as a plain keyword instead, with `ajv.addKeyword('discriminator')`:
-the `oneOf` beside it does the validation.
+them. The default class of Ajv reads draft-07: it refuses the schemas of `targetConstructorToSchema`, whose `$schema`
+names 2020-12, with the error `no schema with key or ref "https://json-schema.org/draft/2020-12/schema"`. Schemas with a
+class-transformer discriminator carry OpenAPI's `discriminator` keyword with a `mapping`, which the `discriminator`
+option of Ajv rejects. Declare it as a plain keyword instead, with `ajv.addKeyword('discriminator')`: the `oneOf` beside
+it does the validation.
+
+### AsyncAPI
+
+AsyncAPI 3 reads the payloads of its messages as JSON Schema draft-07, its default schema format. Put the schemas of
+`validationMetadatasToSchemas` in `components.schemas`, generated with `refPointerPrefix: '#/components/schemas/'` as
+for OpenAPI. Draft-07 ignores the keywords next to a `$ref`, such as the `description` that `@JSONSchema()` gives a
+nested property: a `@JSONSchema()` function can move the reference into an `allOf`, next to which they apply.
 
 ### Limits
 
-The schemas describe validation as far as JSON Schema can, and differ from it in the cases below. Where your clients,
-or a validator in front of your API, must accept what validation accepts, replace the schema of such a property with a
+The schemas describe validation as far as JSON Schema can, and differ from it in the cases below. Where your clients, or
+a validator in front of your API, must accept what validation accepts, replace the schema of such a property with a
 `@JSONSchema` function.
 
-- The conditions of `@ValidateIf` and of the `validateIf` option cannot be written in a schema: those properties are
-  not required, and their rules are described as if they always applied.
+- The conditions of `@ValidateIf` and of the `validateIf` option cannot be written in a schema: those properties are not
+  required, and their rules are described as if they always applied.
 - A custom rule makes its property required, even when its check accepts `undefined`. `@IsOptional()`, or a
   `@JSONSchema` function on the class that edits `required`, lifts that.
 - Formats are annotations, which some validators check. They follow their standards, not validator.js:
@@ -1017,8 +1334,12 @@ or a validator in front of your API, must accept what validation accepts, replac
 - `@IsInstance(Child)` refers to the schema of `Child`, whose rules validation checks only with `@ValidateNested()`.
 - With a class-transformer discriminator, the schema accepts the listed subtypes only. For another value of the
   discriminator, class-transformer creates the base class, which validation may accept.
-- A `@Matches` pattern without the `u` flag reads a character outside the Basic Multilingual Plane, such as an emoji,
-  as two, and the same pattern in a schema as one: `.`, `\S` and negated classes then match differently.
+- A `@Matches` pattern without the `u` flag reads a character outside the Basic Multilingual Plane, such as an emoji, as
+  two, and the same pattern in a schema as one: `.`, `\S` and negated classes then match differently.
+- `@Length()`, `@MinLength()` and `@MaxLength()` do not count a variation selector, U+FE0E or U+FE0F, that follows
+  another character, as one does after some emoji, and `minLength` and `maxLength` count it: such a value can pass
+  `@MaxLength()` and fail `maxLength`, or fail `@MinLength()` and pass `minLength`.
+- The rules of `@ValidateObject()` compare properties, which JSON Schema cannot: the schemas leave them out.
 - A Set is described as an array with `uniqueItems`, and a Map as an object with `additionalProperties`. A class that
   extends `Array`, `Map` or `Set` is described as the built-in class.
 - A property that a subclass declares again with the same decorator moves to the place of the subclass's properties.
@@ -1033,8 +1354,11 @@ in [Validation functions](#validation-functions).
 | **Common**                                            |                                                                                                                                                                    |
 | `@IsDefined()`                                        | is not `undefined` or `null`. It applies whatever the skip options say.                                                                                            |
 | `@IsOptional()`                                       | may be `undefined` or `null`, which skips the other rules of the property.                                                                                         |
+| `@IsNullable()`                                       | may be `null`, which skips the other rules of the property; `undefined` is still checked.                                                                          |
+| `@IsUndefinable()`                                    | may be `undefined`, which skips the other rules of the property; `null` is still checked.                                                                          |
 | `@Equals(comparison)`                                 | is `===` to `comparison`.                                                                                                                                          |
 | `@NotEquals(comparison)`                              | is `!==` to `comparison`.                                                                                                                                          |
+| `@EqualsProperty(property: string)`                   | is `===` to the value of another property of the object, such as a password confirmation.                                                                          |
 | `@IsEmpty()`                                          | is `''`, `null` or `undefined`.                                                                                                                                    |
 | `@IsNotEmpty()`                                       | is not `''`, `null` or `undefined`.                                                                                                                                |
 | `@IsIn(values: readonly unknown[])`                   | is one of `values`.                                                                                                                                                |
@@ -1105,8 +1429,8 @@ in [Validation functions](#validation-functions).
 | `@IsLowercase()`                                      | is lowercase.                                                                                                                                                      |
 | `@IsUppercase()`                                      | is uppercase.                                                                                                                                                      |
 | `@IsLatLong()`                                        | is a `'latitude,longitude'` pair.                                                                                                                                  |
-| `@IsLatitude()`                                       | is a latitude, as a string or a number.                                                                                                                            |
-| `@IsLongitude()`                                      | is a longitude, as a string or a number.                                                                                                                           |
+| `@IsLatitude()`                                       | is a latitude: a finite number from -90 to 90, or a string of one in decimal degrees, such as `'-45.5'`.                                                           |
+| `@IsLongitude()`                                      | is a longitude: a finite number from -180 to 180, or a string of one in decimal degrees, such as `'120.25'`.                                                       |
 | `@IsMobilePhone(locale?, options?)`                   | is a mobile phone number, of the locale or of any.                                                                                                                 |
 | `@IsISO31661Alpha2()`                                 | is an ISO 3166-1 alpha-2 country code.                                                                                                                             |
 | `@IsISO31661Alpha3()`                                 | is an ISO 3166-1 alpha-3 country code.                                                                                                                             |
@@ -1121,13 +1445,13 @@ in [Validation functions](#validation-functions).
 | `@IsMagnetURI()`                                      | is a [magnet URI](https://en.wikipedia.org/wiki/Magnet_URI_scheme).                                                                                                |
 | `@IsUUID(version?)`                                   | is a UUID, of the version or one of the versions: 1 to 8, `'nil'`, `'max'`, `'loose'` or `'all'`.                                                                  |
 | `@IsFirebasePushId()`                                 | is a Firebase push ID.                                                                                                                                             |
-| `@Length(min: number, max?: number)`                  | has a length between `min` and `max`.                                                                                                                              |
+| `@Length(min: number, max?: number)`                  | has a length between `min` and `max`. The message names the bound that the value, or with `each` the first failing item, breaks.                                   |
 | `@MinLength(min: number)`                             | has a length of at least `min`.                                                                                                                                    |
 | `@MaxLength(max: number)`                             | has a length of at most `max`.                                                                                                                                     |
 | `@Matches(pattern: RegExp)`                           | matches the regular expression.                                                                                                                                    |
 | `@Matches(pattern: string, modifiers?: string)`       | matches the pattern, compiled with the flags in `modifiers`; an invalid pattern throws when the class is defined.                                                  |
-| `@IsMilitaryTime()`                                   | is a time as `HH:MM`, where the colon can be left out.                                                                                                             |
-| `@IsTimeZone()`                                       | is an IANA time zone.                                                                                                                                              |
+| `@IsMilitaryTime()`                                   | is a time of the day on 24 hours as `HH:MM` or `HHMM`, from `00:00` to `23:59`.                                                                                    |
+| `@IsTimeZone()`                                       | is the name of an IANA time zone, such as `'Europe/Rome'`, in any case, or an alias such as `'UTC'`; not an offset such as `'+01:00'`.                             |
 | `@IsHash(algorithm: string)`                          | is a hash of the algorithm: `md4`, `md5`, `sha1`, `sha256`, `sha384`, `sha512`, `ripemd128`, `ripemd160`, `tiger128`, `tiger160`, `tiger192`, `crc32` or `crc32b`. |
 | `@IsMimeType()`                                       | is a [MIME type](https://en.wikipedia.org/wiki/Media_type).                                                                                                        |
 | `@IsSemVer()`                                         | is a [semantic version](https://semver.org).                                                                                                                       |
@@ -1152,18 +1476,19 @@ in [Validation functions](#validation-functions).
 | `@ValidateIf(condition: (object, value) => boolean)`  | is checked by the other rules of the property only when `condition` returns `true`.                                                                                |
 | `@Validate(constraintClass, constraints?: unknown[])` | is valid by the constraint class; see [Custom validation classes](#custom-validation-classes).                                                                     |
 | `ValidateBy(options: ValidateByOptions)`              | is valid by the validator of `options`; see [Custom decorators](#custom-decorators).                                                                               |
+| `@ValidateObject(validator, options?)`                | on a class: is an object valid by `validator`; see [Object rules](#object-rules).                                                                                  |
 
 `@IsPhoneNumber(region?)` is in [`@kken94/class-validator/phone`](#phone-numbers), and `@ValidatorConstraint` marks the
 classes of [custom validation classes](#custom-validation-classes).
 
 The key of a failed rule in `constraints` is the name of its function, except `isFqdn` for `@IsFQDN`, `IsFirebasePushId`
 for `@IsFirebasePushId`, `isIp` for `@IsIP`, `isIsbn` for `@IsISBN`, `isIsin` for `@IsISIN`, `isIso8601` for
-`@IsISO8601`, `isJson` for `@IsJSON`, `isJwt` for `@IsJWT`, `isMacAddress` for `@IsMACAddress`, `isUuid` for
-`@IsUUID`, `isUrl` for `@IsUrl`, `isLength` for `@Length` and `isDefined` for `@IsDefined`.
+`@IsISO8601`, `isJson` for `@IsJSON`, `isJwt` for `@IsJWT`, `isMacAddress` for `@IsMACAddress`, `isUuid` for `@IsUUID`,
+`isUrl` for `@IsUrl` and `isLength` for `@Length`. `@EqualsProperty` has no function, and its key is `equalsProperty`.
 
 ## The metadata storage
 
-The decorators keep their rules in the store that `getMetadataStorage()` returns. Libraries that build on the rules,
+The decorators keep their rules in the storage that `getMetadataStorage()` returns. Libraries that build on the rules,
 such as the JSON Schema generation, read them with `getTargetValidationMetadatas`:
 
 ```typescript
@@ -1173,7 +1498,20 @@ import { getMetadataStorage } from '@kken94/class-validator';
 const rules = getMetadataStorage().getTargetValidationMetadatas(Post, false, false);
 ```
 
-Each rule has the `propertyName`, the `type` and `name` of the rule, its `constraints`, its `groups` and its options.
+Each rule is a plain object, a `ValidationMetadata`, with the `propertyName`, the `type` and `name` of the rule, its
+`constraints`, its `groups` and its options. The rules of [`@ValidateObject()`](#object-rules) are listed apart, by
+`getTargetObjectValidationMetadatas`, which takes the same arguments.
+
+The rules are plain data on `globalThis`, under `Symbol.for('@kken94/class-validator.metadata-storage.v1')`, which every
+copy of this major version loaded in one process shares, such as the ESM and the CommonJS build, or two installs of 1.x.
+Standard decorators leave their rules on the class, under `Symbol.for('@kken94/class-validator.decorator-entries.v1')`
+of its decorator metadata, and the first storage that looks the class up adds them to the shared rules. Each copy has a
+storage of its own, with the methods of its release, and every storage reads and changes the same rules, whichever copy
+loaded first. The container of `useContainer`, under `Symbol.for('@kken94/class-validator.container.v1')`, and the
+schemas that `@JSONSchema` gives with `experimentalDecorators`, under
+`Symbol.for('@kken94/class-validator.json-schema.v1')`, are shared the same way. Within 1.x this data only gains fields:
+a value of another shape under one of these keys, such as the data of another major version, makes the library throw a
+`TypeError` instead of replacing it.
 
 ## Development
 
@@ -1188,12 +1526,31 @@ npm ci
 npm run verify
 ```
 
-`npm run verify` runs every check of the CI: Prettier, ESLint, the type checks, the tests with their coverage floors,
-the build, and the package checks: publint, and `scripts/check-builds.mjs`, which loads both builds as an application
-would and runs Are the Types Wrong on the packed tarball. The tests in
-`test/functional` run twice, with standard decorators and with `experimentalDecorators`; `test/standard-decorators` and
-`test/experimental-decorators` hold the tests of one implementation only, and `test/types` the checks of the public
-types.
+`npm run verify` runs the checks that need nothing but the repository: Prettier, ESLint and secretlint on every file,
+Knip on the files, exports and dependencies that nothing uses, the pins of the GitHub Actions, the licenses of the
+production dependencies, the type checks of the sources, the tests and the scripts, the TSDoc comments through TypeDoc,
+the tests with their coverage floors, the build, and the package checks: publint, `scripts/check-builds.mjs`, which
+loads both builds as an application would and runs Are the Types Wrong on the packed tarball, a browser bundle of each
+entry within its size budget, the size of the tarball, and the TypeScript examples of this README, compiled against the
+build with both decorator implementations. The tests in `test/functional` run twice, with standard decorators and with
+`experimentalDecorators`; `test/standard-decorators` and `test/experimental-decorators` hold the tests of one
+implementation only, and `test/types` the checks of the public types.
+
+CI runs the same checks and, besides them, the dependency audit, the tests on Node.js 22.12.0 and on the newest 22, 24
+and 26, the type checks, the tests and the audit of the oldest libphonenumber-js that the peer dependency allows, a
+clean install of the packed package that checks the README examples and every entry with TypeScript 5.2.2, 6.0 and 7 and
+loads it on Node.js 22.12.0, Bun and Deno, and actionlint and zizmor on `.github/workflows`. `npm run test:mutation`
+runs the mutation tests of Stryker, which CI also runs once a month; they only report. `npm run bench` measures
+`validate` and `validateSync` on the build and on the previous release, which it fetches from npm into a temporary
+folder: `npm run bench -- <spec>` compares with another release, or with a tarball of `npm pack`. The git hooks, the
+release steps and what each check expects are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+ESLint caps a file at 400 lines and a function at 50, blank lines and comments aside; the tests are exempt. The specs
+directly in `test/` check the project itself: the names and folders of the files (`naming.spec.ts`, with the settings of
+this repository in `naming.config.ts`), and that no module of `src/` imports itself through other modules
+(`import-cycles.spec.ts`). Jest runs the tests of each file in a random order and prints its seed, which
+`npm test -- --seed=<seed>` repeats. The tests run in the America/St_Johns time zone unless `TZ` names another one, and
+CI runs them once more in UTC.
 
 ## Release notes
 

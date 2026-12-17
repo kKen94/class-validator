@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isISSNValidator = /* @__PURE__ */ fromModule(isISSNValidatorModule);
 
+/**
+ * The name of the rule of `@IsISSN()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ISSN = 'isISSN';
 
 /**
@@ -33,6 +36,6 @@ export function IsISSN(options?: ValidatorJS.IsISSNOptions, validationOptions?: 
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a ISSN', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

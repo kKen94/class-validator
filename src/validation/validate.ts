@@ -1,24 +1,46 @@
 import type { ValidationError } from './validation-error.js';
-import { ValidationExecutor, stripEmptyErrors } from './validation-executor.js';
+import { ValidationExecutor } from './validation-executor.js';
+import { stripEmptyErrors } from './validation-path.js';
 import { ValidationFailedError } from './validation-failed-error.js';
 import type { ValidatorOptions } from '../interfaces/validator-options.interface.js';
+
+/**
+ * Validates an object as validate does, and answers at once when nothing is left to wait for: the errors, or a promise
+ * of them while async validators or the values of `@ValidatePromise` properties are pending. An error thrown by a
+ * validator is thrown at once too, or rejects the promise once the pending work has settled.
+ */
+export function validateEagerly(
+  object: object,
+  validatorOptions?: ValidatorOptions,
+): ValidationError[] | Promise<ValidationError[]> {
+  const executor = new ValidationExecutor(validatorOptions, false);
+  let errors: ValidationError[];
+  try {
+    errors = executor.execute(object);
+  } catch (error) {
+    if (!executor.hasPending()) throw error;
+    return rejectWhenSettled(executor, error);
+  }
+  return executor.hasPending() ? errorsWhenSettled(executor, errors) : stripEmptyErrors(errors);
+}
+
+async function errorsWhenSettled(executor: ValidationExecutor, errors: ValidationError[]): Promise<ValidationError[]> {
+  await executor.settled();
+  return stripEmptyErrors(errors);
+}
+
+async function rejectWhenSettled(executor: ValidationExecutor, error: unknown): Promise<never> {
+  // No validator of this validation may run on after it rejects; the error thrown first is the one reported.
+  await executor.settled().catch(() => undefined);
+  throw error;
+}
 
 /**
  * Validates an object against the rules of its class and of its ancestors, and of the values nested in it. An error
  * thrown by a validator rejects the promise, once the async validators already started have settled.
  */
 export async function validate(object: object, validatorOptions?: ValidatorOptions): Promise<ValidationError[]> {
-  const executor = new ValidationExecutor(validatorOptions, false);
-  let errors: ValidationError[];
-  try {
-    errors = executor.execute(object);
-  } catch (error) {
-    // No validator of this validation may run on after it rejects; the error thrown first is the one reported.
-    await executor.settled().catch(() => undefined);
-    throw error;
-  }
-  await executor.settled();
-  return stripEmptyErrors(errors);
+  return validateEagerly(object, validatorOptions);
 }
 
 /**

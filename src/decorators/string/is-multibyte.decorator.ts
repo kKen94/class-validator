@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isMultibyteValidator = /* @__PURE__ */ fromModule(isMultibyteValidatorModule);
 
+/**
+ * The name of the rule of `@IsMultibyte()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_MULTIBYTE = 'isMultibyte';
 
 /**
@@ -30,10 +33,10 @@ export function IsMultibyte(validationOptions?: ValidationOptions): MemberDecora
         validate: (value): boolean => isMultibyte(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain one or more multibyte chars',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

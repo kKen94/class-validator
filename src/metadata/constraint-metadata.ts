@@ -3,13 +3,10 @@ import type { ValidatorConstraintInterface } from '../interfaces/validator-const
 
 /**
  * What `@ValidatorConstraint` declares about a constraint class. The executor takes the instance from the user's
- * container, which can inject services into it.
+ * container, which can inject services into it. It is plain data, which every copy of the library loaded in one
+ * process shares.
  */
-export class ConstraintMetadata {
-  // -------------------------------------------------------------------------
-  // Properties
-  // -------------------------------------------------------------------------
-
+export interface ConstraintMetadata {
   /**
    * Target class which performs validation.
    */
@@ -24,14 +21,16 @@ export class ConstraintMetadata {
    * Indicates if this validation is asynchronous or not.
    */
   async: boolean;
+}
 
-  // -------------------------------------------------------------------------
-  // Constructor
-  // -------------------------------------------------------------------------
-
-  constructor(target: ClassConstructor<ValidatorConstraintInterface>, name?: string, async = false) {
-    this.target = target;
-    this.name = name;
-    this.async = async;
-  }
+/**
+ * What `@ValidatorConstraint` declares about a constraint class: its name, and whether it is asynchronous, which it is
+ * not by default.
+ */
+export function createConstraintMetadata(
+  target: ClassConstructor<ValidatorConstraintInterface>,
+  name?: string,
+  async = false,
+): ConstraintMetadata {
+  return { target, name, async };
 }

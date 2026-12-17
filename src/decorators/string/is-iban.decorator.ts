@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isIBANValidator = /* @__PURE__ */ fromModule(isIBANValidatorModule);
 
+/**
+ * The name of the rule of `@IsIBAN()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_IBAN = 'isIBAN';
 
 /**
@@ -32,6 +35,6 @@ export function IsIBAN(options?: IsIBANOptions, validationOptions?: ValidationOp
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an IBAN', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -8,8 +8,15 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isUuidValidator = /* @__PURE__ */ fromModule(isUuidValidatorModule);
 
+/**
+ * The name of the rule of `@IsUUID()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_UUID = 'isUuid';
 
+/**
+ * The UUID version that `isUUID` and `@IsUUID()` check, as validator.js names them, or a list of versions, any of
+ * which passes.
+ */
 export type IsUUIDVersion = ValidatorJS.UUIDVersion | ValidatorJS.UUIDVersion[];
 
 /**
@@ -44,6 +51,6 @@ export function IsUUID(version?: IsUUIDVersion, validationOptions?: ValidationOp
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a UUID', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

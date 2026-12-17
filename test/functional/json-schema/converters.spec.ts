@@ -81,6 +81,8 @@ import {
   IsObject,
   IsOctal,
   IsOptional,
+  IsNullable,
+  IsUndefinable,
   IsPassportNumber,
   IsPort,
   IsPositive,
@@ -161,6 +163,8 @@ enum Role {
   User = 'user',
 }
 
+// A Date comes from an RFC 3339 date-time, which class-transformer converts; a date string may also be a date only.
+const DATE_TIME = { type: 'string', format: 'date-time' };
 const DATE = { type: 'string', anyOf: [{ format: 'date' }, { format: 'date-time' }] };
 
 class User {
@@ -278,7 +282,7 @@ describe('default converters', () => {
       isNotIn: { not: { enum: ['x', 'y'] } },
 
       isBoolean: { type: 'boolean' },
-      isDate: DATE,
+      isDate: DATE_TIME,
       isString: { type: 'string' },
       isNumber: { type: 'number' },
       isInt: { type: 'integer' },
@@ -293,8 +297,8 @@ describe('default converters', () => {
       max: { type: 'number', maximum: 10 },
       min: { type: 'number', minimum: 1 },
 
-      minDate: { ...DATE, description: `On or after ${new Date('2017').toISOString()}.` },
-      maxDate: { ...DATE, description: `On or before ${new Date('2017').toISOString()}.` },
+      minDate: { ...DATE_TIME, description: `On or after ${new Date('2017').toISOString()}.` },
+      maxDate: { ...DATE_TIME, description: `On or before ${new Date('2017').toISOString()}.` },
 
       isBooleanString: { type: 'string', enum: ['true', 'false', '1', '0'] },
       isDateString: DATE,
@@ -373,6 +377,8 @@ describe('default converters', () => {
     class Others {
       @Allow() allow: unknown;
       @IsOptional() isOptional: unknown;
+      @IsNullable() isNullable: unknown;
+      @IsUndefinable() isUndefinable: unknown;
       @ValidateIf(() => true) validateIf: unknown;
       @ValidatePromise() validatePromise: unknown;
       @IsLatitude() isLatitude: number | string;
@@ -431,6 +437,8 @@ describe('default converters', () => {
     expect(properties).toEqual({
       allow: {},
       isOptional: {},
+      isNullable: {},
+      isUndefinable: {},
       validateIf: {},
       validatePromise: {},
       isLatitude: { type: ['number', 'string'], minimum: -90, maximum: 90 },
@@ -498,7 +506,8 @@ describe('default converters', () => {
 
   it('have a converter for every decorator of the package and for every validation type', () => {
     const names = Object.entries(api)
-      .filter(([key, value]) => /^[A-Z][A-Z0-9_]*$/.test(key) && typeof value === 'string')
+      // VALIDATE_OBJECT is the key of the failures of object rules, which never reach the generator.
+      .filter(([key, value]) => /^[A-Z][A-Z0-9_]*$/.test(key) && typeof value === 'string' && key !== 'VALIDATE_OBJECT')
       .map(([, value]) => value as string);
     expect(names.length).toBeGreaterThan(100);
     expect([...names, IS_PHONE_NUMBER].filter(name => !(name in defaultConverters))).toEqual([]);
@@ -709,7 +718,7 @@ describe('the patterns of the default converters', () => {
     class Sample {
       @IsSurrogatePair() value: string;
     }
-    const { pattern } = targetConstructorToSchema(Sample).properties?.value as JsonSchema;
+    const { pattern } = targetConstructorToSchema(Sample).properties?.value as { pattern: string };
     expect(new RegExp(pattern).test('😀')).toBe(true);
     expect(new RegExp(pattern).test('abc')).toBe(false);
   });

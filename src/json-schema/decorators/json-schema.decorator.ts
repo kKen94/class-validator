@@ -4,19 +4,15 @@ import type { AnyClass } from '../../interfaces/class-constructor.type.js';
 import { getLegacyMember, getPropertyName, isDecoratorContext } from '../../utils/decorator.util.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { addToDecoratorMetadata, getOwnDecoratorMetadata } from '../../metadata/standard-metadata.js';
+import { getGlobalSlot } from '../../utils/global-slot.util.js';
+import type { SchemaEntry } from '../interfaces/decorator-schemas.interface.js';
 import type { DecoratorSchema } from '../interfaces/json-schema.interface.js';
 
 /**
  * The key of the schemas of `@JSONSchema`: in the decorator metadata of a class with standard decorators, and on
  * globalThis with `experimentalDecorators`, so that the ESM and the CommonJS builds share them.
  */
-const SCHEMAS = Symbol.for('@kken94/class-validator.json-schema.v1');
-
-/** A schema that `@JSONSchema` added to a class, or to one of its properties. */
-interface SchemaEntry {
-  readonly propertyName: string | undefined;
-  readonly schema: DecoratorSchema;
-}
+export const SCHEMAS: symbol = Symbol.for('@kken94/class-validator.json-schema.v1');
 
 /**
  * The decorator of `@JSONSchema`, for classes and for fields, `accessor` fields, getters and setters. It works with
@@ -26,9 +22,21 @@ export interface SchemaDecorator extends MemberDecorator {
   (target: AnyClass, context?: ClassDecoratorContext): void;
 }
 
+/** Tells the store of the schemas, which another copy of the library may have created: WeakMap is the same class. */
+function isSchemaStore(value: unknown): value is WeakMap<AnyClass, SchemaEntry[]> {
+  return value instanceof WeakMap;
+}
+
+/**
+ * The schemas of the classes decorated with `experimentalDecorators`, by class: plain data, which every copy of this
+ * major version loaded in one process shares.
+ */
 function legacyEntries(): WeakMap<AnyClass, SchemaEntry[]> {
-  const holder = globalThis as typeof globalThis & Record<symbol, WeakMap<AnyClass, SchemaEntry[]> | undefined>;
-  return (holder[SCHEMAS] ??= new WeakMap());
+  return getGlobalSlot(
+    SCHEMAS,
+    value => (isSchemaStore(value) ? value : undefined),
+    () => new WeakMap<AnyClass, SchemaEntry[]>(),
+  );
 }
 
 function addLegacyEntry(target: AnyClass, entry: SchemaEntry): void {
@@ -59,56 +67,13 @@ export function JSONSchema(schema: DecoratorSchema): SchemaDecorator {
     }
   };
   // One implementation serves both decorator implementations; the signatures say which arguments each passes.
-  return decorate as SchemaDecorator;
+  return decorate;
 }
 
 /**
  * The `@JSONSchema` entries of a class itself, in the order the decorators ran.
  */
-function ownEntries(target: AnyClass): readonly SchemaEntry[] {
+export function ownEntries(target: AnyClass): readonly SchemaEntry[] {
   const standard = (getOwnDecoratorMetadata(target, SCHEMAS) ?? []) as readonly SchemaEntry[];
   return [...(legacyEntries().get(target) ?? []), ...standard];
-}
-
-/** The schemas that `@JSONSchema` gave a class itself and each of its properties. */
-interface OwnSchemas {
-  readonly classSchemas: DecoratorSchema[];
-  readonly propertySchemas: Map<string, DecoratorSchema[]>;
-}
-
-/**
- * The schemas of `@JSONSchema` for a class: its own class schemas, and for each property the schemas of the nearest
- * class in its hierarchy that has some. One instance serves one generation, which reads each class once.
- */
-export class DecoratorSchemas {
-  readonly #cache = new Map<AnyClass, OwnSchemas>();
-
-  #own(target: AnyClass): OwnSchemas {
-    let own = this.#cache.get(target);
-    if (own === undefined) {
-      own = { classSchemas: [], propertySchemas: new Map() };
-      for (const { propertyName, schema } of ownEntries(target)) {
-        if (propertyName === undefined) own.classSchemas.push(schema);
-        else own.propertySchemas.set(propertyName, [...(own.propertySchemas.get(propertyName) ?? []), schema]);
-      }
-      this.#cache.set(target, own);
-    }
-    return own;
-  }
-
-  classSchemas(target: AnyClass): readonly DecoratorSchema[] {
-    return this.#own(target).classSchemas;
-  }
-
-  propertySchemas(target: AnyClass, propertyName: string): readonly DecoratorSchema[] {
-    for (
-      let current: unknown = target;
-      typeof current === 'function' && current !== Function.prototype;
-      current = Object.getPrototypeOf(current)
-    ) {
-      const schemas = this.#own(current as AnyClass).propertySchemas.get(propertyName);
-      if (schemas) return schemas;
-    }
-    return [];
-  }
 }

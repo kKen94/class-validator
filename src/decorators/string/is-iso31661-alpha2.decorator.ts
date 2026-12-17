@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isISO31661Alpha2Validator = /* @__PURE__ */ fromModule(isISO31661Alpha2ValidatorModule);
 
+/**
+ * The name of the rule of `@IsISO31661Alpha2()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ISO31661_ALPHA_2 = 'isISO31661Alpha2';
 
 /**
@@ -28,10 +31,10 @@ export function IsISO31661Alpha2(validationOptions?: ValidationOptions): MemberD
         validate: (value): boolean => isISO31661Alpha2(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a valid ISO31661 Alpha2 code',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

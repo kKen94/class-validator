@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isHSLValidator = /* @__PURE__ */ fromModule(isHSLValidatorModule);
 
+/**
+ * The name of the rule of `@IsHSL()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_HSL = 'isHSL';
 
 /**
@@ -33,6 +36,6 @@ export function IsHSL(validationOptions?: ValidationOptions): MemberDecorator {
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a HSL color', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

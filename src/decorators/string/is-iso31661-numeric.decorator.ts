@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isISO31661NumericValidator = /* @__PURE__ */ fromModule(isISO31661NumericValidatorModule);
 
+/**
+ * The name of the rule of `@IsISO31661Numeric()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ISO31661_NUMERIC = 'isISO31661Numeric';
 
 /**
@@ -28,10 +31,10 @@ export function IsISO31661Numeric(validationOptions?: ValidationOptions): Member
         validate: (value): boolean => isISO31661Numeric(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a valid ISO 3166-1 numeric country code',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

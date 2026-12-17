@@ -7,8 +7,14 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isIsbnValidator = /* @__PURE__ */ fromModule(isIsbnValidatorModule);
 
+/**
+ * The ISBN versions that `isISBN` and `@IsISBN()` accept as their version: without one, both versions pass.
+ */
 export type IsISBNVersion = '10' | '13' | 10 | 13;
 
+/**
+ * The name of the rule of `@IsISBN()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ISBN = 'isIsbn';
 
 /**
@@ -35,6 +41,6 @@ export function IsISBN(version?: IsISBNVersion, validationOptions?: ValidationOp
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an ISBN', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const containsValidator = /* @__PURE__ */ fromModule(containsValidatorModule);
 
+/**
+ * The name of the rule of `@NotContains()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const NOT_CONTAINS = 'notContains';
 
 /**
@@ -31,10 +34,10 @@ export function NotContains(seed: string, validationOptions?: ValidationOptions)
         validate: (value): boolean => notContains(value, seed),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property should not contain a $constraint1 string',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

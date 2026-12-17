@@ -5,7 +5,7 @@ import type {
   ClassTransformerTypeMetadata,
 } from '../../../src/json-schema/index';
 
-type ExposeOptions = ClassTransformerDirectionOptions & { name?: string };
+type ExposeOptions = ClassTransformerDirectionOptions & { name?: string; path?: readonly string[] };
 type ByProperty<T> = Map<AnyClass, Map<string | undefined, T>>;
 
 /**
@@ -24,7 +24,7 @@ export class FakeTransformerStorage implements ClassTransformerMetadataStorage {
     propertyName: string,
     typeFunction: ClassTransformerTypeMetadata['typeFunction'],
     options: ClassTransformerTypeMetadata['options'] = {},
-    reflectedType?: unknown
+    reflectedType?: unknown,
   ): this {
     this.#set(this.#types, target, propertyName, { typeFunction, options, reflectedType });
     return this;
@@ -48,7 +48,7 @@ export class FakeTransformerStorage implements ClassTransformerMetadataStorage {
 
   findExcludeMetadata(
     target: AnyClass,
-    propertyName: string
+    propertyName: string,
   ): { options: ClassTransformerDirectionOptions } | undefined {
     return this.#find(this.#excludes, target, propertyName);
   }

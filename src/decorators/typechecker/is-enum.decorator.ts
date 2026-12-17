@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsEnum()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ENUM = 'isEnum';
 
 /**
@@ -43,10 +46,10 @@ export function IsEnum(entity: object, validationOptions?: ValidationOptions): M
         validate: (value): boolean => allowed.has(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be one of the following values: $constraint2',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

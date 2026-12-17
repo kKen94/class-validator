@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isByteLengthValidator = /* @__PURE__ */ fromModule(isByteLengthValidatorModule);
 
+/**
+ * The name of the rule of `@IsByteLength()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_BYTE_LENGTH = 'isByteLength';
 
 /**
@@ -31,10 +34,10 @@ export function IsByteLength(min: number, max?: number, validationOptions?: Vali
         validate: (value): boolean => isByteLength(value, min, max),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + "$property's byte length must fall into ($constraint1, $constraint2) range",
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

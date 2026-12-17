@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isTaxIDValidator = /* @__PURE__ */ fromModule(isTaxIDValidatorModule);
 
+/**
+ * The name of the rule of `@IsTaxId()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_TAX_ID = 'isTaxId';
 
 /**
@@ -40,10 +43,10 @@ export function IsTaxId(locale?: string, validationOptions?: ValidationOptions):
         validate: (value): boolean => isTaxId(value, locale),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a Tax Identification Number',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

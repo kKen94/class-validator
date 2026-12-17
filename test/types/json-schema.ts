@@ -1,4 +1,4 @@
-// The types of the JSON Schema entry, with the standard decorators of TypeScript and the strict settings of the library.
+// The types of the JSON Schema entry, with the strict settings of the library and either implementation of decorators.
 import { IsString } from '../../src/index.js';
 import type { AnyClass, ValidationMetadata } from '../../src/index.js';
 import {
@@ -33,14 +33,14 @@ class Profile {
     return this.name;
   }
 
-  @JSONSchema({ writeOnly: true })
   set label(value: string) {
     this.name = value;
   }
 
-  // @ts-expect-error: a method has no value to describe.
-  @JSONSchema({ title: 'Method' })
-  run(): void {}
+  @JSONSchema({ writeOnly: true })
+  set secret(value: string) {
+    this.name = value;
+  }
 }
 
 expectType<Record<string, JsonSchema>>(validationMetadatasToSchemas());
@@ -85,47 +85,48 @@ expectType<DecoratorSchema>(decoratorSchema);
 
 /**
  * The public methods of the metadata storage of @kken94/class-transformer 1.0.0 that the generation reads, with
- * their types. Its defaultMetadataStorage must fit the option.
+ * their types, as that package declares them. Its defaultMetadataStorage must fit the option.
  */
 declare class ClassTransformerStorage {
   findTypeMetadata(
     target: AnyClass,
-    propertyName: string
+    propertyName: string,
   ):
     | {
         target: AnyClass;
         propertyName: string;
         reflectedType: AnyClass | undefined;
-        typeFunction: (options?: {
-          newObject: any;
-          object: Record<string, any>;
+        typeFunction: (options: {
+          newObject: unknown;
+          object: Record<string, unknown>;
           property: string | undefined;
         }) => AnyClass;
         options: {
           discriminator?: {
             property: string;
-            subTypes: { name: string | number; value: new (...args: any[]) => unknown }[];
+            subTypes: { name: string | number; value: new (...args: never[]) => unknown }[];
           };
           keepDiscriminatorProperty?: boolean;
-          collection?: MapConstructor | (new () => Set<unknown> | unknown[]);
+          collection?: MapConstructor | ObjectConstructor | (new () => Set<unknown> | unknown[]);
         };
       }
     | undefined;
   findExcludeMetadata(
     target: AnyClass,
-    propertyName: string
+    propertyName: string,
   ):
     | { target: AnyClass; propertyName: string | undefined; options: { toClassOnly?: boolean; toPlainOnly?: boolean } }
     | undefined;
   findExposeMetadata(
     target: AnyClass,
-    propertyName: string
+    propertyName: string,
   ):
     | {
         target: AnyClass;
         propertyName: string | undefined;
         options: {
           name?: string;
+          path?: readonly string[];
           since?: number;
           until?: number;
           groups?: string[];

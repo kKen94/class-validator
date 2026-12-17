@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isDataURIValidator = /* @__PURE__ */ fromModule(isDataURIValidatorModule);
 
+/**
+ * The name of the rule of `@IsDataURI()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_DATA_URI = 'isDataURI';
 
 /**
@@ -30,10 +33,10 @@ export function IsDataURI(validationOptions?: ValidationOptions): MemberDecorato
         validate: (value): boolean => isDataURI(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a data uri format',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

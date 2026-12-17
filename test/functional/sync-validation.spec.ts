@@ -31,7 +31,7 @@ describe('sync validation should ignore async validation constraints', () => {
           },
         },
       },
-      validationOptions
+      validationOptions,
     );
   }
 
@@ -67,7 +67,7 @@ describe('sync validation should ignore async validation constraints', () => {
     model.name = '';
     const errors = validateSync(model);
     expect(errors.length).toEqual(1);
-    expect(errors[0].constraints).toEqual({ isNotEmpty: 'name should not be empty' });
+    expect(errors[0]?.constraints).toEqual({ isNotEmpty: 'name should not be empty' });
   });
 });
 
@@ -116,8 +116,8 @@ describe('validateSync with validators that return promises', () => {
     expect(() => validateSync(new Account())).toThrow(
       new Error(
         'The lookup validator of Account.name returned a promise in validateSync. ' +
-          'Declare it with async: true, so that validateSync skips it, or use validate().'
-      )
+          'Declare it with async: true, so that validateSync skips it, or use validate().',
+      ),
     );
     // The rejection of the dropped promise must not surface as an unhandled rejection.
     await nextTurn();

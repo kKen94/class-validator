@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isHashValidator = /* @__PURE__ */ fromModule(isHashValidatorModule);
 
+/**
+ * The name of the rule of `@IsHash()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_HASH = 'isHash';
 
 /**
@@ -36,10 +39,10 @@ export function IsHash(algorithm: string, validationOptions?: ValidationOptions)
         validate: (value): boolean => isHash(value, algorithm as ValidatorJS.HashAlgorithm),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a hash of type $constraint1',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

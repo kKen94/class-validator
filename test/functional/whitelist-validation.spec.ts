@@ -1,5 +1,5 @@
 import { Allow, IsDefined, IsOptional, IsString, Min, ValidateNested } from '../../src/decorators/index';
-import { ValidationTypes, validate, validateSync } from '../../src';
+import { ValidationError, ValidationTypes, validate, validateSync } from '../../src';
 
 // Input copied onto an instance, as Object.assign(new Profile(), body) does, can carry these keys as own properties.
 const OBJECT_PROTOTYPE_KEYS = ['__proto__', 'constructor', 'hasOwnProperty', 'toString'];
@@ -84,11 +84,47 @@ describe('whitelist validation', () => {
 
     return validate(instance, { whitelist: true, forbidNonWhitelisted: true }).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toBeUndefined();
-      expect(errors[0].property).toEqual('nonDecorated');
-      expect(errors[0].constraints).toHaveProperty(ValidationTypes.WHITELIST);
-      expect(() => errors[0].toString()).not.toThrow();
+      expect(errors[0]?.target).toBeUndefined();
+      expect(errors[0]?.property).toEqual('nonDecorated');
+      expect(errors[0]?.constraints).toHaveProperty(ValidationTypes.WHITELIST);
+      expect(() => errors[0]?.toString()).not.toThrow();
     });
+  });
+
+  it('reports a forbidden property with its name, its value and the whitelist failure, without children', () => {
+    class Payload {
+      @IsOptional()
+      name: string;
+    }
+    const errors = validateSync(Object.assign(new Payload(), { extra: 1 }), {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+
+    expect(errors).toStrictEqual([
+      Object.assign(new ValidationError(), {
+        value: 1,
+        property: 'extra',
+        children: undefined,
+        constraints: { [ValidationTypes.WHITELIST]: 'property extra should not exist' },
+      }),
+    ]);
+  });
+
+  it('quotes the names of forbidden properties that are not identifiers, and keeps them raw in the errors', () => {
+    class Payload {
+      @IsOptional()
+      name: string;
+    }
+    const lineBreak = String.fromCodePoint(0x0a);
+    const payload = Object.assign(new Payload(), { 'first name': 1, [`a${lineBreak}b`]: 2 });
+
+    const errors = validateSync(payload, { whitelist: true, forbidNonWhitelisted: true });
+
+    expect(errors.map(error => [error.property, error.constraints])).toEqual([
+      ['first name', { [ValidationTypes.WHITELIST]: 'property "first name" should not exist' }],
+      [`a${lineBreak}b`, { [ValidationTypes.WHITELIST]: 'property "a\\nb" should not exist' }],
+    ]);
   });
 
   it('strips own properties named like the members of Object.prototype', () => {
@@ -157,9 +193,18 @@ describe('whitelist validation', () => {
       ]);
       const errors = validateSync(new Order(), forbid);
       expect(errors.map(error => error.property)).toEqual(['customer']);
-      expect(errors[0].children.map(error => [error.property, error.constraints])).toEqual([
+      expect(errors[0]?.children?.map(error => [error.property, error.constraints])).toEqual([
         ['name', { [ValidationTypes.WHITELIST]: 'property name should not exist' }],
         ['isAdmin', { [ValidationTypes.WHITELIST]: 'property isAdmin should not exist' }],
+      ]);
+    });
+
+    it('gives an empty class name to the messages about an object without a class', () => {
+      const bare = Object.assign(Object.create(null) as Record<string, unknown>, { name: 'n' });
+      const forbid = { ...options, forbidNonWhitelisted: true, messages: () => '[$target] $property' };
+
+      expect(validateSync(bare, forbid).map(error => error.constraints)).toEqual([
+        { [ValidationTypes.WHITELIST]: '[] name' },
       ]);
     });
   });

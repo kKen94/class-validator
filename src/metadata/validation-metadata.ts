@@ -3,15 +3,13 @@ import type { ValidationArguments } from '../interfaces/validation-arguments.int
 import type { ValidationTypes } from '../constants/validation-types.constant.js';
 import type { ValidatorConstraintInterface } from '../interfaces/validator-constraint.interface.js';
 import type { ValidationMetadataArgs } from '../interfaces/validation-metadata-args.interface.js';
+import type { ValidationCondition } from '../interfaces/validation-options.interface.js';
 
 /**
- * This metadata contains validation rules.
+ * A validation rule of a property, as a decorator, `ValidateBy` or `registerDecorator` added it, or of a whole object,
+ * as `@ValidateObject()` added it. Rules are plain data, which every copy of the library loaded in one process shares.
  */
-export class ValidationMetadata {
-  // -------------------------------------------------------------------------
-  // Properties
-  // -------------------------------------------------------------------------
-
+export interface ValidationMetadata {
   /**
    * Validation type.
    */
@@ -28,7 +26,7 @@ export class ValidationMetadata {
   target: AnyClass;
 
   /**
-   * Property of the object to be validated.
+   * Property of the object to be validated; empty for a rule of the whole object.
    */
   propertyName: string;
 
@@ -54,7 +52,7 @@ export class ValidationMetadata {
    * Array of constraints of this validation. Empty when the decorator has none, as ValidationArguments promises an
    * array to validators and messages.
    */
-  constraints: any[];
+  constraints: unknown[];
 
   /**
    * Validation message to be shown in the case of error.
@@ -64,7 +62,7 @@ export class ValidationMetadata {
   /**
    * Validation groups used for this validation.
    */
-  groups: string[] = [];
+  groups: string[];
 
   /**
    * Indicates if validation must be performed always, no matter of validation groups used.
@@ -74,39 +72,52 @@ export class ValidationMetadata {
   /**
    * Specifies if validated value is an array and each of its item must be validated.
    */
-  each = false;
-
-  /*
-   * A transient set of data passed through to the validation result for response mapping
-   */
-  context?: any;
+  each: boolean;
 
   /**
-   * validation will be performed while the result is true
+   * The data that the error of the rule holds when it fails: the `context` option.
    */
-  validateIf?: (object: any, value: any) => boolean;
+  context?: unknown;
 
-  // -------------------------------------------------------------------------
-  // Constructor
-  // -------------------------------------------------------------------------
+  /**
+   * The condition of the rule: it applies only when the condition returns true.
+   */
+  validateIf?: ValidationCondition;
 
-  constructor(args: ValidationMetadataArgs) {
-    this.type = args.type;
-    this.name = args.name;
-    this.target = args.target;
-    this.propertyName = args.propertyName;
-    this.constraints = args.constraints ?? [];
-    this.constraintCls = args.constraintCls;
-    this.validator = args.validator;
-    this.async = args.async ?? false;
-    if (args.validationOptions) {
-      this.message = args.validationOptions.message;
-      this.groups = args.validationOptions.groups ?? [];
-      this.always = args.validationOptions.always;
-      this.each = args.validationOptions.each ?? false;
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the user's own value, any in the options too.
-      this.context = args.validationOptions.context;
-      this.validateIf = args.validationOptions.validateIf;
-    }
-  }
+  /**
+   * The properties that a rule of the whole object reads: it runs once none of them failed. Undefined for every
+   * property of the object.
+   */
+  properties?: readonly string[];
+
+  /**
+   * The property whose error reports a failure of a rule of the whole object; undefined for the object itself.
+   */
+  errorProperty?: string;
+}
+
+/**
+ * The rule that the arguments describe, with the defaults of what they leave out: no constraints, no groups and no
+ * `each`.
+ */
+export function createValidationMetadata(args: ValidationMetadataArgs): ValidationMetadata {
+  const options = args.validationOptions;
+  return {
+    type: args.type,
+    name: args.name,
+    target: args.target,
+    propertyName: args.propertyName,
+    constraintCls: args.constraintCls,
+    validator: args.validator,
+    async: args.async ?? false,
+    constraints: args.constraints ?? [],
+    message: options?.message,
+    groups: options?.groups ?? [],
+    always: options?.always,
+    each: options?.each ?? false,
+    context: options?.context,
+    validateIf: options?.validateIf,
+    properties: args.properties,
+    errorProperty: args.errorProperty,
+  };
 }

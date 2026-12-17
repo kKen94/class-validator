@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isLocaleValidator = /* @__PURE__ */ fromModule(isLocaleValidatorModule);
 
+/**
+ * The name of the rule of `@IsLocale()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_LOCALE = 'isLocale';
 
 /**
@@ -31,6 +34,6 @@ export function IsLocale(validationOptions?: ValidationOptions): MemberDecorator
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be locale', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

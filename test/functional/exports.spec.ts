@@ -1,6 +1,7 @@
 import * as api from '../../src/index';
 import * as decorators from '../../src/decorators/index';
 import * as jsonSchema from '../../src/json-schema';
+import * as mappedTypes from '../../src/mapped-types';
 import * as phone from '../../src/phone';
 
 describe('package exports', () => {
@@ -8,13 +9,16 @@ describe('package exports', () => {
     expect(
       Object.keys(api)
         .filter(name => !(name in decorators))
-        .sort()
+        .sort(),
     ).toEqual([
+      'VALIDATE_OBJECT',
+      'ValidationDepthExceededError',
       'ValidationError',
       'ValidationFailedError',
       'ValidationTypes',
       'getMetadataStorage',
       'registerDecorator',
+      'toStandardSchema',
       'useContainer',
       'validate',
       'validateOrReject',
@@ -41,7 +45,12 @@ describe('package exports', () => {
     expect(Object.keys(jsonSchema).filter(name => name in api)).toEqual([]);
   });
 
-  it('loads the root and the JSON Schema entries without libphonenumber-js, an optional peer dependency', async () => {
+  it('exports the mapped types from an entry of their own', () => {
+    expect(Object.keys(mappedTypes).sort()).toEqual(['IntersectionType', 'OmitType', 'PartialType', 'PickType']);
+    expect(Object.keys(mappedTypes).filter(name => name in api)).toEqual([]);
+  });
+
+  it('loads every entry but the phone one without libphonenumber-js, an optional peer dependency', async () => {
     const entries = ['libphonenumber-js', 'libphonenumber-js/max', 'libphonenumber-js/min', 'libphonenumber-js/mobile'];
     try {
       await jest.isolateModulesAsync(async () => {
@@ -52,24 +61,10 @@ describe('package exports', () => {
         }
         await expect(import('../../src/index')).resolves.toHaveProperty('validate');
         await expect(import('../../src/json-schema')).resolves.toHaveProperty('validationMetadatasToSchemas');
+        await expect(import('../../src/mapped-types')).resolves.toHaveProperty('PartialType');
       });
     } finally {
       for (const entry of entries) jest.dontMock(entry);
     }
-  });
-
-  it('keeps the metadata storage on the global object, under a key of its own', () => {
-    const storage = api.getMetadataStorage();
-    expect((globalThis as Record<symbol, unknown>)[Symbol.for('@kken94/class-validator.metadata-storage.v1')]).toBe(
-      storage
-    );
-  });
-
-  it('shares the metadata storage with every other copy of this major version, such as its other build', async () => {
-    let otherStorage: unknown;
-    await jest.isolateModulesAsync(async () => {
-      otherStorage = (await import('../../src/index')).getMetadataStorage();
-    });
-    expect(otherStorage).toBe(api.getMetadataStorage());
   });
 });

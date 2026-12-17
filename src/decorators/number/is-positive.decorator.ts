@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsPositive()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_POSITIVE = 'isPositive';
 
 /**
@@ -24,10 +27,10 @@ export function IsPositive(validationOptions?: ValidationOptions): MemberDecorat
         validate: (value): boolean => isPositive(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a positive number',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

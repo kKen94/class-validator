@@ -37,10 +37,10 @@ describe('promise validation', () => {
     model.title = 'helo';
 
     return validate(model, withTarget).then(errors => {
-      expect(errors[1].target).toEqual(model);
-      expect(errors[1].value).toBeUndefined();
-      expect(errors[1].property).toEqual('mySubClass');
-      expect(errors[1].constraints).toEqual({ isDefined: 'mySubClass should not be null or undefined' });
+      expect(errors[1]?.target).toEqual(model);
+      expect(errors[1]?.value).toBeUndefined();
+      expect(errors[1]?.property).toEqual('mySubClass');
+      expect(errors[1]?.constraints).toEqual({ isDefined: 'mySubClass should not be null or undefined' });
     });
   });
 
@@ -70,42 +70,43 @@ describe('promise validation', () => {
     const mySubClass = new MySubClass();
     mySubClass.name = 'my';
     model.mySubClass = Promise.resolve(mySubClass);
-    const mySubClasses = [new MySubClass(), new MySubClass()];
-    mySubClasses[0].name = 'my';
-    mySubClasses[1].name = 'not-short';
+    const mySubClasses = [
+      Object.assign(new MySubClass(), { name: 'my' }),
+      Object.assign(new MySubClass(), { name: 'not-short' }),
+    ];
     model.mySubClasses = Promise.resolve(mySubClasses);
     return validate(model, withTarget).then(errors => {
       return Promise.all([model.mySubClass, model.mySubClasses]).then(([modelMySubClass, modelMySubClasses]) => {
         expect(errors.length).toEqual(3);
 
-        expect(errors[0].target).toEqual(model);
-        expect(errors[0].property).toEqual('title');
-        expect(errors[0].constraints).toEqual({ contains: 'title must contain a hello string' });
-        expect(errors[0].value).toEqual('helo world');
+        expect(errors[0]?.target).toEqual(model);
+        expect(errors[0]?.property).toEqual('title');
+        expect(errors[0]?.constraints).toEqual({ contains: 'title must contain a hello string' });
+        expect(errors[0]?.value).toEqual('helo world');
 
-        expect(errors[1].target).toEqual(model);
-        expect(errors[1].property).toEqual('mySubClass');
-        expect(errors[1].value).toEqual(modelMySubClass);
-        expect(errors[1].constraints).toBeUndefined();
-        const subError1 = errors[1].children[0];
-        expect(subError1.target).toEqual(modelMySubClass);
-        expect(subError1.property).toEqual('name');
-        expect(subError1.constraints).toEqual({ minLength: 'name must be longer than or equal to 5 characters' });
-        expect(subError1.value).toEqual('my');
+        expect(errors[1]?.target).toEqual(model);
+        expect(errors[1]?.property).toEqual('mySubClass');
+        expect(errors[1]?.value).toEqual(modelMySubClass);
+        expect(errors[1]?.constraints).toBeUndefined();
+        const subError1 = errors[1]?.children?.[0];
+        expect(subError1?.target).toEqual(modelMySubClass);
+        expect(subError1?.property).toEqual('name');
+        expect(subError1?.constraints).toEqual({ minLength: 'name must be longer than or equal to 5 characters' });
+        expect(subError1?.value).toEqual('my');
 
-        expect(errors[2].target).toEqual(model);
-        expect(errors[2].property).toEqual('mySubClasses');
-        expect(errors[2].value).toEqual(modelMySubClasses);
-        expect(errors[2].constraints).toBeUndefined();
-        const subError2 = errors[2].children[0];
-        expect(subError2.target).toEqual(modelMySubClasses);
-        expect(subError2.value).toEqual(modelMySubClasses[0]);
-        expect(subError2.property).toEqual('0');
-        const subSubError = subError2.children[0];
-        expect(subSubError.target).toEqual(modelMySubClasses[0]);
-        expect(subSubError.property).toEqual('name');
-        expect(subSubError.constraints).toEqual({ minLength: 'name must be longer than or equal to 5 characters' });
-        expect(subSubError.value).toEqual('my');
+        expect(errors[2]?.target).toEqual(model);
+        expect(errors[2]?.property).toEqual('mySubClasses');
+        expect(errors[2]?.value).toEqual(modelMySubClasses);
+        expect(errors[2]?.constraints).toBeUndefined();
+        const subError2 = errors[2]?.children?.[0];
+        expect(subError2?.target).toEqual(modelMySubClasses);
+        expect(subError2?.value).toEqual(modelMySubClasses[0]);
+        expect(subError2?.property).toEqual('0');
+        const subSubError = subError2?.children?.[0];
+        expect(subSubError?.target).toEqual(modelMySubClasses[0]);
+        expect(subSubError?.property).toEqual('name');
+        expect(subSubError?.constraints).toEqual({ minLength: 'name must be longer than or equal to 5 characters' });
+        expect(subSubError?.value).toEqual('my');
       });
     });
   });
@@ -128,10 +129,10 @@ describe('promise validation', () => {
     model.mySubClass = 'invalidnested object' as any;
 
     return validate(model, withTarget).then(errors => {
-      expect(errors[0].target).toEqual(model);
-      expect(errors[0].property).toEqual('mySubClass');
-      expect(errors[0].children.length).toEqual(0);
-      expect(errors[0].constraints).toEqual({
+      expect(errors[0]?.target).toEqual(model);
+      expect(errors[0]?.property).toEqual('mySubClass');
+      expect(errors[0]?.children?.length).toEqual(0);
+      expect(errors[0]?.constraints).toEqual({
         [ValidationTypes.NESTED_VALIDATION]: 'nested property mySubClass must be either object or array',
       });
     });
@@ -153,12 +154,12 @@ describe('promise validation', () => {
       return Promise.all([model.arrProperty]).then(([modelArrProperty]) => {
         expect(errors.length).toEqual(1);
 
-        expect(errors[0].target).toEqual(model);
-        expect(errors[0].property).toEqual('arrProperty');
-        expect(errors[0].constraints).toEqual({
+        expect(errors[0]?.target).toEqual(model);
+        expect(errors[0]?.property).toEqual('arrProperty');
+        expect(errors[0]?.constraints).toEqual({
           minLength: 'arrProperty must be longer than or equal to 2 characters',
         });
-        expect(errors[0].value).toEqual(modelArrProperty);
+        expect(errors[0]?.value).toEqual(modelArrProperty);
       });
     });
   });
@@ -220,6 +221,33 @@ describe('validate with async work', () => {
     expect(slowDone).toBe(true);
   });
 
+  it('rejects with the error thrown first, when a pending validator rejects after it', async () => {
+    @ValidatorConstraint({ name: 'failsLater', async: true })
+    class FailsLater implements ValidatorConstraintInterface {
+      async validate(): Promise<boolean> {
+        await later(true);
+        throw new Error('later');
+      }
+    }
+
+    @ValidatorConstraint({ name: 'broken' })
+    class Broken implements ValidatorConstraintInterface {
+      validate(): boolean {
+        throw new Error('boom');
+      }
+    }
+
+    class Post {
+      @Validate(FailsLater)
+      slug = 'x';
+
+      @Validate(Broken)
+      title = 'x';
+    }
+
+    await expect(validate(new Post())).rejects.toThrow(new Error('boom'));
+  });
+
   it('waits for the async validators of the values that @ValidatePromise resolves', async () => {
     @ValidatorConstraint({ name: 'slowFalse', async: true })
     class SlowFalse implements ValidatorConstraintInterface {
@@ -242,7 +270,9 @@ describe('validate with async work', () => {
     const errors = await validate(new Parent());
 
     expect(errors.map(error => error.property)).toEqual(['child']);
-    expect(errors[0].children.map(error => [error.property, error.constraints])).toEqual([['code', { slowFalse: '' }]]);
+    expect(errors[0]?.children?.map(error => [error.property, error.constraints])).toEqual([
+      ['code', { slowFalse: '' }],
+    ]);
   });
 
   it('settles every async validator before it rejects with the error of the first one that failed', async () => {

@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isBtcAddressValidator = /* @__PURE__ */ fromModule(isBtcAddressValidatorModule);
 
+/**
+ * The name of the rule of `@IsBtcAddress()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_BTC_ADDRESS = 'isBtcAddress';
 
 /**
@@ -31,6 +34,6 @@ export function IsBtcAddress(validationOptions?: ValidationOptions): MemberDecor
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a BTC address', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

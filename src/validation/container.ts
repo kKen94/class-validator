@@ -1,4 +1,5 @@
 import type { ClassConstructor } from '../interfaces/class-constructor.type.js';
+import { getGlobalSlot } from '../utils/global-slot.util.js';
 
 /**
  * A dependency injection container, such as TypeDI's `Container` or the application context of NestJS. It creates
@@ -25,9 +26,9 @@ export interface UseContainerOptions {
 }
 
 /**
- * The container state lives on the global object, next to the metadata storage, so that a container set through one
- * build of this major version, ESM or CommonJS, is used by the validations of the other. Its shape stays the same
- * across the 1.x releases, which may share it in one process.
+ * The container state lives on the global object, next to the rules, so that a container set through one build of this
+ * major version, ESM or CommonJS, is used by the validations of the other. It is plain data, which each copy reads with
+ * code of its own; within 1.x its shape only gains fields, as the rules do.
  */
 interface ContainerState {
   container: IocContainer | undefined;
@@ -37,10 +38,29 @@ interface ContainerState {
 }
 
 const CONTAINER_KEY = Symbol.for('@kken94/class-validator.container.v1');
-const globalScope = globalThis as unknown as Record<symbol, ContainerState | undefined>;
+
+/** Tells a container state, which another copy of the library may have created. */
+function isContainerState(value: unknown): value is ContainerState {
+  if (typeof value !== 'object' || value === null) return false;
+  const container: unknown = Reflect.get(value, 'container');
+  const options: unknown = Reflect.get(value, 'options');
+  // A container may be a class with a static get, such as the Container of TypeDI.
+  return (
+    (container === undefined ||
+      typeof container === 'function' ||
+      (typeof container === 'object' && container !== null)) &&
+    typeof options === 'object' &&
+    options !== null &&
+    Reflect.get(value, 'instances') instanceof Map
+  );
+}
 
 function getContainerState(): ContainerState {
-  return (globalScope[CONTAINER_KEY] ??= { container: undefined, options: {}, instances: new Map() });
+  return getGlobalSlot(
+    CONTAINER_KEY,
+    value => (isContainerState(value) ? value : undefined),
+    (): ContainerState => ({ container: undefined, options: {}, instances: new Map() }),
+  );
 }
 
 /**

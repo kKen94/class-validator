@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isLatLongValidator = /* @__PURE__ */ fromModule(isLatLongValidatorModule);
 
+/**
+ * The name of the rule of `@IsLatLong()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_LATLONG = 'isLatLong';
 
 /**
@@ -28,10 +31,10 @@ export function IsLatLong(validationOptions?: ValidationOptions): MemberDecorato
         validate: (value): boolean => isLatLong(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a latitude,longitude string',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

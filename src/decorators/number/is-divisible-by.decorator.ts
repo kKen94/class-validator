@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsDivisibleBy()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_DIVISIBLE_BY = 'isDivisibleBy';
 
 /**
@@ -31,10 +34,10 @@ export function IsDivisibleBy(num: number, validationOptions?: ValidationOptions
         validate: (value): boolean => isDivisibleBy(value, num),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be divisible by $constraint1',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

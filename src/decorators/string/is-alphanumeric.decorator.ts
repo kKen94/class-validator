@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isAlphanumericValidator = /* @__PURE__ */ fromModule(isAlphanumericValidatorModule);
 
+/**
+ * The name of the rule of `@IsAlphanumeric()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ALPHANUMERIC = 'isAlphanumeric';
 
 /**
@@ -24,7 +27,7 @@ export function isAlphanumeric(value: unknown, locale?: ValidatorJS.Alphanumeric
  */
 export function IsAlphanumeric(
   locale?: ValidatorJS.AlphanumericLocale,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsAlphanumeric()',
@@ -35,10 +38,10 @@ export function IsAlphanumeric(
         validate: (value): boolean => isAlphanumeric(value, locale),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain only letters and numbers',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

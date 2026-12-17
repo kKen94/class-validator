@@ -1,0 +1,335 @@
+import {
+  ArrayMaxSize,
+  IsNotEmpty,
+  IsString,
+  Max,
+  MinLength,
+  Validate,
+  ValidateNested,
+  ValidatePromise,
+  ValidatorConstraint,
+  toStandardSchema,
+} from '../../src';
+import type { StandardSchemaV1, ValidationArguments, ValidatorConstraintInterface } from '../../src';
+
+class Address {
+  @MinLength(3)
+  city: string;
+
+  constructor(city: string) {
+    this.city = city;
+  }
+}
+
+class User {
+  @IsString()
+  name: unknown;
+
+  @Max(120)
+  age = 30;
+
+  @ValidateNested()
+  address?: Address;
+}
+
+/** Builds a user from an input object, as plainToInstance of class-transformer does. */
+function toUser(plain: object): User {
+  return Object.assign(new User(), plain);
+}
+
+type Result = StandardSchemaV1.Result<unknown>;
+
+/** The result of a validation that answers at once. */
+function resultOf(answer: Result | Promise<Result>): Result {
+  if (answer instanceof Promise) throw new Error('The validator answered with a promise.');
+  return answer;
+}
+
+/** The issues of a validation that answers at once. */
+function issuesOf(answer: Result | Promise<Result>): readonly StandardSchemaV1.Issue[] | undefined {
+  return resultOf(answer).issues;
+}
+
+@ValidatorConstraint({ name: 'isFree', async: true })
+class IsFree implements ValidatorConstraintInterface {
+  async validate(value: unknown): Promise<boolean> {
+    await Promise.resolve();
+    return value !== 'admin';
+  }
+}
+
+@ValidatorConstraint({ name: 'breaks' })
+class Breaks implements ValidatorConstraintInterface {
+  validate(): boolean {
+    throw new Error('The check broke.');
+  }
+}
+
+// Clears the lines of an order and replaces its buyer, as a validator that changes the object would.
+@ValidatorConstraint({ name: 'rewrites' })
+class Rewrites implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments): boolean {
+    const order = args.object as { lines: Map<unknown, unknown>; buyer: unknown };
+    order.lines.clear();
+    order.buyer = [];
+    return true;
+  }
+}
+
+describe('toStandardSchema', () => {
+  it('makes a frozen Standard Schema validator of version 1', () => {
+    const schema = toStandardSchema(User);
+
+    expect(schema['~standard']).toEqual({
+      version: 1,
+      vendor: '@kken94/class-validator',
+      validate: expect.any(Function),
+    });
+    expect(Object.isFrozen(schema)).toBe(true);
+    expect(Object.isFrozen(schema['~standard'])).toBe(true);
+  });
+
+  it('answers at once, with the instance that the transform built, for synchronous rules and transform', () => {
+    let built: User | undefined;
+    const schema = toStandardSchema(User, {
+      transform: plain => {
+        built = toUser(plain);
+        return built;
+      },
+    });
+
+    const result = resultOf(schema['~standard'].validate({ name: 'Ann' }));
+
+    expect(result).toEqual({ value: expect.any(User) });
+    expect(result.issues).toBeUndefined();
+    expect((result as StandardSchemaV1.SuccessResult<User>).value).toBe(built);
+  });
+
+  it('answers with a promise for an async rule, the value of a @ValidatePromise() property and an async transform', async () => {
+    class Account {
+      @Validate(IsFree)
+      name = 'admin';
+    }
+    class Draft {
+      @ValidatePromise()
+      @IsString()
+      title: Promise<unknown> = Promise.resolve(1);
+    }
+
+    const asyncRule = toStandardSchema(Account)['~standard'].validate(new Account());
+    const promisedValue = toStandardSchema(Draft)['~standard'].validate(new Draft());
+    const asyncTransform = toStandardSchema(User, { transform: plain => Promise.resolve(toUser(plain)) })[
+      '~standard'
+    ].validate({ name: 'Ann' });
+
+    expect(asyncRule).toBeInstanceOf(Promise);
+    expect(promisedValue).toBeInstanceOf(Promise);
+    expect(asyncTransform).toBeInstanceOf(Promise);
+    await expect(asyncRule).resolves.toEqual({ issues: [{ message: 'isFree', path: ['name'] }] });
+    await expect(promisedValue).resolves.toEqual({ issues: [{ message: 'title must be a string', path: ['title'] }] });
+    await expect(asyncTransform).resolves.toEqual({ value: expect.any(User) });
+  });
+
+  it.each([null, undefined, 'Ann', 7, true, [], [{ name: 'Ann' }], () => ({ name: 'Ann' })])(
+    'fails %p with one issue without a path, and never transforms it',
+    value => {
+      const transform = jest.fn(toUser);
+      const schema = toStandardSchema(User, { transform });
+
+      expect(schema['~standard'].validate(value)).toEqual({ issues: [{ message: 'value must be an object' }] });
+      expect(transform).not.toHaveBeenCalled();
+    },
+  );
+
+  it('passes only the instances of the class without a transform', () => {
+    class Admin extends User {}
+    const validate = toStandardSchema(User)['~standard'].validate;
+    const admin = Object.assign(new Admin(), { name: 'Ann' });
+
+    expect(validate({ name: 'Ann' })).toEqual({ issues: [{ message: 'value must be an instance of User' }] });
+    expect(resultOf(validate(admin))).toEqual({ value: admin });
+    expect(issuesOf(validate(new User()))).toEqual([{ message: 'name must be a string', path: ['name'] }]);
+  });
+
+  it('throws when the transform returns anything but an instance of the class, and rejects when it is async', async () => {
+    const error = new TypeError(
+      'The transform of toStandardSchema(User) returned a value that is not an instance of User.',
+    );
+    const plain = toStandardSchema(User, { transform: plain => plain as User })['~standard'];
+    const promised = toStandardSchema(User, { transform: plain => Promise.resolve(plain as User) })['~standard'];
+
+    expect(() => plain.validate({ name: 'Ann' })).toThrow(error);
+    await expect(promised.validate({ name: 'Ann' })).rejects.toThrow(error);
+  });
+
+  it('names the class without a name in its messages', () => {
+    const Anonymous = (() => class {})();
+
+    expect(toStandardSchema(Anonymous)['~standard'].validate({})).toEqual({
+      issues: [{ message: 'value must be an instance of the class' }],
+    });
+  });
+
+  describe('issues', () => {
+    class Member {
+      @IsNotEmpty()
+      name: string;
+
+      constructor(name: string) {
+        this.name = name;
+      }
+    }
+
+    it('give the path of each failed property, nested ones included', () => {
+      const user = toUser({ name: 1, age: 150, address: new Address('Ry') });
+
+      expect(issuesOf(toStandardSchema(User)['~standard'].validate(user))).toEqual([
+        { message: 'name must be a string', path: ['name'] },
+        { message: 'age must not be greater than 120', path: ['age'] },
+        { message: 'city must be longer than or equal to 3 characters', path: ['address', 'city'] },
+      ]);
+    });
+
+    it('name the items of arrays and Sets by their position, and the entries of Maps by their key', () => {
+      const key = { id: 1 };
+      class Club {
+        @ValidateNested({ each: true })
+        members = [new Member('Ann'), new Member('')];
+
+        @ValidateNested({ each: true })
+        guests = new Set([new Member(''), new Member('Bob')]);
+
+        @ValidateNested({ each: true })
+        roles = new Map<unknown, Member>([
+          ['chair', new Member('')],
+          [2, new Member('')],
+          [key, new Member('')],
+          // Named '2' too, as the errors name the entries: its issue takes the key of the first entry of that name.
+          ['2', new Member('')],
+        ]);
+      }
+
+      expect(issuesOf(toStandardSchema(Club)['~standard'].validate(new Club()))).toEqual([
+        { message: 'name should not be empty', path: ['members', 1, 'name'] },
+        { message: 'name should not be empty', path: ['guests', 0, 'name'] },
+        { message: 'name should not be empty', path: ['roles', 'chair', 'name'] },
+        { message: 'name should not be empty', path: ['roles', 2, 'name'] },
+        { message: 'name should not be empty', path: ['roles', '[object Object]', 'name'] },
+        { message: 'name should not be empty', path: ['roles', 2, 'name'] },
+      ]);
+    });
+
+    it('come from the constraints of a property, then from its nested values', () => {
+      class Team {
+        @ArrayMaxSize(1)
+        @ValidateNested({ each: true })
+        members = [new Member('Ann'), new Member('')];
+      }
+
+      expect(issuesOf(toStandardSchema(Team)['~standard'].validate(new Team()))).toEqual([
+        { message: 'members must contain no more than 1 elements', path: ['members'] },
+        { message: 'name should not be empty', path: ['members', 1, 'name'] },
+      ]);
+    });
+
+    it('give the unknown value no path of its own', () => {
+      class Plain {}
+      class Holder {
+        @ValidateNested()
+        meta: object = { note: 'no class' };
+      }
+      const unknownValue = 'an unknown value was passed to the validate function';
+
+      expect(issuesOf(toStandardSchema(Plain)['~standard'].validate(new Plain()))).toEqual([{ message: unknownValue }]);
+      expect(issuesOf(toStandardSchema(Holder)['~standard'].validate(new Holder()))).toEqual([
+        { message: unknownValue, path: ['meta'] },
+      ]);
+    });
+
+    it('take the key of a constraint whose message is empty, as with dismissDefaultMessages', () => {
+      const schema = toStandardSchema(User, { validator: { dismissDefaultMessages: true } });
+
+      expect(issuesOf(schema['~standard'].validate(toUser({ age: 150 })))).toEqual([
+        { message: 'isString', path: ['name'] },
+        { message: 'max', path: ['age'] },
+      ]);
+    });
+
+    it('follow the values that the validation ends with, and give the names of the properties they cannot follow', () => {
+      class Order {
+        @ValidateNested({ each: true })
+        lines = new Map([[2, new Member('')]]);
+
+        @ValidateNested()
+        buyer: Member | Member[] = new Member('');
+
+        @ValidatePromise()
+        @ValidateNested({ each: true })
+        gifts = Promise.resolve([new Member('')]);
+
+        // Its rule runs after those of the properties above.
+        @Validate(Rewrites)
+        stamp = 1;
+      }
+
+      return expect(toStandardSchema(Order)['~standard'].validate(new Order())).resolves.toEqual({
+        issues: [
+          { message: 'name should not be empty', path: ['lines', '2', 'name'] },
+          { message: 'name should not be empty', path: ['buyer', 'name'] },
+          { message: 'name should not be empty', path: ['gifts', '0', 'name'] },
+        ],
+      });
+    });
+  });
+
+  it('applies the options of the validation', () => {
+    class Signup {
+      @MinLength(8, { groups: ['create'] })
+      @IsString({ groups: ['update'] })
+      password: unknown = 'short';
+    }
+    const signup = Object.assign(new Signup(), { extra: true });
+    const schema = toStandardSchema(Signup, {
+      validator: { groups: ['create'], whitelist: true, forbidNonWhitelisted: true },
+    });
+
+    expect(issuesOf(schema['~standard'].validate(signup))).toEqual([
+      { message: 'property extra should not exist', path: ['extra'] },
+      { message: 'password must be longer than or equal to 8 characters', path: ['password'] },
+    ]);
+  });
+
+  it('throws the error of a validator, and rejects with it once the pending validators have settled', async () => {
+    class Broken {
+      @Validate(Breaks)
+      name = 'Ann';
+    }
+    class BrokenLater {
+      @Validate(IsFree)
+      name = 'Ann';
+
+      @Validate(Breaks)
+      title = 'Hello';
+    }
+
+    expect(() => toStandardSchema(Broken)['~standard'].validate(new Broken())).toThrow('The check broke.');
+    await expect(toStandardSchema(BrokenLater)['~standard'].validate(new BrokenLater())).rejects.toThrow(
+      'The check broke.',
+    );
+  });
+
+  it('serves a consumer that knows the types of the specification only', async () => {
+    async function standardValidate<S extends StandardSchemaV1>(
+      schema: S,
+      input: StandardSchemaV1.InferInput<S>,
+    ): Promise<StandardSchemaV1.InferOutput<S>> {
+      const result = await schema['~standard'].validate(input);
+      if (result.issues) throw new Error(result.issues.map(issue => issue.message).join('; '));
+      return result.value;
+    }
+    const schema = toStandardSchema(User, { transform: toUser });
+
+    await expect(standardValidate(schema, { name: 'Ann' })).resolves.toMatchObject({ name: 'Ann' });
+    await expect(standardValidate(schema, { name: 1 })).rejects.toThrow('name must be a string');
+  });
+});

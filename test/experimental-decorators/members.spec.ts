@@ -11,7 +11,7 @@ describe('experimentalDecorators on members', () => {
       }
       return Job;
     }).toThrow(
-      new TypeError('@IsString() cannot decorate the method run: only public instance properties are validated.')
+      new TypeError('@IsString() cannot decorate the method run: only public instance properties are validated.'),
     );
   });
 

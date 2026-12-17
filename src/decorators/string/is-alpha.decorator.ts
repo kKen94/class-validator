@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isAlphaValidator = /* @__PURE__ */ fromModule(isAlphaValidatorModule);
 
+/**
+ * The name of the rule of `@IsAlpha()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ALPHA = 'isAlpha';
 
 /**
@@ -32,10 +35,10 @@ export function IsAlpha(locale?: ValidatorJS.AlphaLocale, validationOptions?: Va
         validate: (value): boolean => isAlpha(value, locale),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain only letters (a-zA-Z)',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

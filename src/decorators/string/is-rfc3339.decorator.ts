@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isRFC3339Validator = /* @__PURE__ */ fromModule(isRFC3339ValidatorModule);
 
+/**
+ * The name of the rule of `@IsRFC3339()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_RFC_3339 = 'isRFC3339';
 
 /**
@@ -31,6 +34,6 @@ export function IsRFC3339(validationOptions?: ValidationOptions): MemberDecorato
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be RFC 3339 date', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

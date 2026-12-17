@@ -7,6 +7,9 @@ import type { CountryCode } from 'libphonenumber-js/max';
 // full one rejects, and the mobile metadata rejects every fixed-line number.
 import { parsePhoneNumber } from 'libphonenumber-js/max';
 
+/**
+ * The name of the rule of `@IsPhoneNumber()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_PHONE_NUMBER = 'isPhoneNumber';
 
 /**
@@ -56,10 +59,10 @@ export function IsPhoneNumber(region?: CountryCode, validationOptions?: Validati
         validate: (value): boolean => isPhoneNumber(value, region),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a valid phone number',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

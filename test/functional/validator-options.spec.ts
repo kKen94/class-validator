@@ -20,10 +20,10 @@ describe('validator options', () => {
     model.title = '';
     return validate(model, { skipMissingProperties: true, validationError: { target: false } }).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toBeUndefined();
-      expect(errors[0].property).toEqual('title');
-      expect(errors[0].constraints).toEqual({ isNotEmpty: 'title should not be empty' });
-      expect(errors[0].value).toEqual('');
+      expect(errors[0]?.target).toBeUndefined();
+      expect(errors[0]?.property).toEqual('title');
+      expect(errors[0]?.constraints).toEqual({ isNotEmpty: 'title should not be empty' });
+      expect(errors[0]?.value).toEqual('');
     });
   });
 
@@ -32,11 +32,11 @@ describe('validator options', () => {
 
     return validate(anonymousObject, { forbidUnknownValues: true }).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toBeUndefined();
-      expect(errors[0].property).toEqual('');
-      expect(errors[0].value).toEqual(undefined);
-      expect(errors[0].children).toBeInstanceOf(Array);
-      expect(errors[0].constraints).toEqual({ unknownValue: 'an unknown value was passed to the validate function' });
+      expect(errors[0]?.target).toBeUndefined();
+      expect(errors[0]?.property).toEqual('');
+      expect(errors[0]?.value).toEqual(undefined);
+      expect(errors[0]?.children).toBeInstanceOf(Array);
+      expect(errors[0]?.constraints).toEqual({ unknownValue: 'an unknown value was passed to the validate function' });
     });
   });
 
@@ -53,11 +53,11 @@ describe('validator options', () => {
 
     return validate(anonymousObject, undefined).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toBeUndefined();
-      expect(errors[0].property).toEqual('');
-      expect(errors[0].value).toEqual(undefined);
-      expect(errors[0].children).toBeInstanceOf(Array);
-      expect(errors[0].constraints).toEqual({ unknownValue: 'an unknown value was passed to the validate function' });
+      expect(errors[0]?.target).toBeUndefined();
+      expect(errors[0]?.property).toEqual('');
+      expect(errors[0]?.value).toEqual(undefined);
+      expect(errors[0]?.children).toBeInstanceOf(Array);
+      expect(errors[0]?.constraints).toEqual({ unknownValue: 'an unknown value was passed to the validate function' });
     });
   });
 
@@ -66,11 +66,11 @@ describe('validator options', () => {
 
     return validate(anonymousObject, {}).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toBeUndefined();
-      expect(errors[0].property).toEqual('');
-      expect(errors[0].value).toEqual(undefined);
-      expect(errors[0].children).toBeInstanceOf(Array);
-      expect(errors[0].constraints).toEqual({ unknownValue: 'an unknown value was passed to the validate function' });
+      expect(errors[0]?.target).toBeUndefined();
+      expect(errors[0]?.property).toEqual('');
+      expect(errors[0]?.value).toEqual(undefined);
+      expect(errors[0]?.children).toBeInstanceOf(Array);
+      expect(errors[0]?.constraints).toEqual({ unknownValue: 'an unknown value was passed to the validate function' });
     });
   });
 
@@ -79,11 +79,11 @@ describe('validator options', () => {
 
     return validate(anonymousObject, { forbidUnknownValues: undefined }).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toBeUndefined();
-      expect(errors[0].property).toEqual('');
-      expect(errors[0].value).toEqual(undefined);
-      expect(errors[0].children).toBeInstanceOf(Array);
-      expect(errors[0].constraints).toEqual({ unknownValue: 'an unknown value was passed to the validate function' });
+      expect(errors[0]?.target).toBeUndefined();
+      expect(errors[0]?.property).toEqual('');
+      expect(errors[0]?.value).toEqual(undefined);
+      expect(errors[0]?.children).toBeInstanceOf(Array);
+      expect(errors[0]?.constraints).toEqual({ unknownValue: 'an unknown value was passed to the validate function' });
     });
   });
 });
@@ -191,28 +191,28 @@ describe('validationError options', () => {
     const [code, address, customer] = validateSync(new Order());
 
     expect(code).not.toHaveProperty('target');
-    expect(code.value).toBe('A');
+    expect(code?.value).toBe('A');
     expect(address).not.toHaveProperty('target');
-    expect(address.children[0]).not.toHaveProperty('target');
-    expect(address.children[0].value).toBe('X');
-    expect(customer.children[0]).not.toHaveProperty('target');
-    expect(customer.children[0].constraints).toEqual(UNKNOWN_VALUE);
+    expect(address?.children?.[0]).not.toHaveProperty('target');
+    expect(address?.children?.[0]?.value).toBe('X');
+    expect(customer?.children?.[0]).not.toHaveProperty('target');
+    expect(customer?.children?.[0]?.constraints).toEqual(UNKNOWN_VALUE);
   });
 
   it('puts the validated objects in the errors with target: true', () => {
     const order = new Order();
     const [code, address, customer] = validateSync(order, { validationError: { target: true } });
 
-    expect(code.target).toBe(order);
-    expect(address.target).toBe(order);
-    expect(address.children[0].target).toBe(order.address);
-    expect(customer.children[0].target).toBe(order.customer);
+    expect(code?.target).toBe(order);
+    expect(address?.target).toBe(order);
+    expect(address?.children?.[0]?.target).toBe(order.address);
+    expect(customer?.children?.[0]?.target).toBe(order.customer);
   });
 
   it('leaves the values out of the errors with value: false', () => {
     const [code, address] = validateSync(new Order(), { validationError: { value: false } });
 
     expect(code).not.toHaveProperty('value');
-    expect(address.children[0]).not.toHaveProperty('value');
+    expect(address?.children?.[0]).not.toHaveProperty('value');
   });
 });

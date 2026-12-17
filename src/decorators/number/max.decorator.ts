@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@Max()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const MAX = 'max';
 
 /**
@@ -25,10 +28,10 @@ export function Max(maxValue: number, validationOptions?: ValidationOptions): Me
         validate: (value): boolean => max(value, maxValue),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must not be greater than $constraint1',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

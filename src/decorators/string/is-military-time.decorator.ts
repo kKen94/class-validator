@@ -7,11 +7,14 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const matchesValidator = /* @__PURE__ */ fromModule(matchesValidatorModule);
 
+/**
+ * The name of the rule of `@IsMilitaryTime()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_MILITARY_TIME = 'isMilitaryTime';
 
 /**
- * Checks if the string represents a time without a given timezone in the format HH:MM (military)
- * If the given value does not match the pattern HH:MM, then it returns false.
+ * Checks that the value is a string that writes a time of the day on 24 hours, without a time zone, as `HH:MM` or
+ * `HHMM`: `00:00` to `23:59`, such as `07:30` or `0730`.
  */
 export function isMilitaryTime(value: unknown): boolean {
   const militaryTimeRegex = /^([01]\d|2[0-3]):?([0-5]\d)$/;
@@ -19,8 +22,8 @@ export function isMilitaryTime(value: unknown): boolean {
 }
 
 /**
- * Checks if the string represents a time without a given timezone in the format HH:MM (military)
- * If the given value does not match the pattern HH:MM, then it returns false.
+ * Checks that the value is a string that writes a time of the day on 24 hours, without a time zone, as `HH:MM` or
+ * `HHMM`: `00:00` to `23:59`, such as `07:30` or `0730`.
  */
 export function IsMilitaryTime(validationOptions?: ValidationOptions): MemberDecorator {
   return namedValidateBy(
@@ -30,11 +33,12 @@ export function IsMilitaryTime(validationOptions?: ValidationOptions): MemberDec
       validator: {
         validate: (value): boolean => isMilitaryTime(value),
         defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a valid representation of military time in the format HH:MM',
-          validationOptions
+          eachPrefix =>
+            eachPrefix + '$property must be a valid representation of military time in the format HH:MM or HHMM',
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

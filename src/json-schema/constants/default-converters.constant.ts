@@ -3,11 +3,11 @@
 import type { ValidationMetadata } from '../../metadata/validation-metadata.js';
 import { ValidationTypes } from '../../constants/validation-types.constant.js';
 import {
-  collectionKind,
   collectionSchema,
   getDeclaredType,
   getDesignType,
   getTypeMetadata,
+  propertyKind,
 } from '../utils/declared-type.util.js';
 import { intersect, typeValue } from '../utils/merge.util.js';
 import type {
@@ -25,7 +25,7 @@ import type {
 type JsonPrimitive = string | number | boolean | null;
 
 function constraintOf(metadata: ValidationMetadata, index: number): unknown {
-  return (metadata.constraints as unknown[])[index];
+  return metadata.constraints[index];
 }
 
 function optionsOf(metadata: ValidationMetadata): Record<string, unknown> {
@@ -92,10 +92,25 @@ const formattedUnless =
   };
 
 /**
- * A date as JSON carries it. class-transformer's `@Type(() => Date)` turns it into a Date, which the date validators
- * check.
+ * A date as JSON carries it to the validators of Date objects: an RFC 3339 date-time, the string that
+ * class-transformer's `@Type(() => Date)` turns into a Date.
  */
+const dateTime = (): JsonSchema => ({ type: 'string', format: 'date-time' });
+
+/** A date or a date-time, as the validators of date strings accept them. */
 const date = (): JsonSchema => ({ type: 'string', anyOf: [{ format: 'date' }, { format: 'date-time' }] });
+
+/** A bound of `@MinDate` or `@MaxDate`. One given as a function changes over time, so only a Date is described. */
+const dateBound =
+  (relation: 'after' | 'before'): SchemaConverter =>
+  metadata => {
+    const bound = constraintOf(metadata, 0);
+    const schema = dateTime();
+    if (bound instanceof Date && !Number.isNaN(bound.getTime())) {
+      schema.description = `On or ${relation} ${bound.toISOString()}.`;
+    }
+    return schema;
+  };
 
 /** Characters with a meaning in a regular expression: escaping only these keeps the pattern valid in Unicode mode. */
 function escapePattern(text: string): string {
@@ -156,7 +171,7 @@ function typeFunctionResult(typeMetadata: ClassTransformerTypeMetadata, property
 function typeSchema(
   typeMetadata: ClassTransformerTypeMetadata,
   propertyName: string,
-  context: SchemaConverterContext
+  context: SchemaConverterContext,
 ): JsonSchema {
   const discriminator = typeMetadata.options?.discriminator;
   if (discriminator && discriminator.subTypes.length > 0) {
@@ -165,7 +180,7 @@ function typeSchema(
       intersect(context.schemaOf(subType.value), {
         properties: { [property]: { const: subType.name } },
         required: [property],
-      })
+      }),
     );
     const mapping = discriminator.subTypes.flatMap((subType, index) => {
       const ref = alternatives[index]?.$ref;
@@ -180,13 +195,13 @@ function typeSchema(
 
 /**
  * `@ValidateNested()`: the class of the value from `@Type`, else from the declared type. Nested validation goes
- * through arrays, Sets and Maps, so a declared collection describes its items. With `each`, the rule describes one
- * item, as every rule with `each` does.
+ * through arrays, Sets and Maps, and through the records of class-transformer's `collection: Object`, so a declared
+ * collection describes its items. With `each`, the rule describes one item, as every rule with `each` does.
  */
 const nestedValidation: SchemaConverter = (metadata, options, context) => {
   const typeMetadata = getTypeMetadata(options, context.target, metadata.propertyName);
   const declared = getDeclaredType(options, context.target, metadata.propertyName);
-  const kind = collectionKind(declared);
+  const kind = propertyKind(options, context.target, metadata.propertyName);
   const item = typeMetadata
     ? typeSchema(typeMetadata, metadata.propertyName, context)
     : kind === 'value'
@@ -217,13 +232,20 @@ const converters: SchemaConverters = {
   [ValidationTypes.CONDITIONAL_VALIDATION]: empty,
   [ValidationTypes.WHITELIST]: empty,
   [ValidationTypes.IS_DEFINED]: () => ({ not: { type: 'null' } }),
+  // The rules of @ValidateObject() compare properties, which JSON Schema cannot express: the storage never lists them
+  // with the rules of properties, and `@JSONSchema()` on the class can describe them.
+  [ValidationTypes.OBJECT_VALIDATION]: empty,
 
   // Common
   isOptional: empty,
+  isNullable: empty,
+  isUndefinable: empty,
   equals: metadata => {
     const value = constraintOf(metadata, 0);
     return isJsonPrimitive(value) ? { type: typeOf(value), const: value } : {};
   },
+  // Nothing in JSON Schema says that two properties are equal: the declared type, as for a rule of its own.
+  equalsProperty: customValidation,
   notEquals: metadata => {
     const value = constraintOf(metadata, 0);
     return isJsonPrimitive(value) ? { not: { const: value } } : {};
@@ -246,7 +268,7 @@ const converters: SchemaConverters = {
 
   // Type checkers
   isBoolean: () => ({ type: 'boolean' }),
-  isDate: date,
+  isDate: dateTime,
   isNumber: () => ({ type: 'number' }),
   isInt: () => ({ type: 'integer' }),
   isString: string,
@@ -273,21 +295,9 @@ const converters: SchemaConverters = {
     return maximum === undefined ? { type: 'number' } : { type: 'number', maximum };
   },
 
-  // Dates. A bound given as a function changes over time, so only a Date is described.
-  minDate: metadata => {
-    const bound = constraintOf(metadata, 0);
-    const schema = date();
-    if (bound instanceof Date && !Number.isNaN(bound.getTime()))
-      schema.description = `On or after ${bound.toISOString()}.`;
-    return schema;
-  },
-  maxDate: metadata => {
-    const bound = constraintOf(metadata, 0);
-    const schema = date();
-    if (bound instanceof Date && !Number.isNaN(bound.getTime()))
-      schema.description = `On or before ${bound.toISOString()}.`;
-    return schema;
-  },
+  // Dates
+  minDate: dateBound('after'),
+  maxDate: dateBound('before'),
 
   // Strings
   contains: metadata => {
@@ -409,7 +419,7 @@ const converters: SchemaConverters = {
   isPhoneNumber: string,
   // An integer from 0 to 65535, without leading zeros, as validator.js reads it.
   isPort: matching(
-    '^(?:[-+]?0|\\+?(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))$'
+    '^(?:[-+]?0|\\+?(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))$',
   ),
   isPostalCode: string,
   isRFC3339: formatted('date-time'),

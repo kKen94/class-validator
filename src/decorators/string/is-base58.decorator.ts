@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isBase58Validator = /* @__PURE__ */ fromModule(isBase58ValidatorModule);
 
+/**
+ * The name of the rule of `@IsBase58()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_BASE58 = 'isBase58';
 
 /**
@@ -31,6 +34,6 @@ export function IsBase58(validationOptions?: ValidationOptions): MemberDecorator
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be base58 encoded', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

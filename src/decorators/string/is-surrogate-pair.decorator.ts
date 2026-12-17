@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isSurrogatePairValidator = /* @__PURE__ */ fromModule(isSurrogatePairValidatorModule);
 
+/**
+ * The name of the rule of `@IsSurrogatePair()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_SURROGATE_PAIR = 'isSurrogatePair';
 
 /**
@@ -30,10 +33,10 @@ export function IsSurrogatePair(validationOptions?: ValidationOptions): MemberDe
         validate: (value): boolean => isSurrogatePair(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain any surrogate pairs chars',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

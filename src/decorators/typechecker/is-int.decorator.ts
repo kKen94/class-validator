@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsInt()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_INT = 'isInt';
 
 /**
@@ -24,10 +27,10 @@ export function IsInt(validationOptions?: ValidationOptions): MemberDecorator {
         validate: (value): boolean => isInt(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be an integer number',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

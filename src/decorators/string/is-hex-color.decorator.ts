@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isHexColorValidator = /* @__PURE__ */ fromModule(isHexColorValidatorModule);
 
+/**
+ * The name of the rule of `@IsHexColor()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_HEX_COLOR = 'isHexColor';
 
 /**
@@ -30,10 +33,10 @@ export function IsHexColor(validationOptions?: ValidationOptions): MemberDecorat
         validate: (value): boolean => isHexColor(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a hexadecimal color',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

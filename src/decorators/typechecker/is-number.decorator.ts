@@ -3,14 +3,22 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsNumber()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_NUMBER = 'isNumber';
 
 /**
  * Options to be passed to IsNumber decorator.
  */
 export interface IsNumberOptions {
+  /** Whether NaN passes: false by default. */
   allowNaN?: boolean;
+
+  /** Whether Infinity and -Infinity pass: false by default. */
   allowInfinity?: boolean;
+
+  /** The most decimal places that a finite number can have, counted as `String(value)` writes it. */
   maxDecimalPlaces?: number;
 }
 
@@ -19,7 +27,8 @@ export interface IsNumberOptions {
  * 1.5e-7 has the one decimal place of its mantissa plus seven from its exponent.
  */
 function decimalPlaces(value: number): number {
-  const [mantissa = '', exponent = '0'] = String(value).split('e');
+  // split gives at least one part, the mantissa.
+  const [mantissa, exponent = '0'] = String(value).split('e') as [string, string?];
   const fraction = mantissa.split('.')[1] ?? '';
   return Math.max(0, fraction.length - Number(exponent));
 }
@@ -60,10 +69,10 @@ export function IsNumber(options: IsNumberOptions = {}, validationOptions?: Vali
         validate: (value): boolean => isNumber(value, options),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a number conforming to the specified constraints',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

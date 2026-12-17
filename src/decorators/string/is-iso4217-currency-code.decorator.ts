@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isISO4217Validator = /* @__PURE__ */ fromModule(isISO4217ValidatorModule);
 
+/**
+ * The name of the rule of `@IsISO4217CurrencyCode()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ISO4217_CURRENCY_CODE = 'isISO4217CurrencyCode';
 
 /**
@@ -28,10 +31,10 @@ export function IsISO4217CurrencyCode(validationOptions?: ValidationOptions): Me
         validate: (value): boolean => isISO4217CurrencyCode(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a valid ISO4217 currency code',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

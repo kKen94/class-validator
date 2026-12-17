@@ -21,6 +21,9 @@ export class ValidationFailedError extends AggregateError {
   }
 
   // declare keeps the errors that AggregateError sets: a field would reset them after super().
+  /**
+   * The errors of the validation, one for each property or object that failed, as `validate` returns them.
+   */
   declare errors: ValidationError[];
 
   constructor(errors: ValidationError[]) {

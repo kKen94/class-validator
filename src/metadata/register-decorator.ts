@@ -2,7 +2,7 @@ import type { AnyClass, ClassConstructor } from '../interfaces/class-constructor
 import type { ValidateByOptions } from '../decorators/common/validate-by.decorator.js';
 import type { ValidationOptions } from '../interfaces/validation-options.interface.js';
 import { getMetadataStorage } from './metadata-storage.js';
-import { ValidationMetadata } from './validation-metadata.js';
+import { createValidationMetadata } from './validation-metadata.js';
 import type { ValidationMetadataArgs } from '../interfaces/validation-metadata-args.interface.js';
 import type { ValidatorConstraintInterface } from '../interfaces/validator-constraint.interface.js';
 import { ValidationTypes } from '../constants/validation-types.constant.js';
@@ -36,11 +36,11 @@ export interface ValidationDecoratorOptions extends ValidateByOptions {
  */
 export function registerDecorator(options: ValidationDecoratorOptions): void {
   getMetadataStorage().addValidationMetadata(
-    new ValidationMetadata({
+    createValidationMetadata({
       ...customValidationArgs(options, options.options),
       target: options.target as AnyClass,
       propertyName: options.propertyName,
-    })
+    }),
   );
 }
 
@@ -50,7 +50,7 @@ export function registerDecorator(options: ValidationDecoratorOptions): void {
  */
 export function customValidationArgs(
   options: ValidateByOptions,
-  validationOptions: ValidationOptions | undefined
+  validationOptions: ValidationOptions | undefined,
 ): Omit<ValidationMetadataArgs, 'target' | 'propertyName'> {
   const { validator } = options;
   const args = {
@@ -76,7 +76,7 @@ export function assertConstraintClass(value: unknown): asserts value is ClassCon
   const constraintClass = value as ClassConstructor<ValidatorConstraintInterface>;
   if (getMetadataStorage().getTargetValidatorConstraints(constraintClass).length === 0) {
     throw new TypeError(
-      `${value.name || 'An anonymous class'} is used as a constraint, but has no @ValidatorConstraint decorator.`
+      `${value.name || 'An anonymous class'} is used as a constraint, but has no @ValidatorConstraint decorator.`,
     );
   }
 }

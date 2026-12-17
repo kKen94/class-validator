@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isUppercaseValidator = /* @__PURE__ */ fromModule(isUppercaseValidatorModule);
 
+/**
+ * The name of the rule of `@IsUppercase()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_UPPERCASE = 'isUppercase';
 
 /**
@@ -31,6 +34,6 @@ export function IsUppercase(validationOptions?: ValidationOptions): MemberDecora
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be uppercase', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -14,7 +14,7 @@ describe('decorator with inline validation', () => {
         name: 'isLongerThan',
         validator: {
           validate(value: any, args: ValidationArguments): Promise<boolean> | boolean {
-            const [relatedPropertyName] = args.constraints;
+            const [relatedPropertyName] = args.constraints as [string];
             const relatedValue = (args.object as any)[relatedPropertyName];
             if (relatedValue === undefined || relatedValue === null) {
               return true;
@@ -23,13 +23,13 @@ describe('decorator with inline validation', () => {
             const result =
               typeof value === 'string' && typeof relatedValue === 'string' && value.length > relatedValue.length;
 
-            const asPromise = validationOptions && validationOptions.context && validationOptions.context.promise;
+            const asPromise = (validationOptions?.context as { promise?: boolean } | undefined)?.promise;
 
             return asPromise ? Promise.resolve(result) : result;
           },
         },
       },
-      validationOptions
+      validationOptions,
     );
   }
 
@@ -67,7 +67,7 @@ describe('decorator with inline validation', () => {
     model.lastName = 'Kim';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({ isLongerThan: 'firstName must be longer then lastName. Given value: ' });
+      expect(errors[0]?.constraints).toEqual({ isLongerThan: 'firstName must be longer then lastName. Given value: ' });
     });
   });
 
@@ -78,7 +78,7 @@ describe('decorator with inline validation', () => {
     model.lastName = 'Kim';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({
+      expect(errors[0]?.constraints).toEqual({
         isLongerThan: 'firstName must be longer then lastName. Given value: Li',
       });
     });
@@ -93,10 +93,10 @@ describe('decorator with inline validation', () => {
 
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].contexts).toEqual({ isLongerThan: { foo: 'bar' } });
+      expect(errors[0]?.contexts).toEqual({ isLongerThan: { foo: 'bar' } });
       return validate(asyncModel).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].contexts).toHaveProperty('isLongerThan.foo', 'bar');
+        expect(errors[0]?.contexts).toHaveProperty('isLongerThan.foo', 'bar');
       });
     });
   });
@@ -110,18 +110,18 @@ describe('decorator with default message', () => {
         name: 'isLonger',
         validator: {
           validate(value: any, args: ValidationArguments): boolean {
-            const [relatedPropertyName] = args.constraints;
+            const [relatedPropertyName] = args.constraints as [string];
             const relatedValue = (args.object as any)[relatedPropertyName];
             if (relatedValue === undefined || relatedValue === null) return true;
 
             return typeof value === 'string' && typeof relatedValue === 'string' && value.length > relatedValue.length;
           },
           defaultMessage(args: ValidationArguments): string {
-            return args.property + ' must be longer then ' + args.constraints[0];
+            return args.property + ' must be longer then ' + String(args.constraints[0]);
           },
         },
       },
-      validationOptions
+      validationOptions,
     );
   }
 
@@ -147,7 +147,7 @@ describe('decorator with default message', () => {
     model.lastName = 'Kim';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({ isLonger: 'firstName must be longer then lastName' });
+      expect(errors[0]?.constraints).toEqual({ isLonger: 'firstName must be longer then lastName' });
     });
   });
 
@@ -158,7 +158,7 @@ describe('decorator with default message', () => {
     model.lastName = 'Kim';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({ isLonger: 'firstName must be longer then lastName' });
+      expect(errors[0]?.constraints).toEqual({ isLonger: 'firstName must be longer then lastName' });
     });
   });
 });
@@ -167,7 +167,7 @@ describe('decorator with separate validation constraint class', () => {
   @ValidatorConstraint({ name: 'isShortenThan' })
   class IsShortenThanConstraint implements ValidatorConstraintInterface {
     validate(value: any, args: ValidationArguments): boolean {
-      const [relatedPropertyName] = args.constraints;
+      const [relatedPropertyName] = args.constraints as [string];
       const relatedValue = (args.object as any)[relatedPropertyName];
       if (value === null || value === undefined) return true;
 
@@ -205,7 +205,7 @@ describe('decorator with separate validation constraint class', () => {
     model.lastName = 'Kim';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({
+      expect(errors[0]?.constraints).toEqual({
         isShortenThan: 'lastName must be shorter then firstName. Given value: Kim',
       });
     });
@@ -218,7 +218,7 @@ describe('decorator with separate validation constraint class', () => {
     model.lastName = 'Kim';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({
+      expect(errors[0]?.constraints).toEqual({
         isShortenThan: 'lastName must be shorter then firstName. Given value: Kim',
       });
     });
@@ -239,11 +239,11 @@ describe('decorator with symbol constraint', () => {
           },
           defaultMessage: buildMessage(
             eachPrefix => eachPrefix + '$property must be of type ' + typeof property,
-            validationOptions
+            validationOptions,
           ),
         },
       },
-      validationOptions
+      validationOptions,
     );
   }
 
@@ -257,7 +257,7 @@ describe('decorator with symbol constraint', () => {
     const model = new MyClass();
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints.customValidation).toEqual('property must be of type symbol');
+      expect(errors[0]?.constraints?.customValidation).toEqual('property must be of type symbol');
     });
   });
 });

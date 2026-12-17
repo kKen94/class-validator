@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isBase64Validator = /* @__PURE__ */ fromModule(isBase64ValidatorModule);
 
+/**
+ * The name of the rule of `@IsBase64()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_BASE64 = 'isBase64';
 
 /**
@@ -24,7 +27,7 @@ export function isBase64(value: unknown, options?: ValidatorJS.IsBase64Options):
  */
 export function IsBase64(
   options?: ValidatorJS.IsBase64Options,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsBase64()',
@@ -36,6 +39,6 @@ export function IsBase64(
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be base64 encoded', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

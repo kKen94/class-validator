@@ -1,4 +1,4 @@
-import { IsString, registerDecorator, ValidatorConstraint, validate, validateSync } from '../../src';
+import { IsString, MaxLength, registerDecorator, ValidatorConstraint, validate, validateSync } from '../../src';
 import type { ValidationArguments, ValidationOptions, ValidatorConstraintInterface } from '../../src';
 
 // The custom decorators of 0.x receive the prototype of the class and pass its constructor to registerDecorator.
@@ -16,7 +16,8 @@ describe('custom decorators of experimentalDecorators', () => {
           constraints: [property],
           validator: {
             validate: (value: unknown, args: ValidationArguments) =>
-              typeof value === 'string' && value.length > String((args.object as any)[args.constraints[0]]).length,
+              typeof value === 'string' &&
+              value.length > String((args.object as any)[args.constraints[0] as string]).length,
           },
         });
       };
@@ -31,6 +32,40 @@ describe('custom decorators of experimentalDecorators', () => {
 
     expect(validateSync(new User()).map(error => error.constraints)).toEqual([
       { isLongerThan: 'firstName must be longer than lastName' },
+    ]);
+  });
+
+  it('run after the built-in decorators of their property, which take their place when they are made', () => {
+    function IsNotRoot() {
+      return function (object: object, propertyName: string): void {
+        registerDecorator({
+          name: 'isNotRoot',
+          target: object.constructor,
+          propertyName,
+          validator: { validate: (value: unknown) => value !== 'root' },
+        });
+      };
+    }
+
+    class User {
+      @IsNotRoot()
+      @IsString()
+      @MaxLength(3)
+      name: unknown = 'root';
+    }
+
+    class Admin {
+      @MaxLength(3)
+      @IsString()
+      @IsNotRoot()
+      name: unknown = 'root';
+    }
+
+    expect(validateSync(new User()).map(error => Object.keys(error.constraints ?? {}))).toEqual([
+      ['maxLength', 'isNotRoot'],
+    ]);
+    expect(validateSync(new Admin()).map(error => Object.keys(error.constraints ?? {}))).toEqual([
+      ['maxLength', 'isNotRoot'],
     ]);
   });
 

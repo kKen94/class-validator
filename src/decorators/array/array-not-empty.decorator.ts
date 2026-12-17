@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@ArrayNotEmpty()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const ARRAY_NOT_EMPTY = 'arrayNotEmpty';
 
 /**
@@ -27,6 +30,6 @@ export function ArrayNotEmpty(validationOptions?: ValidationOptions): MemberDeco
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property should not be empty', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

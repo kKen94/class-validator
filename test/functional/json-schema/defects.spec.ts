@@ -24,6 +24,7 @@ import {
   getMetadataStorage,
   isBooleanString,
   isDateString,
+  registerDecorator,
   validateSync,
 } from '../../../src';
 import type { ValidatorConstraintInterface } from '../../../src';
@@ -67,14 +68,11 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
     expect(targetConstructorToSchema(Code).properties?.escapedDash).toEqual({ type: 'string' });
   });
 
-  it('MinDate with a function gives the date formats without a bound', () => {
+  it('MinDate with a function gives the date-time format without a bound', () => {
     class Event {
       @MinDate(() => new Date()) when: Date;
     }
-    expect(targetConstructorToSchema(Event).properties?.when).toEqual({
-      type: 'string',
-      anyOf: [{ format: 'date' }, { format: 'date-time' }],
-    });
+    expect(targetConstructorToSchema(Event).properties?.when).toEqual({ type: 'string', format: 'date-time' });
   });
 
   it('IsIn with null among the values lists null with its type', () => {
@@ -117,9 +115,9 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
       @NotEquals('x') @NotContains('y') v: string;
     }
     expect(targetConstructorToSchema(Word).properties?.v).toEqual({
+      not: { const: 'x' },
       type: 'string',
-      not: { pattern: 'y' },
-      allOf: [{ not: { const: 'x' } }],
+      allOf: [{ not: { pattern: 'y' } }],
     });
   });
 
@@ -192,6 +190,7 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
     @JSONSchema({ title: 'Derived' })
     class Derived extends Base {}
     expect(targetConstructorToSchema(Derived)).toEqual({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
       type: 'object',
       title: 'Derived',
       properties: { a: { type: 'string' } },
@@ -216,8 +215,8 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
     expect(() => validationMetadatasToSchemas({ classes: [makeA(), makeB()] })).toThrow(
       new TypeError(
         'Two classes are named Dup, and the name of a schema must be unique: rename one of them, or give it a static ' +
-          'property with another name and pass that property as the schemaNameField option.'
-      )
+          'property with another name and pass that property as the schemaNameField option.',
+      ),
     );
   });
 
@@ -230,14 +229,14 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
 
     const storage = new FakeTransformerStorage().expose(Keyed, 'domainId', { name: 'domain_id' });
     expect(
-      Object.keys(targetConstructorToSchema(Keyed, { classTransformerMetadataStorage: storage }).properties ?? {})
+      Object.keys(targetConstructorToSchema(Keyed, { classTransformerMetadataStorage: storage }).properties ?? {}),
     ).toEqual(['domain_id']);
 
     expect(validateSync(keyed)).toHaveLength(0);
     expect(
       getMetadataStorage()
         .getTargetValidationMetadatas(Keyed, false, false)
-        .map(metadata => metadata.propertyName)
+        .map(metadata => metadata.propertyName),
     ).toEqual(['domainId']);
   });
 
@@ -268,7 +267,9 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
     }
     const storage = new FakeTransformerStorage().exclude(Credentials, 'password', { toPlainOnly: true });
     expect(
-      Object.keys(targetConstructorToSchema(Credentials, { classTransformerMetadataStorage: storage }).properties ?? {})
+      Object.keys(
+        targetConstructorToSchema(Credentials, { classTransformerMetadataStorage: storage }).properties ?? {},
+      ),
     ).toEqual(['visible', 'password']);
   });
 
@@ -277,7 +278,11 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
       @Allow() any: unknown;
     }
     expect(validateSync(new Anything())).toHaveLength(0);
-    expect(targetConstructorToSchema(Anything)).toEqual({ type: 'object', properties: { any: {} } });
+    expect(targetConstructorToSchema(Anything)).toEqual({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      properties: { any: {} },
+    });
   });
 
   it('@ValidatePromise() gives no reference to Promise', () => {
@@ -322,6 +327,7 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
 
     it('applies to targetConstructorToSchema, which describes the class it gets', () => {
       expect(targetConstructorToSchema(Book, { schemaNameField: 'schemaName' })).toEqual({
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
         type: 'object',
         properties: { author: { $ref: '#/$defs/AuthorDto' } },
         required: ['author'],
@@ -368,6 +374,7 @@ describe('issues of class-validator-jsonschema 5.2.0', () => {
     const storage = new FakeTransformerStorage().type(Node, 'parent', () => Node);
 
     expect(targetConstructorToSchema(Node, { inline: true, classTransformerMetadataStorage: storage })).toEqual({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
       type: 'object',
       properties: {
         label: { type: 'string' },
@@ -421,7 +428,7 @@ describe('issues of class-validator-jsonschema 5.2.0', () => {
       name: string;
     }
     expect(() => targetConstructorToSchema(Broken)).toThrow(
-      expect.objectContaining({ message: 'The @JSONSchema() function of Broken.name failed.', cause })
+      expect.objectContaining({ message: 'The @JSONSchema() function of Broken.name failed.', cause }),
     );
   });
 
@@ -496,27 +503,31 @@ describe('issues of class-validator-jsonschema 5.2.0', () => {
       expect.objectContaining({
         message: 'The isInstance converter failed on Holder.value.',
         cause: new TypeError(
-          'A class without a name cannot have a schema of its own: give it a name, or a static name property.'
+          'A class without a name cannot have a schema of its own: give it a name, or a static name property.',
         ),
-      })
+      }),
     );
   });
 
-  it('reads the metadata storage at each call', () => {
+  it('reads the rules on the global object at each call', () => {
     class Stored {
-      @IsString() name: string;
+      name: string;
     }
     const key = Symbol.for('@kken94/class-validator.metadata-storage.v1');
-    const global = globalThis as Record<symbol, unknown>;
-    const original = getMetadataStorage();
+    const original: unknown = Reflect.get(globalThis, key);
     try {
-      global[key] = undefined;
-      const replacement = getMetadataStorage();
-      const lookup = jest.spyOn(replacement, 'getTargetValidationMetadatas');
-      targetConstructorToSchema(Stored);
-      expect(lookup).toHaveBeenCalledWith(Stored, false, false, undefined);
+      // Other rules replace those on the global object between two calls, as in a test that starts from none.
+      Reflect.set(globalThis, key, undefined);
+      registerDecorator({
+        name: 'isString',
+        target: Stored,
+        propertyName: 'name',
+        validator: { validate: (value: unknown) => typeof value === 'string' },
+      });
+      expect(targetConstructorToSchema(Stored).properties).toEqual({ name: { type: 'string' } });
     } finally {
-      global[key] = original;
+      Reflect.set(globalThis, key, original);
     }
+    expect(targetConstructorToSchema(Stored).properties).toEqual({});
   });
 });

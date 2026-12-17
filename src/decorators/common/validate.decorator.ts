@@ -1,5 +1,5 @@
 import type { ClassConstructor } from '../../interfaces/class-constructor.type.js';
-import { ConstraintMetadata } from '../../metadata/constraint-metadata.js';
+import { createConstraintMetadata } from '../../metadata/constraint-metadata.js';
 import { getMetadataStorage } from '../../metadata/metadata-storage.js';
 import { assertConstraintClass } from '../../metadata/register-decorator.js';
 import { ValidationTypes } from '../../constants/validation-types.constant.js';
@@ -24,7 +24,7 @@ export function ValidatorConstraint(options?: { name?: string; async?: boolean }
     }
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty name gives the class name too.
     const name = options?.name || value.name;
-    getMetadataStorage().addConstraintMetadata(new ConstraintMetadata(value, name, options?.async));
+    getMetadataStorage().addConstraintMetadata(createConstraintMetadata(value, name, options?.async));
   };
 }
 
@@ -34,17 +34,17 @@ export function ValidatorConstraint(options?: { name?: string; async?: boolean }
  */
 export function Validate(
   constraintClass: ClassConstructor<ValidatorConstraintInterface>,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator;
 export function Validate(
   constraintClass: ClassConstructor<ValidatorConstraintInterface>,
   constraints?: unknown[],
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator;
 export function Validate(
   constraintClass: ClassConstructor<ValidatorConstraintInterface>,
   constraintsOrValidationOptions?: unknown[] | ValidationOptions,
-  maybeValidationOptions?: ValidationOptions
+  maybeValidationOptions?: ValidationOptions,
 ): MemberDecorator {
   assertConstraintClass(constraintClass);
   const constraints = Array.isArray(constraintsOrValidationOptions) ? constraintsOrValidationOptions : undefined;

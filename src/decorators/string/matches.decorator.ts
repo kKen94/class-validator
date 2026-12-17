@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@Matches()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const MATCHES = 'matches';
 
 /**
@@ -35,7 +38,7 @@ export function Matches(pattern: string, modifiers?: string, validationOptions?:
 export function Matches(
   pattern: RegExp | string,
   modifiersOrAnnotationOptions?: string | ValidationOptions,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   let modifiers: string | undefined;
   if (modifiersOrAnnotationOptions && modifiersOrAnnotationOptions instanceof Object && !validationOptions) {
@@ -55,10 +58,10 @@ export function Matches(
         validate: (value): boolean => typeof value === 'string' && test(regex, value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must match $constraint1 regular expression',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

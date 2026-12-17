@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isEthereumAddressValidator = /* @__PURE__ */ fromModule(isEthereumAddressValidatorModule);
 
+/**
+ * The name of the rule of `@IsEthereumAddress()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ETHEREUM_ADDRESS = 'isEthereumAddress';
 
 /**
@@ -30,10 +33,10 @@ export function IsEthereumAddress(validationOptions?: ValidationOptions): Member
         validate: (value): boolean => isEthereumAddress(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be an Ethereum address',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -1,4 +1,4 @@
-import { IsInt, IsString, getMetadataStorage, registerDecorator } from '../../../src';
+import { IsInt, IsString, registerDecorator } from '../../../src';
 import { validationMetadatasToSchemas } from '../../../src/json-schema';
 
 // experimentalDecorators add the rules to the metadata storage when a class is defined, so the storage knows every
@@ -38,14 +38,14 @@ describe('the classes of the metadata storage', () => {
   });
 
   it('are none in an empty storage', () => {
+    // Without rules on the global object, the library starts with none, as before any decorated class is loaded.
     const key = Symbol.for('@kken94/class-validator.metadata-storage.v1');
-    const global = globalThis as Record<symbol, unknown>;
-    const original = getMetadataStorage();
+    const original: unknown = Reflect.get(globalThis, key);
     try {
-      global[key] = undefined;
+      Reflect.set(globalThis, key, undefined);
       expect(validationMetadatasToSchemas()).toEqual({});
     } finally {
-      global[key] = original;
+      Reflect.set(globalThis, key, original);
     }
   });
 });

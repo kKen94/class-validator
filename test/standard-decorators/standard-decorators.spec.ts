@@ -29,7 +29,7 @@ describe('standard decorators', () => {
       }
     }
 
-    expect(validateSync(new User()).map(error => [error.property, Object.keys(error.constraints)])).toEqual([
+    expect(validateSync(new User()).map(error => [error.property, Object.keys(error.constraints ?? {})])).toEqual([
       ['nickname', ['minLength']],
       ['age', ['isInt']],
       ['code', ['isNotEmpty']],
@@ -70,7 +70,7 @@ describe('standard decorators', () => {
     expect(
       getMetadataStorage()
         .getTargetValidationMetadatas(Child, false, false)
-        .map(rule => rule.target)
+        .map(rule => rule.target),
     ).toEqual([Base]);
     expect(validateSync(new Child()).map(error => error.constraints)).toEqual([{ isString: 'name must be a string' }]);
   });
@@ -162,8 +162,8 @@ describe('standard decorators', () => {
         return User;
       }).toThrow(
         new TypeError(
-          '@IsString() cannot decorate the private member #secret: only public instance properties are ' + 'validated.'
-        )
+          '@IsString() cannot decorate the private member #secret: only public instance properties are ' + 'validated.',
+        ),
       );
     });
 
@@ -175,7 +175,7 @@ describe('standard decorators', () => {
         }
         return Job;
       }).toThrow(
-        new TypeError('@IsString() cannot decorate the method run: only public instance properties are validated.')
+        new TypeError('@IsString() cannot decorate the method run: only public instance properties are validated.'),
       );
 
       expect(() => {
@@ -191,8 +191,8 @@ describe('standard decorators', () => {
       expect(() => IsString()(undefined, context as unknown as ClassFieldDecoratorContext)).toThrow(
         new TypeError(
           '@IsString() needs decorator metadata, which the class did not get: compile it with TypeScript 5.2 ' +
-            'or later, or with experimentalDecorators, and load @kken94/class-validator before it is defined.'
-        )
+            'or later, or with experimentalDecorators, and load @kken94/class-validator before it is defined.',
+        ),
       );
     });
   });

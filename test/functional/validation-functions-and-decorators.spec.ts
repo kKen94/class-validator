@@ -191,23 +191,33 @@ import {
   isStrongPassword,
   IsStrongPasswordOptions,
   IsTimeZone,
+  isTimeZone,
   IsBase58,
   isBase58,
   isTaxId,
   IsTaxId,
   IsISO4217CurrencyCode,
   IsISO6391,
+  IsISIN,
+  isISIN,
+  IsMobilePhone,
+  isMobilePhone,
+  IsPort,
+  isPort,
 } from '../../src/decorators/index';
 import { IsPhoneNumber } from '../../src/phone';
 import { ValidatorOptions } from '../../src/interfaces/validator-options.interface';
 import { constraintToString } from '../../src/utils/validation.util';
 import * as ValidatorJS from 'validator';
-import { validate } from '../../src';
+import { validate, validateSync } from '../../src';
+
+/** The character of a code point, written by its number so that this file holds no invisible character. */
+const char = (code: number): string => String.fromCodePoint(code);
 
 function checkValidValues(
   object: { someProperty: any },
   values: any[],
-  validatorOptions?: ValidatorOptions
+  validatorOptions?: ValidatorOptions,
 ): Promise<any> {
   const promises = values.map(value => {
     object.someProperty = value;
@@ -222,7 +232,7 @@ function checkValidValues(
 function checkInvalidValues(
   object: { someProperty: any },
   values: any[],
-  validatorOptions?: ValidatorOptions
+  validatorOptions?: ValidatorOptions,
 ): Promise<any> {
   const promises = values.map(value => {
     object.someProperty = value;
@@ -239,16 +249,16 @@ function checkReturnedError(
   values: any[],
   validationType: string,
   message: string,
-  validatorOptions?: ValidatorOptions
+  validatorOptions?: ValidatorOptions,
 ): Promise<any> {
   const promises = values.map(value => {
     object.someProperty = value;
     return validate(object, validatorOptions).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].target).toBeUndefined();
-      expect(errors[0].property).toEqual('someProperty');
-      expect(errors[0].constraints).toEqual({ [validationType]: message });
-      expect(errors[0].value).toEqual(value);
+      expect(errors[0]?.target).toBeUndefined();
+      expect(errors[0]?.property).toEqual('someProperty');
+      expect(errors[0]?.constraints).toEqual({ [validationType]: message });
+      expect(errors[0]?.value).toEqual(value);
     });
   });
 
@@ -593,6 +603,16 @@ describe('IsLatitude', () => {
     expect(isLatitude(27.675509)).toBe(true);
     expect(isLatitude(91)).toBe(false);
   });
+
+  it('takes any finite number from -90 to 90, written with an exponent too', () => {
+    for (const value of [1e-7, -1e-7, 90, -90, 0, -0, 89.999999999]) expect(isLatitude(value)).toBe(true);
+    for (const value of [90.000001, -91, Infinity, -Infinity, Number.NaN]) expect(isLatitude(value)).toBe(false);
+  });
+
+  it('takes a string of decimal degrees alone, without the blanks and parentheses of a pair', () => {
+    for (const value of ['90', '-90.0', '+45.5', '0']) expect(isLatitude(value)).toBe(true);
+    for (const value of ['(45', '45)', ' 45', '45 ', '1e-7', '45,0', '']) expect(isLatitude(value)).toBe(false);
+  });
 });
 
 describe('IsLongitude', () => {
@@ -615,6 +635,16 @@ describe('IsLongitude', () => {
   it('takes a number as well as a string', () => {
     expect(isLongitude(85.2100893)).toBe(true);
     expect(isLongitude(181)).toBe(false);
+  });
+
+  it('takes any finite number from -180 to 180, written with an exponent too', () => {
+    for (const value of [1e-7, -1e-7, 180, -180, 0, 179.999999999]) expect(isLongitude(value)).toBe(true);
+    for (const value of [180.000001, -181, Infinity, Number.NaN]) expect(isLongitude(value)).toBe(false);
+  });
+
+  it('takes a string of decimal degrees alone, without the blanks and parentheses of a pair', () => {
+    for (const value of ['180', '-180.0', '+45.5', '0']) expect(isLongitude(value)).toBe(true);
+    for (const value of [' 45', '45)', '(45', '45 ', '1e-7', '0,45', '']) expect(isLongitude(value)).toBe(false);
   });
 });
 
@@ -904,7 +934,7 @@ describe('IsArray', () => {
   });
 
   it('should fail if method in validator said that its invalid', () => {
-    invalidValues.forEach(value => expect(isArray(value as any)).toBeFalsy());
+    invalidValues.forEach(value => expect(isArray(value)).toBeFalsy());
   });
 
   it('should return error object with proper data', () => {
@@ -1416,7 +1446,7 @@ describe('MinDate and MaxDate messages', () => {
     }
 
     const [error] = await validate(new Booking());
-    expect(error.constraints).toEqual({ minDate: 'start must not come before 2030-01-01T00:00:00.000Z' });
+    expect(error?.constraints).toEqual({ minDate: 'start must not come before 2030-01-01T00:00:00.000Z' });
   });
 
   it('write an invalid date as Invalid Date', () => {
@@ -2501,6 +2531,97 @@ describe('IsTaxId', () => {
     const validationType = 'isTaxId';
     const message = 'someProperty must be a Tax Identification Number';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('takes en-US as the locale when none is given, or an empty one', () => {
+    expect(isTaxId('01-1234567')).toBe(true);
+    expect(isTaxId('01-1234567', '')).toBe(true);
+    expect(isTaxId('00-1234567')).toBe(false);
+    expect(isTaxId('7501010010')).toBe(false);
+  });
+});
+
+describe('IsISIN', () => {
+  const validValues = ['US0378331005', 'AU0000XVGZA3', 'GB0002634946'];
+  const invalidValues = [null, undefined, 378331005, 'US0378331004', 'US037833100', 'us0378331005'];
+
+  class MyClass {
+    @IsISIN()
+    someProperty: string;
+  }
+
+  it('should not fail if validator.validate said that its valid', () => {
+    return checkValidValues(new MyClass(), validValues);
+  });
+
+  it('should fail if validator.validate said that its invalid', () => {
+    return checkInvalidValues(new MyClass(), invalidValues);
+  });
+
+  it('should answer as the decorator in the function', () => {
+    validValues.forEach(value => expect(isISIN(value)).toBe(true));
+    invalidValues.forEach(value => expect(isISIN(value)).toBe(false));
+  });
+
+  it('should return error object with proper data', () => {
+    const message = 'someProperty must be an ISIN (stock/security identifier)';
+    return checkReturnedError(new MyClass(), invalidValues, 'isIsin', message);
+  });
+});
+
+describe('IsMobilePhone', () => {
+  const validValues = ['3471234567', '+39 3471234567'];
+  const invalidValues = [null, undefined, 3471234567, '12345', '+1 415 555 2671'];
+
+  class MyClass {
+    @IsMobilePhone('it-IT')
+    someProperty: string;
+  }
+
+  it('should not fail if validator.validate said that its valid', () => {
+    return checkValidValues(new MyClass(), validValues);
+  });
+
+  it('should fail if validator.validate said that its invalid', () => {
+    return checkInvalidValues(new MyClass(), invalidValues);
+  });
+
+  it('should answer as the decorator in the function, and pass its options to validator.js', () => {
+    validValues.forEach(value => expect(isMobilePhone(value, 'it-IT')).toBe(true));
+    invalidValues.forEach(value => expect(isMobilePhone(value, 'it-IT')).toBe(false));
+    expect(isMobilePhone('+393471234567', undefined, { strictMode: true })).toBe(true);
+    expect(isMobilePhone('3471234567', undefined, { strictMode: true })).toBe(false);
+  });
+
+  it('should return error object with proper data', () => {
+    return checkReturnedError(new MyClass(), invalidValues, 'isMobilePhone', 'someProperty must be a phone number');
+  });
+});
+
+describe('IsPort', () => {
+  const validValues = ['0', '80', '8080', '65535'];
+  const invalidValues = [null, undefined, 8080, '65536', '-1', 'abc', '80.5'];
+
+  class MyClass {
+    @IsPort()
+    someProperty: string;
+  }
+
+  it('should not fail if validator.validate said that its valid', () => {
+    return checkValidValues(new MyClass(), validValues);
+  });
+
+  it('should fail if validator.validate said that its invalid', () => {
+    return checkInvalidValues(new MyClass(), invalidValues);
+  });
+
+  it('should answer as the decorator in the function', () => {
+    validValues.forEach(value => expect(isPort(value)).toBe(true));
+    invalidValues.forEach(value => expect(isPort(value)).toBe(false));
+  });
+
+  it('should return error object with proper data', () => {
+    return checkReturnedError(new MyClass(), invalidValues, 'isPort', 'someProperty must be a port');
   });
 });
 
@@ -3589,7 +3710,7 @@ describe('IsUrl', () => {
     'https://www.foobar.com/',
     'ftp://www.foobar.com/',
     'http://www.foobar.com/~foobar',
-    'http://user:pass@www.foobar.com/',
+    'http://user:pass@www.foobar.com/', // secretlint-disable-line -- a sample URL with credentials, not a secret
     'http://user:@www.foobar.com/',
     'http://127.0.0.1/',
     'http://10.0.0.0/',
@@ -3678,6 +3799,23 @@ describe('IsUrl', () => {
     const validationType = 'isUrl';
     const message = 'someProperty must be a URL address';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('rejects the URLs whose scheme hides before an at sign (GHSA-9965-vmph-33xx)', () => {
+    // validator.js before 13.15.20 found the scheme by '://' where browsers stop at ':', so it read these as the user
+    // of a URL of example.com, while a browser runs them as scripts.
+    const payloads = [
+      "javascript:alert(1);a=';@example.com/alert(1)'",
+      'JaVaScRiPt:alert(1)@example.com',
+      'javascript:alert(1)@example.com?q=safe',
+      'vbscript:msgbox("XSS")@example.com',
+    ];
+    return checkInvalidValues(new MyClass(), payloads);
+  });
+
+  it('rejects a scheme hidden before an at sign in percent-encoded form', () => {
+    // validator.js 13.15.22, the version that class-validator 0.15 required, still read it as a user name.
+    return checkInvalidValues(new MyClass(), ['javascript:%61%6c%65%72%74%28%31%29@example.com']);
   });
 });
 
@@ -4415,9 +4553,10 @@ describe('Length', () => {
   });
 
   it('should give a message, not a TypeError, for a missing value when the lower bound is null', () => {
-    // A project without strict null checks, such as these tests, can pass null as the lower bound.
+    // A project without strict null checks can pass null as the lower bound: the test does it on purpose, which the
+    // type of the parameter does not allow.
     class NoLowerBound {
-      @Length(null, constraint2)
+      @Length(null as any, constraint2)
       someProperty: string;
     }
 
@@ -4428,6 +4567,86 @@ describe('Length', () => {
       constraintToString(constraint2) +
       ' characters';
     return checkReturnedError(new NoLowerBound(), [undefined, null], 'isLength', message);
+  });
+
+  it('names the bound that the first failing item breaks with each, whatever the size of the collection', () => {
+    class Tags {
+      @Length(2, 3, { each: true })
+      tags: unknown;
+    }
+    const constraintsOf = (tags: unknown): unknown => validateSync(Object.assign(new Tags(), { tags }))[0]?.constraints;
+
+    expect(constraintsOf(['ab', 'abcdef'])).toEqual({
+      isLength: 'each value in tags must be shorter than or equal to 3 characters',
+    });
+    expect(constraintsOf(['abc', 'abc', 'abc', 'abc', 'a'])).toEqual({
+      isLength: 'each value in tags must be longer than or equal to 2 characters',
+    });
+    expect(constraintsOf(new Set(['abcd']))).toEqual({
+      isLength: 'each value in tags must be shorter than or equal to 3 characters',
+    });
+    expect(constraintsOf(new Map([['long', 'a']]))).toEqual({
+      isLength: 'each value in tags must be longer than or equal to 2 characters',
+    });
+  });
+
+  it('names both bounds for a value that is not a string, whatever its size', () => {
+    class Tags {
+      @Length(2, 3)
+      tags: unknown;
+    }
+    const constraintsOf = (tags: unknown): unknown => validateSync(Object.assign(new Tags(), { tags }))[0]?.constraints;
+    const both = { isLength: 'tags must be longer than or equal to 2 and shorter than or equal to 3 characters' };
+
+    expect(constraintsOf(['a'])).toEqual(both);
+    expect(constraintsOf(['a', 'b', 'c', 'd'])).toEqual(both);
+    expect(constraintsOf(42)).toEqual(both);
+    expect(constraintsOf(0)).toEqual(both);
+    expect(constraintsOf(false)).toEqual(both);
+    expect(constraintsOf(Number.NaN)).toEqual(both);
+  });
+
+  it('names the lower bound for a missing value', () => {
+    class Tags {
+      @Length(2, 3)
+      tags: unknown;
+    }
+    const constraintsOf = (tags: unknown): unknown => validateSync(Object.assign(new Tags(), { tags }))[0]?.constraints;
+    const tooShort = { isLength: 'tags must be longer than or equal to 2 characters' };
+
+    expect(constraintsOf(undefined)).toEqual(tooShort);
+    expect(constraintsOf(null)).toEqual(tooShort);
+  });
+
+  it('counts the characters of the message as the check does, a surrogate pair as one', () => {
+    class Reaction {
+      @Length(4, 6)
+      emoji: string;
+    }
+    const smile = char(0x1f600);
+    const constraintsOf = (emoji: string): unknown =>
+      validateSync(Object.assign(new Reaction(), { emoji }))[0]?.constraints;
+
+    // Three characters in six code units: too short, not out of the range.
+    expect(constraintsOf(smile.repeat(3))).toEqual({ isLength: 'emoji must be longer than or equal to 4 characters' });
+    expect(constraintsOf(smile.repeat(7))).toEqual({ isLength: 'emoji must be shorter than or equal to 6 characters' });
+  });
+
+  it('counts the variation selectors that follow another one (GHSA-vghf-hv5q-vc2g)', () => {
+    // validator.js before 13.15.22 left every variation selector out of the length, so that this string of 101
+    // characters had a length of 1.
+    const padded = 'a' + char(0xfe0f).repeat(100);
+    class Comment {
+      @Length(1, 5)
+      text: string;
+    }
+
+    expect(length(padded, 1, 5)).toBe(false);
+    expect(validateSync(Object.assign(new Comment(), { text: padded }))[0]?.constraints).toEqual({
+      isLength: 'text must be shorter than or equal to 5 characters',
+    });
+    // A character presented as an emoji by one selector still counts once.
+    expect(length(char(0x2764) + char(0xfe0f), 1, 1)).toBe(true);
   });
 });
 
@@ -4494,6 +4713,13 @@ describe('MaxLength', () => {
     const validationType = 'maxLength';
     const message = 'someProperty must be shorter than or equal to ' + constraintToString(constraint1) + ' characters';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('counts the variation selectors that follow another one (GHSA-vghf-hv5q-vc2g)', () => {
+    const padded = 'a' + char(0xfe0f).repeat(100);
+
+    expect(maxLength(padded, 5)).toBe(false);
+    return checkInvalidValues(new MyClass(), [padded]);
   });
 });
 
@@ -4598,19 +4824,28 @@ describe('IsMilitaryTime', () => {
     someProperty: string;
   }
 
-  it('should not fail for a valid time in the format HH:MM', () => {
-    const validValues = ['10:22', '12:03', '16:32', '23:59', '00:00'];
+  it('should not fail for a valid time in the format HH:MM or HHMM', () => {
+    const validValues = ['10:22', '12:03', '16:32', '23:59', '00:00', '0730', '2359'];
     return checkValidValues(new MyClass(), validValues);
   });
 
   it('should fail for invalid time format', () => {
-    const invalidValues = ['23:61', '25:00', '08:08 pm', '04:00am'];
+    const invalidValues = ['23:61', '25:00', '08:08 pm', '04:00am', '7:30', '730', '07:3'];
     return checkInvalidValues(new MyClass(), invalidValues);
   });
 
   it('should fail for invalid values', () => {
     const invalidValues = [undefined, null, '23:00 and invalid counterpart'];
     return checkInvalidValues(new MyClass(), invalidValues);
+  });
+
+  it('should return an error message that names both formats', () => {
+    return checkReturnedError(
+      new MyClass(),
+      ['7:30'],
+      'isMilitaryTime',
+      'someProperty must be a valid representation of military time in the format HH:MM or HHMM',
+    );
   });
 });
 
@@ -4633,6 +4868,22 @@ describe('IsTimeZone', () => {
   it('should fail for invalid values', () => {
     const invalidValues = [undefined, null, 'Asia-Kathmandu'];
     return checkInvalidValues(new MyClass(), invalidValues);
+  });
+
+  it('should fail for offsets from UTC, which Node.js 22 and later take as time zones without rules', () => {
+    const invalidValues = ['+01:00', '-0530', '+01', '-14:00', '+14', '+00:00', '-00:00', '0100', '01', '1', ''];
+    return checkInvalidValues(new MyClass(), invalidValues);
+  });
+
+  it('should fail for offsets written with U+2212 MINUS SIGN, which the runtime takes as offsets too', () => {
+    const invalidValues = ['\u221201:00', '\u22120530', '\u221214', '\u221200:00'];
+    return checkInvalidValues(new MyClass(), invalidValues);
+  });
+
+  it('matches the names whatever their case, and takes the aliases of the IANA database', () => {
+    for (const value of ['UTC', 'utc', 'europe/rome', 'EUROPE/ROME', 'Asia/Calcutta', 'Etc/GMT+1']) {
+      expect(isTimeZone(value)).toBe(true);
+    }
   });
 });
 
@@ -4688,7 +4939,9 @@ describe('isPhoneNumber', () => {
     ];
 
     class MyClass {
-      @IsPhoneNumber(null)
+      // A project without strict null checks can pass null for the region: the test does it on purpose, which the type
+      // of the parameter does not allow.
+      @IsPhoneNumber(null as any)
       someProperty: string;
     }
 
@@ -5250,7 +5503,7 @@ describe('ArrayUnique', () => {
 });
 
 describe('ArrayUnique with identifier', () => {
-  const identifier = o => o.name;
+  const identifier = (o: { name: unknown }) => o.name;
   const validValues = [
     ['world', 'hello', 'superman'],
     ['world', 'superman', 'hello'],
@@ -5290,6 +5543,11 @@ describe('ArrayUnique with identifier', () => {
     const validationType = 'arrayUnique';
     const message = "All someProperty's elements must be unique";
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('compares the null and undefined items themselves, without calling the identifier on them', () => {
+    expect(arrayUnique([{ name: 'a' }, null, undefined], identifier)).toBe(true);
+    expect(arrayUnique([{ name: 'a' }, null, null], identifier)).toBe(false);
   });
 });
 
@@ -5332,14 +5590,15 @@ describe('isInstance', () => {
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
 
-  // A class imported in a cycle can still be undefined when the decorator runs.
+  // A class imported in a cycle can still be undefined when the decorator runs. The tests pass undefined on purpose,
+  // which the type of the parameter does not allow.
   it('should return false, not undefined, for a class that is undefined', () => {
-    expect(isInstance(new MySubClass(), undefined)).toBe(false);
+    expect(isInstance(new MySubClass(), undefined as any)).toBe(false);
   });
 
   it('should say in the message that the class is undefined', () => {
     class Cyclic {
-      @IsInstance(undefined)
+      @IsInstance(undefined as any)
       someProperty: unknown;
     }
 

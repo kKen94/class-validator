@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isMobilePhoneValidator = /* @__PURE__ */ fromModule(isMobilePhoneValidatorModule);
 
+/**
+ * The name of the rule of `@IsMobilePhone()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_MOBILE_PHONE = 'isMobilePhone';
 
 /**
@@ -25,7 +28,7 @@ export const IS_MOBILE_PHONE = 'isMobilePhone';
 export function isMobilePhone(
   value: unknown,
   locale?: ValidatorJS.MobilePhoneLocale,
-  options?: ValidatorJS.IsMobilePhoneOptions
+  options?: ValidatorJS.IsMobilePhoneOptions,
 ): boolean {
   return typeof value === 'string' && isMobilePhoneValidator(value, locale, options);
 }
@@ -45,7 +48,7 @@ export function isMobilePhone(
 export function IsMobilePhone(
   locale?: ValidatorJS.MobilePhoneLocale,
   options?: ValidatorJS.IsMobilePhoneOptions,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsMobilePhone()',
@@ -57,6 +60,6 @@ export function IsMobilePhone(
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a phone number', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

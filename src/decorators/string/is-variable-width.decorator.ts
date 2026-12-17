@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isVariableWidthValidator = /* @__PURE__ */ fromModule(isVariableWidthValidatorModule);
 
+/**
+ * The name of the rule of `@IsVariableWidth()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_VARIABLE_WIDTH = 'isVariableWidth';
 
 /**
@@ -30,10 +33,10 @@ export function IsVariableWidth(validationOptions?: ValidationOptions): MemberDe
         validate: (value): boolean => isVariableWidth(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain a full-width and half-width characters',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

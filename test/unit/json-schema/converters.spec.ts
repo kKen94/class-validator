@@ -1,4 +1,4 @@
-import { ValidationMetadata } from '../../../src/metadata/validation-metadata';
+import { createValidationMetadata } from '../../../src/metadata/validation-metadata';
 import { ValidationTypes } from '../../../src/constants/validation-types.constant';
 import { isPort } from '../../../src';
 import { defaultConverters } from '../../../src/json-schema';
@@ -12,7 +12,7 @@ const context: SchemaConverterContext = { target: Target, schemaOf: () => ({}) }
 
 function convert(name: string, constraints: unknown[] = []): JsonSchema | undefined {
   const converter = defaultConverters[name];
-  const rule = new ValidationMetadata({
+  const rule = createValidationMetadata({
     type: ValidationTypes.CUSTOM_VALIDATION,
     name,
     target: Target,
@@ -77,8 +77,8 @@ describe('the default converters', () => {
     expect(convert('arrayNotContains')).toEqual({ type: 'array' });
     expect(convert('arrayMinSize')).toEqual({ type: 'array' });
     expect(convert('arrayMaxSize')).toEqual({ type: 'array' });
-    expect(convert('minDate')).toEqual({ type: 'string', anyOf: [{ format: 'date' }, { format: 'date-time' }] });
-    expect(convert('maxDate')).toEqual({ type: 'string', anyOf: [{ format: 'date' }, { format: 'date-time' }] });
+    expect(convert('minDate')).toEqual({ type: 'string', format: 'date-time' });
+    expect(convert('maxDate')).toEqual({ type: 'string', format: 'date-time' });
   });
 
   it('describe the bounds that are finite numbers only', () => {
@@ -94,7 +94,7 @@ describe('the default converters', () => {
     expect(convert('maxDate', [new Date(Number.NaN)])).not.toHaveProperty('description');
     expect(convert('maxDate', [new Date('2030-01-01T00:00:00Z')])).toHaveProperty(
       'description',
-      'On or before 2030-01-01T00:00:00.000Z.'
+      'On or before 2030-01-01T00:00:00.000Z.',
     );
   });
 

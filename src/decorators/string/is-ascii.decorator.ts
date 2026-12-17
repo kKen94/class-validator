@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isAsciiValidator = /* @__PURE__ */ fromModule(isAsciiValidatorModule);
 
+/**
+ * The name of the rule of `@IsAscii()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ASCII = 'isAscii';
 
 /**
@@ -30,10 +33,10 @@ export function IsAscii(validationOptions?: ValidationOptions): MemberDecorator 
         validate: (value): boolean => isAscii(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain only ASCII characters',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

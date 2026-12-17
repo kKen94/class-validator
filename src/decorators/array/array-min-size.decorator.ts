@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@ArrayMinSize()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const ARRAY_MIN_SIZE = 'arrayMinSize';
 
 /**
@@ -27,10 +30,10 @@ export function ArrayMinSize(min: number, validationOptions?: ValidationOptions)
         validate: (value): boolean => arrayMinSize(value, min),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain at least $constraint1 elements',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

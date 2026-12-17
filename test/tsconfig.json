@@ -1,5 +1,6 @@
 {
-  // The tests run in Jest as CommonJS, with the decorators of experimentalDecorators.
+  // The tests run in Jest as CommonJS, with the decorators of experimentalDecorators. They keep the strict settings of
+  // the library, but where a comment below says why.
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "module": "commonjs",
@@ -9,11 +10,15 @@
     "experimentalDecorators": true,
     // The JSON Schema generation reads the declared type of a property, which only this mode records.
     "emitDecoratorMetadata": true,
-    "strict": false,
-    "noUncheckedIndexedAccess": false,
+    // The classes of the tests declare their fields without initializers, as the validation classes of an application
+    // do: their values are assigned once the object exists, such as from the body of a request.
+    "strictPropertyInitialization": false,
+    // The tests of @IsEnum declare TypeScript enums, which this option forbids: the checks must handle the objects that
+    // the compiler builds for enums, with the reverse mapping of the numeric ones.
     "erasableSyntaxOnly": false,
-    "noImplicitReturns": false,
+    // The tests emit no declarations, which this option is for.
     "declaration": false,
+    "isolatedDeclarations": false,
     "noEmit": true,
     "rootDir": ".."
   },

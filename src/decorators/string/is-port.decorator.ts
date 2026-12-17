@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isPortValidator = /* @__PURE__ */ fromModule(isPortValidatorModule);
 
+/**
+ * The name of the rule of `@IsPort()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_PORT = 'isPort';
 
 /**
@@ -29,6 +32,6 @@ export function IsPort(validationOptions?: ValidationOptions): MemberDecorator {
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a port', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -5,7 +5,10 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import { buildMessage } from './validate-by.decorator.js';
 
-export const IS_DEFINED = ValidationTypes.IS_DEFINED;
+/**
+ * The name of the rule of `@IsDefined()`: the key of its failures in `ValidationError.constraints`.
+ */
+export const IS_DEFINED: 'isDefined' = ValidationTypes.IS_DEFINED;
 
 /**
  * Checks if value is defined (!== undefined, !== null).
@@ -26,11 +29,11 @@ export function IsDefined(validationOptions?: ValidationOptions): MemberDecorato
           validate: (value): boolean => isDefined(value),
           defaultMessage: buildMessage(
             eachPrefix => eachPrefix + '$property should not be null or undefined',
-            validationOptions
+            validationOptions,
           ),
         },
       },
-      validationOptions
+      validationOptions,
     ),
     // A type of its own makes the executor apply the rule even when skipMissingProperties skips the others.
     type: ValidationTypes.IS_DEFINED,

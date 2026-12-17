@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsBoolean()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_BOOLEAN = 'isBoolean';
 
 /**
@@ -26,6 +29,6 @@ export function IsBoolean(validationOptions?: ValidationOptions): MemberDecorato
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a boolean value', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

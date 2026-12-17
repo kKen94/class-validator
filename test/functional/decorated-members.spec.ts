@@ -35,8 +35,8 @@ describe('decorated members', () => {
       return Config;
     }).toThrow(
       new TypeError(
-        '@IsString() cannot decorate the static member version: only public instance properties are validated.'
-      )
+        '@IsString() cannot decorate the static member version: only public instance properties are validated.',
+      ),
     );
   });
 
@@ -51,8 +51,8 @@ describe('decorated members', () => {
       return Config;
     }).toThrow(
       new TypeError(
-        '@IsOptional() cannot decorate the symbol-named member Symbol(key): only public instance properties are validated.'
-      )
+        '@IsOptional() cannot decorate the symbol-named member Symbol(key): only public instance properties are validated.',
+      ),
     );
   });
 

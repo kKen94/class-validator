@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isPostalCodeValidator = /* @__PURE__ */ fromModule(isPostalCodeValidatorModule);
 
+/**
+ * The name of the rule of `@IsPostalCode()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_POSTAL_CODE = 'isPostalCode';
 
 /**
@@ -24,7 +27,7 @@ export function isPostalCode(value: unknown, locale: 'any' | ValidatorJS.PostalC
  */
 export function IsPostalCode(
   locale?: 'any' | ValidatorJS.PostalCodeLocale,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsPostalCode()',
@@ -36,6 +39,6 @@ export function IsPostalCode(
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a postal code', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

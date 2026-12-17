@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isFqdnValidator = /* @__PURE__ */ fromModule(isFqdnValidatorModule);
 
+/**
+ * The name of the rule of `@IsFQDN()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_FQDN = 'isFqdn';
 
 /**
@@ -32,10 +35,10 @@ export function IsFQDN(options?: ValidatorJS.IsFQDNOptions, validationOptions?: 
         validate: (value): boolean => isFQDN(value, options),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a valid domain name',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

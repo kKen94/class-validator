@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isISO6391Validator = /* @__PURE__ */ fromModule(isISO6391ValidatorModule);
 
+/**
+ * The name of the rule of `@IsISO6391()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ISO6391 = 'isISO6391';
 
 /**
@@ -28,10 +31,10 @@ export function IsISO6391(validationOptions?: ValidationOptions): MemberDecorato
         validate: (value): boolean => isISO6391(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a valid ISO 639-1 language code',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

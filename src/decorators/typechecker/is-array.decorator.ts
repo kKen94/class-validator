@@ -3,12 +3,15 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsArray()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ARRAY = 'isArray';
 
 /**
- * Checks if a given value is an array
+ * Checks if a given value is an array. It narrows the value to `unknown[]`, since nothing checks its items.
  */
-export function isArray<T = any>(value: unknown): value is T[] {
+export function isArray(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }
 
@@ -25,6 +28,6 @@ export function IsArray(validationOptions?: ValidationOptions): MemberDecorator 
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an array', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

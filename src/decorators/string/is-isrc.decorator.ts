@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isISRCValidator = /* @__PURE__ */ fromModule(isISRCValidatorModule);
 
+/**
+ * The name of the rule of `@IsISRC()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ISRC = 'isISRC';
 
 /**
@@ -31,6 +34,6 @@ export function IsISRC(validationOptions?: ValidationOptions): MemberDecorator {
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an ISRC', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

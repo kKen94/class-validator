@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isSemVerValidator = /* @__PURE__ */ fromModule(isSemVerValidatorModule);
 
+/**
+ * The name of the rule of `@IsSemVer()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_SEM_VER = 'isSemVer';
 
 /**
@@ -30,10 +33,10 @@ export function IsSemVer(validationOptions?: ValidationOptions): MemberDecorator
         validate: (value): boolean => isSemVer(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a Semantic Versioning Specification',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

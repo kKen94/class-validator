@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isIsinValidator = /* @__PURE__ */ fromModule(isIsinValidatorModule);
 
+/**
+ * The name of the rule of `@IsISIN()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_ISIN = 'isIsin';
 
 /**
@@ -30,10 +33,10 @@ export function IsISIN(validationOptions?: ValidationOptions): MemberDecorator {
         validate: (value): boolean => isISIN(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be an ISIN (stock/security identifier)',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

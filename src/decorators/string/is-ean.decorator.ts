@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isEANValidator = /* @__PURE__ */ fromModule(isEANValidatorModule);
 
+/**
+ * The name of the rule of `@IsEAN()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_EAN = 'isEAN';
 
 /**
@@ -30,10 +33,10 @@ export function IsEAN(validationOptions?: ValidationOptions): MemberDecorator {
         validate: (value): boolean => isEAN(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be an EAN (European Article Number)',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

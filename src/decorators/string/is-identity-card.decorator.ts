@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isIdentityCardValidator = /* @__PURE__ */ fromModule(isIdentityCardValidatorModule);
 
+/**
+ * The name of the rule of `@IsIdentityCard()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_IDENTITY_CARD = 'isIdentityCard';
 
 /**
@@ -28,7 +31,7 @@ export function isIdentityCard(value: unknown, locale: 'any' | ValidatorJS.Ident
  */
 export function IsIdentityCard(
   locale?: 'any' | ValidatorJS.IdentityCardLocale,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsIdentityCard()',
@@ -39,10 +42,10 @@ export function IsIdentityCard(
         validate: (value): boolean => isIdentityCard(value, locale),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a identity card number',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

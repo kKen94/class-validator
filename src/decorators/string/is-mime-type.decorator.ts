@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isMimeTypeValidator = /* @__PURE__ */ fromModule(isMimeTypeValidatorModule);
 
+/**
+ * The name of the rule of `@IsMimeType()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_MIME_TYPE = 'isMimeType';
 
 /**
@@ -30,10 +33,10 @@ export function IsMimeType(validationOptions?: ValidationOptions): MemberDecorat
         validate: (value): boolean => isMimeType(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be MIME type format',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -5,6 +5,9 @@ import { namedValidateBy } from '../../utils/decorator.util.js';
 import type * as ValidatorJS from 'validator';
 import { isISO8601 } from './is-iso8601.decorator.js';
 
+/**
+ * The name of the rule of `@IsDateString()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_DATE_STRING = 'isDateString';
 
 /**
@@ -19,7 +22,7 @@ export function isDateString(value: unknown, options?: ValidatorJS.IsISO8601Opti
  */
 export function IsDateString(
   options?: ValidatorJS.IsISO8601Options,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsDateString()',
@@ -30,10 +33,10 @@ export function IsDateString(
         validate: (value): boolean => isDateString(value, options),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a valid ISO 8601 date string',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

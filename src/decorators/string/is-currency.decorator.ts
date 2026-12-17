@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isCurrencyValidator = /* @__PURE__ */ fromModule(isCurrencyValidatorModule);
 
+/**
+ * The name of the rule of `@IsCurrency()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_CURRENCY = 'isCurrency';
 
 /**
@@ -24,7 +27,7 @@ export function isCurrency(value: unknown, options?: ValidatorJS.IsCurrencyOptio
  */
 export function IsCurrency(
   options?: ValidatorJS.IsCurrencyOptions,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsCurrency()',
@@ -36,6 +39,6 @@ export function IsCurrency(
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a currency', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

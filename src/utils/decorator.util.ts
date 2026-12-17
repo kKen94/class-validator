@@ -1,8 +1,9 @@
 import type { AnyClass } from '../interfaces/class-constructor.type.js';
 import { getMetadataStorage } from '../metadata/metadata-storage.js';
 import { addStandardEntry, type StandardEntry } from '../metadata/standard-metadata.js';
-import { ValidationMetadata } from '../metadata/validation-metadata.js';
+import { createValidationMetadata } from '../metadata/validation-metadata.js';
 import { customValidationArgs } from '../metadata/register-decorator.js';
+import { nextPlace, setPlace } from '../metadata/rule-places.js';
 import type { ValidateByOptions } from '../decorators/common/validate-by.decorator.js';
 import type { MemberDecorator } from '../interfaces/decorator-signatures.interface.js';
 import type { ValidationOptions } from '../interfaces/validation-options.interface.js';
@@ -16,7 +17,7 @@ export function isDecoratorContext(value: unknown): value is DecoratorContext {
 
 function rejectMember(decorator: string, member: string, name: string | symbol): never {
   throw new TypeError(
-    `${decorator} cannot decorate the ${member} ${String(name)}: only public instance properties are validated.`
+    `${decorator} cannot decorate the ${member} ${String(name)}: only public instance properties are validated.`,
   );
 }
 
@@ -41,7 +42,7 @@ export function getLegacyMember(
   decorator: string,
   target: unknown,
   key: unknown,
-  descriptor: unknown
+  descriptor: unknown,
 ): { target: AnyClass; propertyName: string } {
   if (key === undefined) throw new TypeError(`${decorator} cannot decorate a class.`);
   const name = key as string | symbol;
@@ -59,23 +60,27 @@ export function getLegacyMember(
  * decorated property; it runs when the decorator is applied, so that a misused constraint fails when the class is
  * defined. With `experimentalDecorators` the rule goes to the storage at once. A standard decorator runs before its
  * class exists, so the rule waits in the decorator metadata of the class, and the storage reads it from there the
- * first time it looks the class up.
+ * first time it looks the class up. Either way the rule takes the place among the rules of its property that the
+ * decorator took when it was made, which is the order the decorators are written in.
  */
 export function propertyDecorator(
   decorator: string,
-  build: (propertyName: string) => Omit<StandardEntry, 'propertyName'>
+  build: (propertyName: string) => Omit<StandardEntry, 'propertyName'>,
 ): MemberDecorator {
+  const place = nextPlace();
   const decorate = (target: unknown, key: unknown, descriptor?: unknown): void => {
     if (isDecoratorContext(key)) {
       const propertyName = getPropertyName(decorator, key);
-      addStandardEntry(decorator, key, { ...build(propertyName), propertyName });
+      addStandardEntry(decorator, key, { ...build(propertyName), propertyName }, place);
     } else {
       const member = getLegacyMember(decorator, target, key, descriptor);
-      getMetadataStorage().addValidationMetadata(new ValidationMetadata({ ...build(member.propertyName), ...member }));
+      const metadata = createValidationMetadata({ ...build(member.propertyName), ...member });
+      setPlace(metadata, place);
+      getMetadataStorage().addValidationMetadata(metadata);
     }
   };
   // One implementation serves both decorator implementations; the signatures say which arguments each passes.
-  return decorate as MemberDecorator;
+  return decorate;
 }
 
 /**
@@ -85,7 +90,7 @@ export function propertyDecorator(
 export function namedValidateBy(
   decorator: string,
   options: ValidateByOptions,
-  validationOptions: ValidationOptions | undefined
+  validationOptions: ValidationOptions | undefined,
 ): MemberDecorator {
   return propertyDecorator(decorator, () => customValidationArgs(options, validationOptions));
 }

@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const containsValidator = /* @__PURE__ */ fromModule(containsValidatorModule);
 
+/**
+ * The name of the rule of `@Contains()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const CONTAINS = 'contains';
 
 /**
@@ -31,10 +34,10 @@ export function Contains(seed: string, validationOptions?: ValidationOptions): M
         validate: (value): boolean => contains(value, seed),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain a $constraint1 string',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

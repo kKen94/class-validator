@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isLowercaseValidator = /* @__PURE__ */ fromModule(isLowercaseValidatorModule);
 
+/**
+ * The name of the rule of `@IsLowercase()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_LOWERCASE = 'isLowercase';
 
 /**
@@ -30,10 +33,10 @@ export function IsLowercase(validationOptions?: ValidationOptions): MemberDecora
         validate: (value): boolean => isLowercase(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a lowercase string',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

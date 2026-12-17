@@ -12,9 +12,11 @@ import {
   IsMobilePhone,
   IsMongoId,
   IsNotEmptyObject,
+  IsNullable,
   IsObject,
   IsOptional,
   IsString,
+  IsUndefinable,
   Length,
   MAX_LENGTH,
   MaxLength,
@@ -24,6 +26,9 @@ import {
 } from '../../../src';
 import type { ValidationArguments, ValidatorConstraintInterface } from '../../../src';
 import { JSONSchema, targetConstructorToSchema, validationMetadatasToSchemas } from '../../../src/json-schema';
+
+/** The dialect that the schemas of targetConstructorToSchema declare. */
+const DIALECT = 'https://json-schema.org/draft/2020-12/schema';
 
 const TAGS = {
   type: ['array', 'null'],
@@ -104,8 +109,45 @@ describe('JSON Schema generation', () => {
   });
 
   it('describes one class, with the classes it references in $defs', () => {
-    expect(targetConstructorToSchema(Post)).toEqual({ ...POST_SCHEMA, $defs: { User: USER_SCHEMA } });
-    expect(targetConstructorToSchema(User)).toEqual(USER_SCHEMA);
+    expect(targetConstructorToSchema(Post)).toEqual({ $schema: DIALECT, ...POST_SCHEMA, $defs: { User: USER_SCHEMA } });
+    expect(targetConstructorToSchema(User)).toEqual({ $schema: DIALECT, ...USER_SCHEMA });
+  });
+
+  it('declares JSON Schema 2020-12 at the root of the schema of one class, and nowhere else', () => {
+    const schema = targetConstructorToSchema(Post);
+
+    expect(schema.$schema).toBe(DIALECT);
+    expect(schema.$defs?.User?.$schema).toBeUndefined();
+    expect(Object.values(validationMetadatasToSchemas({ classes: [Post] })).map(each => each.$schema)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('lets a @JSONSchema of the class declare another dialect', () => {
+    @JSONSchema({ $schema: 'http://json-schema.org/draft-07/schema#' })
+    class Legacy {
+      @IsString() name: string;
+    }
+
+    expect(targetConstructorToSchema(Legacy).$schema).toBe('http://json-schema.org/draft-07/schema#');
+  });
+
+  it('accepts null with @IsNullable(), which keeps the property required, and a missing value with @IsUndefinable()', () => {
+    class Contact {
+      @IsNullable()
+      @IsString()
+      phone: string | null;
+
+      @IsUndefinable()
+      @IsString()
+      email?: string;
+    }
+
+    const schema = targetConstructorToSchema(Contact);
+
+    expect(schema.required).toEqual(['phone']);
+    expect(schema.properties).toEqual({ phone: { type: ['string', 'null'] }, email: { type: 'string' } });
   });
 
   it('names schemas and their references by the schemaNameField option', () => {
@@ -244,7 +286,7 @@ describe('JSON Schema generation', () => {
     }
 
     expect(
-      targetConstructorToSchema(Note, { additionalConverters: { [IS_STRING]: () => undefined } }).properties
+      targetConstructorToSchema(Note, { additionalConverters: { [IS_STRING]: () => undefined } }).properties,
     ).toEqual({ text: { type: 'string', maxLength: 5 } });
   });
 
@@ -361,7 +403,9 @@ describe('@JSONSchema', () => {
     const symbol = Symbol('symbol');
     expect(() => {
       class WithMethod {
-        // Standard decorators refuse a method at compile time, experimentalDecorators when the class is defined.
+        // Standard decorators refuse a method at compile time, experimentalDecorators when the class is defined: the
+        // cast lets the tests of standard decorators compile.
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- see above.
         @(JSONSchema({ title: 'Method' }) as any)
         method(): void {}
       }
@@ -519,6 +563,7 @@ describe('inherited rules', () => {
 
   it('describes a subclass without rules of its own, without the class schema of its parent', () => {
     expect(targetConstructorToSchema(Admin)).toEqual({
+      $schema: DIALECT,
       type: 'object',
       properties: PERSON_PROPERTIES,
       required: ['email', 'name', 'welcome'],

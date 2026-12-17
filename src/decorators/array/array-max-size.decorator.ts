@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@ArrayMaxSize()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const ARRAY_MAX_SIZE = 'arrayMaxSize';
 
 /**
@@ -27,10 +30,10 @@ export function ArrayMaxSize(max: number, validationOptions?: ValidationOptions)
         validate: (value): boolean => arrayMaxSize(value, max),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain no more than $constraint1 elements',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

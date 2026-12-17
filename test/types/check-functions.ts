@@ -2,12 +2,14 @@
 import {
   arrayContains,
   arrayNotContains,
+  isArray,
   IsIdentityCard,
   isIdentityCard,
   isInt,
   isLatLong,
   isLatitude,
   isLongitude,
+  isObject,
   IsPostalCode,
   isPostalCode,
   isURL,
@@ -15,8 +17,11 @@ import {
 } from '../../src/index.js';
 import * as root from '../../src/index.js';
 import { IS_PHONE_NUMBER, IsPhoneNumber, isPhoneNumber } from '../../src/phone/index.js';
+import type { Equal } from './equal.js';
 
 declare function expectType<T>(value: T): void;
+/** The type that a type guard narrows to. */
+type Guarded<F> = F extends (value: unknown) => value is infer T ? T : never;
 declare const input: unknown;
 
 // The check functions take a value of any type, as the validation passes them whatever a property holds.
@@ -36,6 +41,14 @@ expectType<boolean>(arrayNotContains(input, roles));
 
 // isInt narrows to the primitive number, which arithmetic takes.
 if (isInt(input)) expectType<number>(input + 1);
+
+// isObject and isArray narrow to what they check, and no further: the properties and the items stay unknown.
+export const objectNarrows: Equal<Guarded<typeof isObject>, object> = true;
+export const arrayNarrows: Equal<Guarded<typeof isArray>, unknown[]> = true;
+// @ts-expect-error: isObject takes no type parameter: a cast states the type of the properties.
+isObject<{ name: string }>(input);
+// @ts-expect-error: isArray takes no type parameter: a check of the items types them.
+isArray<string>(input);
 
 // The identity card and postal code checks take 'any' locale, which they also use when none is given.
 expectType<boolean>(isIdentityCard(input, 'any'));

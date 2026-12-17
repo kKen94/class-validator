@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isLengthValidator = /* @__PURE__ */ fromModule(isLengthValidatorModule);
 
+/**
+ * The name of the rule of `@MaxLength()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const MAX_LENGTH = 'maxLength';
 
 /**
@@ -31,10 +34,10 @@ export function MaxLength(max: number, validationOptions?: ValidationOptions): M
         validate: (value): boolean => maxLength(value, max),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be shorter than or equal to $constraint1 characters',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -1,9 +1,16 @@
 // @ts-check
-import { defineConfig } from 'eslint/config';
-import tseslint from 'typescript-eslint';
+import { join } from 'node:path';
+import js from '@eslint/js';
+import { defineConfig, includeIgnoreFile } from 'eslint/config';
 import jest from 'eslint-plugin-jest';
+import tseslint from 'typescript-eslint';
 
 export default defineConfig(
+  // The base, the same in class-transformer, class-validator and routing-controllers, down to the blocks of this
+  // repository.
+  // The files git ignores, such as the builds and the coverage, as Prettier does.
+  includeIgnoreFile(join(import.meta.dirname, '.gitignore')),
+  js.configs.recommended,
   {
     files: ['**/*.ts'],
     languageOptions: {
@@ -16,32 +23,6 @@ export default defineConfig(
   {
     files: ['src/**/*.ts'],
     extends: [tseslint.configs.strictTypeChecked, tseslint.configs.stylisticTypeChecked],
-  },
-  {
-    // These public types keep any where they hand a value of the user's own shape to the user's code: the value and
-    // the constraints a validator receives, the object and the value a condition receives, the context of a rule, the
-    // value and the contexts an error carries, the items of an array that isArray narrows and that the ArrayUnique
-    // identifier receives. With unknown, every validator, condition and error handler would need a cast.
-    files: [
-      'src/interfaces/validation-options.interface.ts',
-      'src/decorators/array/array-unique.decorator.ts',
-      'src/decorators/common/validate-if.decorator.ts',
-      'src/decorators/typechecker/is-array.decorator.ts',
-      'src/metadata/validation-metadata.ts',
-      'src/interfaces/validation-arguments.interface.ts',
-      'src/validation/validation-error.ts',
-      'src/interfaces/validator-constraint.interface.ts',
-    ],
-    rules: {
-      '@typescript-eslint/no-explicit-any': 'off',
-    },
-  },
-  {
-    // isObject keeps the type parameter it had in 0.15, so that calls passing one explicitly still compile.
-    files: ['src/decorators/typechecker/is-object.decorator.ts'],
-    rules: {
-      '@typescript-eslint/no-unnecessary-type-parameters': 'off',
-    },
   },
   {
     files: ['test/**/*.ts'],
@@ -57,6 +38,25 @@ export default defineConfig(
     },
   },
   {
+    // The scripts, the benchmark and the configuration files, in JavaScript. scripts/tsconfig.json type-checks them,
+    // and the compiler reports the names that are not defined, as it does in the TypeScript files.
+    files: ['*.{js,mjs,cjs}', 'scripts/**/*.{js,mjs,cjs}', 'bench/**/*.{js,mjs,cjs}'],
+    rules: {
+      'no-undef': 'off',
+    },
+  },
+  {
+    // A longer file or function is split into parts that each do one thing. Blank lines and comments do not count. The
+    // tests are left out: a spec gathers the cases of one subject, and a test reads best in one piece.
+    ignores: ['test/**'],
+    rules: {
+      'max-lines': ['error', { max: 400, skipBlankLines: true, skipComments: true }],
+      'max-lines-per-function': ['error', { max: 50, skipBlankLines: true, skipComments: true }],
+    },
+  },
+
+  // The blocks of class-validator.
+  {
     // The tests of the built-in checks assert through these helpers, which call expect on every value they validate.
     files: ['test/functional/validation-functions-and-decorators.spec.ts'],
     rules: {
@@ -65,5 +65,12 @@ export default defineConfig(
         { assertFunctionNames: ['expect', 'checkValidValues', 'checkInvalidValues', 'checkReturnedError'] },
       ],
     },
-  }
+  },
+  {
+    // The property tests assert through fast-check, whose assert throws with the value that fails.
+    files: ['test/unit/validator-properties.spec.ts'],
+    rules: {
+      'jest/expect-expect': ['warn', { assertFunctionNames: ['expect', 'fc.assert'] }],
+    },
+  },
 );

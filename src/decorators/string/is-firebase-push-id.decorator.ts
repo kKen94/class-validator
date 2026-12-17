@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsFirebasePushId()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_FIREBASE_PUSH_ID = 'IsFirebasePushId';
 
 /**
@@ -27,10 +30,10 @@ export function IsFirebasePushId(validationOptions?: ValidationOptions): MemberD
         validate: (value): boolean => isFirebasePushId(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a Firebase Push Id',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

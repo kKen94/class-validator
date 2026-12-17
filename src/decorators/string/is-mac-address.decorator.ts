@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isMacAddressValidator = /* @__PURE__ */ fromModule(isMacAddressValidatorModule);
 
+/**
+ * The name of the rule of `@IsMACAddress()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_MAC_ADDRESS = 'isMacAddress';
 
 /**
@@ -24,7 +27,7 @@ export function isMACAddress(value: unknown, options?: ValidatorJS.IsMACAddressO
  */
 export function IsMACAddress(
   options?: ValidatorJS.IsMACAddressOptions,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsMACAddress()',
@@ -36,6 +39,6 @@ export function IsMACAddress(
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a MAC Address', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

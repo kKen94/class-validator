@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isHexadecimalValidator = /* @__PURE__ */ fromModule(isHexadecimalValidatorModule);
 
+/**
+ * The name of the rule of `@IsHexadecimal()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_HEXADECIMAL = 'isHexadecimal';
 
 /**
@@ -30,10 +33,10 @@ export function IsHexadecimal(validationOptions?: ValidationOptions): MemberDeco
         validate: (value): boolean => isHexadecimal(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a hexadecimal number',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

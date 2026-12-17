@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsNegative()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_NEGATIVE = 'isNegative';
 
 /**
@@ -24,10 +27,10 @@ export function IsNegative(validationOptions?: ValidationOptions): MemberDecorat
         validate: (value): boolean => isNegative(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a negative number',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

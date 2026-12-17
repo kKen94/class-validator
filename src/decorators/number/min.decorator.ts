@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@Min()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const MIN = 'min';
 
 /**
@@ -25,10 +28,10 @@ export function Min(minValue: number, validationOptions?: ValidationOptions): Me
         validate: (value): boolean => min(value, minValue),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must not be less than $constraint1',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -1,0 +1,14 @@
+{
+  // Type tests with the standard decorators of TypeScript 5.2 and later, the default without experimentalDecorators:
+  // the files of test/types, which test/types compiles with experimentalDecorators, and those of this folder, which
+  // check what only standard decorators refuse or allow. Nothing runs these files.
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    // The tests emit no declarations, which this option is for.
+    "declaration": false,
+    "isolatedDeclarations": false,
+    "noEmit": true,
+    "rootDir": "../../.."
+  },
+  "include": ["../*.ts", "./*.ts"]
+}

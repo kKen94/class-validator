@@ -19,7 +19,7 @@ class IsFreeName implements ValidatorConstraintInterface {
   }
 
   defaultMessage(args: ValidationArguments): string {
-    return `${args.value} is taken`;
+    return `${String(args.value)} is taken`;
   }
 }
 
@@ -57,7 +57,7 @@ class TypeDiLikeContainer {
 class NestLikeApplicationContext {
   constructor(private readonly providers: Map<unknown, unknown>) {}
 
-  get<TInput = any, TResult = TInput>(typeOrToken: (new (...args: any[]) => TInput) | string | symbol): TResult {
+  get<TInput = any, TResult = TInput>(typeOrToken: (new (...args: never[]) => TInput) | string | symbol): TResult {
     if (!this.providers.has(typeOrToken)) {
       const name = typeof typeOrToken === 'function' ? typeOrToken.name : String(typeOrToken);
       throw new Error(`Nest could not find ${name} element`);
@@ -103,7 +103,9 @@ describe('useContainer', () => {
     useContainer({ get: () => undefined });
     expect(errorsOf('root')).toEqual([{ isFreeName: 'root is taken' }]);
 
-    useContainer({ get: () => null });
+    // A container written without types can return null: the test does it on purpose, which the type of get does not
+    // allow.
+    useContainer({ get: () => null as any });
     expect(errorsOf('root')).toEqual([{ isFreeName: 'root is taken' }]);
   });
 

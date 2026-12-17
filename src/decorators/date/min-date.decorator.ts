@@ -4,6 +4,9 @@ import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import { constraintToString } from '../../utils/validation.util.js';
 
+/**
+ * The name of the rule of `@MinDate()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const MIN_DATE = 'minDate';
 
 /**
@@ -31,6 +34,6 @@ export function MinDate(date: Date | (() => Date), validationOptions?: Validatio
         }, validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

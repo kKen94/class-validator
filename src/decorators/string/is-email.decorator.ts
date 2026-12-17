@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isEmailValidator = /* @__PURE__ */ fromModule(isEmailValidatorModule);
 
+/**
+ * The name of the rule of `@IsEmail()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_EMAIL = 'isEmail';
 
 /**
@@ -33,6 +36,6 @@ export function IsEmail(options?: ValidatorJS.IsEmailOptions, validationOptions?
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an email', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

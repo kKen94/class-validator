@@ -105,11 +105,11 @@ describe('intersect', () => {
     expect(
       intersect(
         { properties: { a: { type: 'string' }, b: { type: 'number' } } },
-        { properties: { b: { type: 'integer' }, c: {} } }
-      )
+        { properties: { b: { type: 'integer' }, c: {} } },
+      ),
     ).toEqual({ properties: { a: { type: 'string' }, b: { type: 'integer' }, c: {} } });
     expect(
-      intersect({ patternProperties: { '^a': { minLength: 1 } } }, { patternProperties: { '^a': { maxLength: 3 } } })
+      intersect({ patternProperties: { '^a': { minLength: 1 } } }, { patternProperties: { '^a': { maxLength: 3 } } }),
     ).toEqual({ patternProperties: { '^a': { minLength: 1, maxLength: 3 } } });
   });
 
@@ -130,8 +130,8 @@ describe('intersect', () => {
     expect(
       intersect(
         { allOf: [{ pattern: 'a' }], not: { const: 1 } },
-        { allOf: [{ pattern: 'a' }, { pattern: 'b' }], not: { const: 2 } }
-      )
+        { allOf: [{ pattern: 'a' }, { pattern: 'b' }], not: { const: 2 } },
+      ),
     ).toEqual({ not: { const: 1 }, allOf: [{ pattern: 'a' }, { pattern: 'b' }, { not: { const: 2 } }] });
     expect(intersect({ allOf: 'invalid' } as never, { allOf: 'invalid' } as never)).toEqual({});
   });
@@ -162,7 +162,7 @@ describe('override', () => {
     const examples = [{ name: 'Ada' }];
     const result = override(
       { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], examples: [] },
-      { properties: { name: { maxLength: 3 } }, required: ['age'], examples }
+      { properties: { name: { maxLength: 3 } }, required: ['age'], examples },
     );
     expect(result).toEqual({
       type: 'object',

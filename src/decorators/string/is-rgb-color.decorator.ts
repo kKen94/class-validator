@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isRgbColorValidator = /* @__PURE__ */ fromModule(isRgbColorValidatorModule);
 
+/**
+ * The name of the rule of `@IsRgbColor()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_RGB_COLOR = 'isRgbColor';
 
 /**
@@ -39,6 +42,6 @@ export function IsRgbColor(includePercentValues?: boolean, validationOptions?: V
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be RGB color', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

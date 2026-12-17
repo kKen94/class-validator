@@ -4,6 +4,9 @@ import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import { isObject } from '../typechecker/is-object.decorator.js';
 
+/**
+ * The name of the rule of `@IsNotEmptyObject()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_NOT_EMPTY_OBJECT = 'isNotEmptyObject';
 
 /**
@@ -30,7 +33,7 @@ export function isNotEmptyObject(value: unknown, options?: { nullable?: boolean 
  */
 export function IsNotEmptyObject(
   options?: { nullable?: boolean },
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsNotEmptyObject()',
@@ -41,10 +44,10 @@ export function IsNotEmptyObject(
         validate: (value): boolean => isNotEmptyObject(value, options),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a non-empty object',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

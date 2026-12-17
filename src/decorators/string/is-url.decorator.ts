@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isUrlValidator = /* @__PURE__ */ fromModule(isUrlValidatorModule);
 
+/**
+ * The name of the rule of `@IsUrl()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_URL = 'isUrl';
 
 /**
@@ -33,6 +36,6 @@ export function IsUrl(options?: ValidatorJS.IsURLOptions, validationOptions?: Va
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a URL address', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

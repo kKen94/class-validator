@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isJwtValidator = /* @__PURE__ */ fromModule(isJwtValidatorModule);
 
+/**
+ * The name of the rule of `@IsJWT()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_JWT = 'isJwt';
 
 /**
@@ -31,6 +34,6 @@ export function IsJWT(validationOptions?: ValidationOptions): MemberDecorator {
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a jwt string', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from './validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsEmpty()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_EMPTY = 'isEmpty';
 
 /**
@@ -25,6 +28,6 @@ export function IsEmpty(validationOptions?: ValidationOptions): MemberDecorator 
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be empty', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

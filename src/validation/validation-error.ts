@@ -1,3 +1,4 @@
+import { escapeControlCharacters, isIdentifier, quoteName } from '../utils/printable-text.util.js';
 import { isSharedInstance, nameSharedClass } from '../utils/shared-class.util.js';
 
 /**
@@ -33,11 +34,11 @@ export class ValidationError {
   property = '';
 
   /**
-   * Value that haven't pass a validation.
+   * Value that haven't pass a validation. It comes from the validated object, and may be of any type.
    *
    * OPTIONAL - configurable via the ValidatorOptions.validationError.value option
    */
-  declare value?: any;
+  declare value?: unknown;
 
   /**
    * Constraints that failed validation with error messages.
@@ -49,13 +50,16 @@ export class ValidationError {
    */
   declare children?: ValidationError[];
 
-  /*
-   * A transient set of data passed through to the validation result for response mapping
+  /**
+   * The `context` option of each failed rule that has one, under the key of the rule, as in `constraints`.
    */
-  declare contexts?: Record<string, any>;
+  declare contexts?: Record<string, unknown>;
 
   /**
-   * Describes the error and the errors nested in it, one failed property per line.
+   * Describes the error and the errors nested in it, one failed property per line: its failed constraints, then the
+   * failures nested in it. A path writes array indexes as `[0]`, and the names that are not identifiers quoted, as
+   * `["a b"]`; the control characters of names and messages are escaped, so that the input cannot forge a line or a
+   * color of a log.
    *
    * @param options.decorate wraps the property names and the constraints in ANSI codes that make them bold
    * @param options.showConstraintMessages lists the messages of the constraints instead of their names
@@ -68,9 +72,8 @@ export class ValidationError {
     // A target made by Object.create(null) has no constructor.
     const className = (this.target as { constructor?: { name?: string } } | undefined)?.constructor?.name;
     return (
-      `An instance of ${bold(className ?? 'an object', format)} has failed the validation:\n` +
-      (this.constraints ? failedConstraints(this, this.property, format) : '') +
-      (this.children ?? []).map(child => nestedFailures(child, this.property, format)).join('')
+      `An instance of ${bold(escapeControlCharacters(className ?? 'an object'), format)} has failed the validation:\n` +
+      failures(this, pathOf('', this.property), format)
     );
   }
 }
@@ -83,26 +86,37 @@ interface Format {
   readonly showConstraintMessages: boolean;
 }
 
+/** An array index: the property of an item of an array or a Set. */
+const ARRAY_INDEX = /^(?:0|[1-9]\d*)$/;
+
 function bold(text: string, format: Format): string {
   return format.decorate ? `\x1b[1m${text}\x1b[22m` : text;
 }
 
-function failedConstraints(error: ValidationError, path: string, format: Format): string {
-  const constraints = error.constraints ?? {};
-  const list = (format.showConstraintMessages ? Object.values(constraints) : Object.keys(constraints)).join(', ');
-  return ` - property ${bold(path, format)} has failed the following constraints: ${bold(list, format)} \n`;
+/**
+ * The path of a property under the path of its parent. An error whose property is empty, of an unknown nested value or
+ * of a rule of `@ValidateObject()`, is about the parent path itself.
+ */
+function pathOf(parentPath: string, property: string): string {
+  if (property === '') return parentPath;
+  if (parentPath === '') return quoteName(property);
+  if (isIdentifier(property)) return `${parentPath}.${property}`;
+  return ARRAY_INDEX.test(property) ? `${parentPath}[${property}]` : `${parentPath}[${quoteName(property)}]`;
 }
 
 /**
- * The lines of an error nested under the given path. Array indexes read as `[0]`; the error of an unknown nested
- * value, whose property is empty, is about the parent path itself.
+ * The lines of an error: its failed constraints, if any, then those of the errors nested in it.
  */
-function nestedFailures(error: ValidationError, parentPath: string, format: Format): string {
-  let property = error.property;
-  if (property !== '') {
-    property = Number.isInteger(Number(property)) ? `[${property}]` : `${parentPath ? '.' : ''}${property}`;
-  }
-  const path = parentPath + property;
-  if (error.constraints) return failedConstraints(error, path, format);
-  return (error.children ?? []).map(child => nestedFailures(child, path, format)).join('');
+function failures(error: ValidationError, path: string, format: Format): string {
+  const constraints = error.constraints ?? {};
+  const names = format.showConstraintMessages ? Object.values(constraints) : Object.keys(constraints);
+  // At the root, an error with an empty property is about the object itself: a rule of @ValidateObject(), or an
+  // unknown value.
+  const subject = path === '' ? 'the object' : `property ${bold(path, format)}`;
+  const line =
+    names.length > 0
+      ? ` - ${subject} has failed the following constraints: ` +
+        `${bold(names.map(escapeControlCharacters).join(', '), format)} \n`
+      : '';
+  return line + (error.children ?? []).map(child => failures(child, pathOf(path, child.property), format)).join('');
 }

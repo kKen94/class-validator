@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isBICValidator = /* @__PURE__ */ fromModule(isBICValidatorModule);
 
+/**
+ * The name of the rule of `@IsBIC()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_BIC = 'isBIC';
 
 /**
@@ -30,10 +33,10 @@ export function IsBIC(validationOptions?: ValidationOptions): MemberDecorator {
         validate: (value): boolean => isBIC(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be a BIC or SWIFT code',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

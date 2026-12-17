@@ -8,6 +8,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isNumericValidator = /* @__PURE__ */ fromModule(isNumericValidatorModule);
 
+/**
+ * The name of the rule of `@IsNumberString()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_NUMBER_STRING = 'isNumberString';
 
 /**
@@ -24,7 +27,7 @@ export function isNumberString(value: unknown, options?: ValidatorJS.IsNumericOp
  */
 export function IsNumberString(
   options?: ValidatorJS.IsNumericOptions,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsNumberString()',
@@ -36,6 +39,6 @@ export function IsNumberString(
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a number string', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

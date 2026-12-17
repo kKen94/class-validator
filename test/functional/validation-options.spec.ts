@@ -19,6 +19,7 @@ import {
   ValidationOptions,
   ValidatorConstraintInterface,
   validate,
+  validateSync,
 } from '../../src';
 
 describe('message', () => {
@@ -31,11 +32,10 @@ describe('message', () => {
     }
 
     const model = new MyClass();
-    // TODO: Why is this commented out?
-    // model.someProperty = "hell no world";
+    model.someProperty = 'hell no world';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({ contains: 'String is not valid. You string must contain a hello word' });
+      expect(errors[0]?.constraints).toEqual({ contains: 'String is not valid. You string must contain a hello word' });
     });
   });
 
@@ -51,20 +51,37 @@ describe('message', () => {
     model.someProperty = 'hell no world';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({
+      expect(errors[0]?.constraints).toEqual({
         contains: 'hell no world is not valid. You string must contain a hello word',
       });
+    });
+  });
+
+  it('quotes a property name that is not an identifier, and escapes the control characters of a value', () => {
+    class Order {
+      @Contains('hello')
+      'first name' = 'x';
+
+      @Contains('hello', { message: '$value is not valid' })
+      note = `a${String.fromCodePoint(0x0a)}b`;
+    }
+
+    return validate(new Order()).then(errors => {
+      expect(errors.map(error => [error.property, error.constraints])).toEqual([
+        ['first name', { contains: '"first name" must contain a hello string' }],
+        ['note', { contains: 'a\\nb is not valid' }],
+      ]);
     });
   });
 
   it('$value token should be replaced in a custom message with a string', () => {
     class MyClass {
       @MinLength(2, {
-        message: args => {
-          if (args.value.length < 2) {
-            return '$value is too short, minimum length is $constraint1 characters $property';
-          }
-        },
+        // The library builds the message only for a value that fails the rule.
+        message: args =>
+          String(args.value).length < 2
+            ? '$value is too short, minimum length is $constraint1 characters $property'
+            : '',
       })
       name: string;
     }
@@ -73,7 +90,7 @@ describe('message', () => {
     model.name = '';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({ minLength: ' is too short, minimum length is 2 characters name' });
+      expect(errors[0]?.constraints).toEqual({ minLength: ' is too short, minimum length is 2 characters name' });
     });
   });
 
@@ -87,7 +104,7 @@ describe('message', () => {
     model.val = 101;
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({
+      expect(errors[0]?.constraints).toEqual({
         max: 'Maximum value is 100, but actual is 101',
       });
     });
@@ -103,10 +120,25 @@ describe('message', () => {
     model.val = false;
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({
+      expect(errors[0]?.constraints).toEqual({
         equals: 'Value must be true, but actual is false',
       });
     });
+  });
+
+  it('$value token stays as written for a value that is not a string, a number or a boolean', () => {
+    class MyClass {
+      @Equals(true, { message: '$value is not true' })
+      val: unknown = ['a'];
+
+      @Equals(true, { message: '$value is not true either' })
+      other: unknown = null;
+    }
+
+    expect(validateSync(new MyClass()).map(error => error.constraints)).toEqual([
+      { equals: '$value is not true' },
+      { equals: '$value is not true either' },
+    ]);
   });
 
   it('$constraint1 token should be replaced in a custom message', () => {
@@ -121,7 +153,7 @@ describe('message', () => {
     model.someProperty = 'hell no world';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({ contains: 'String is not valid. You string must contain a hello word' });
+      expect(errors[0]?.constraints).toEqual({ contains: 'String is not valid. You string must contain a hello word' });
     });
   });
 
@@ -137,7 +169,7 @@ describe('message', () => {
     model.someProperty = 'hell no world';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({ contains: 'MyClass is not valid.' });
+      expect(errors[0]?.constraints).toEqual({ contains: 'MyClass is not valid.' });
     });
   });
 
@@ -153,7 +185,7 @@ describe('message', () => {
     model.someProperty = 'hell no world';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({ contains: 'someProperty is not valid.' });
+      expect(errors[0]?.constraints).toEqual({ contains: 'someProperty is not valid.' });
     });
   });
 
@@ -169,7 +201,7 @@ describe('message', () => {
     model.someProperty = 'hell no world';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].constraints).toEqual({
+      expect(errors[0]?.constraints).toEqual({
         contains: 'MyClass#someProperty is not valid: hell no world must contain a hello word',
       });
     });
@@ -182,7 +214,7 @@ describe('message', () => {
     }
 
     return validate(new MyClass()).then(errors => {
-      expect(errors[0].constraints).toEqual({ minLength: 'got "a$&b"' });
+      expect(errors[0]?.constraints).toEqual({ minLength: 'got "a$&b"' });
     });
   });
 
@@ -193,7 +225,7 @@ describe('message', () => {
     }
 
     return validate(new MyClass()).then(errors => {
-      expect(errors[0].constraints).toEqual({ minLength: 'value "$property" too short' });
+      expect(errors[0]?.constraints).toEqual({ minLength: 'value "$property" too short' });
     });
   });
 
@@ -211,7 +243,7 @@ describe('message', () => {
     });
 
     return validate(new MyClass()).then(errors => {
-      expect(errors[0].constraints).toEqual({ never: 'first and tenth, not $constraint11' });
+      expect(errors[0]?.constraints).toEqual({ never: 'first and tenth, not $constraint11' });
     });
   });
 });
@@ -230,10 +262,10 @@ describe('each', () => {
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
 
@@ -278,10 +310,10 @@ describe('each', () => {
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ customContainsHelloConstraint: '' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ customContainsHelloConstraint: '' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
 
@@ -305,10 +337,10 @@ describe('each', () => {
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
 
@@ -332,10 +364,10 @@ describe('each', () => {
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ customMixedContainsHelloConstraint: '' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ customMixedContainsHelloConstraint: '' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
   });
@@ -359,10 +391,10 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
 
@@ -413,10 +445,10 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ customContainsHelloConstraint: '' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ customContainsHelloConstraint: '' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
 
@@ -446,10 +478,10 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
 
@@ -479,10 +511,10 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ customMixedContainsHelloConstraint: '' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ customMixedContainsHelloConstraint: '' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
   });
@@ -506,10 +538,10 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
 
@@ -564,10 +596,10 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ customContainsHelloConstraint: '' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ customContainsHelloConstraint: '' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
 
@@ -597,10 +629,10 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
 
@@ -630,22 +662,22 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints).toEqual({ customMixedContainsHelloConstraint: '' });
-        expect(errors[0].value).toEqual(model.someProperty);
-        expect(errors[0].target).toBeUndefined();
-        expect(errors[0].property).toEqual('someProperty');
+        expect(errors[0]?.constraints).toEqual({ customMixedContainsHelloConstraint: '' });
+        expect(errors[0]?.value).toEqual(model.someProperty);
+        expect(errors[0]?.target).toBeUndefined();
+        expect(errors[0]?.property).toEqual('someProperty');
       });
     });
   });
 });
 
 describe('groups', () => {
-  function expectTitleContains(error: ValidationError): void {
-    expect(error.constraints).toEqual({ contains: 'title must contain a hello string' });
+  function expectTitleContains(error: ValidationError | undefined): void {
+    expect(error?.constraints).toEqual({ contains: 'title must contain a hello string' });
   }
 
-  function expectTextContains(error: ValidationError): void {
-    expect(error.constraints).toEqual({ contains: 'text must contain a bye string' });
+  function expectTextContains(error: ValidationError | undefined): void {
+    expect(error?.constraints).toEqual({ contains: 'text must contain a bye string' });
   }
 
   class MyClass {
@@ -762,9 +794,9 @@ describe('groups', () => {
     });
   });
 
+  // Without groups, every rule applies, those with groups included; strictGroups leaves those out.
   describe('should validate all if no group is given', () => {
     it('with valid title', () => {
-      // todo: all or without? what is better expected behaviour?
       return validate(validTitle).then(errors => {
         expect(errors.length).toEqual(1);
         expectTextContains(errors[0]);
@@ -772,7 +804,6 @@ describe('groups', () => {
     });
 
     it('with valid text', () => {
-      // todo: all or without? what is better expected behaviour?
       return validate(validText).then(errors => {
         expect(errors.length).toEqual(1);
         expectTitleContains(errors[0]);
@@ -780,14 +811,12 @@ describe('groups', () => {
     });
 
     it('with both valid', () => {
-      // todo: all or without? what is better expected behaviour?
       return validate(validBoth).then(errors => {
         expect(errors.length).toEqual(0);
       });
     });
 
     it('with none valid', () => {
-      // todo: all or without? what is better expected behaviour?
       return validate(validNone).then(errors => {
         expect(errors.length).toEqual(2);
         expectTitleContains(errors[0]);
@@ -833,8 +862,8 @@ describe('groups', () => {
       title: string;
     }
 
-    function expectTitleMatches(error: ValidationError): void {
-      expect(error.constraints).toEqual({ matches: 'title must match /.*stranger.*/ regular expression' });
+    function expectTitleMatches(error: ValidationError | undefined): void {
+      expect(error?.constraints).toEqual({ matches: 'title must match /.*stranger.*/ regular expression' });
     }
 
     const validContains = new MyClass();
@@ -929,7 +958,7 @@ describe('groups', () => {
       it('with valid none', () => {
         return validate(validNone, { groups: ['contains', 'matches'] }).then(errors => {
           expect(errors.length).toEqual(1);
-          expect(errors[0].constraints).toEqual({
+          expect(errors[0]?.constraints).toEqual({
             contains: 'title must contain a hello string',
             matches: 'title must match /.*stranger.*/ regular expression',
           });
@@ -1113,11 +1142,11 @@ describe('groups', () => {
 
     const model = new Root();
 
-    function expectChildConstraint(error: ValidationError, childName: string): void {
-      expect(error.property).toEqual(childName);
-      expect(error.children.length).toEqual(1);
-      expect(error.children[0].property).toEqual('text');
-      expect(error.children[0].constraints).toEqual({ contains: 'text must contain a hello string' });
+    function expectChildConstraint(error: ValidationError | undefined, childName: string): void {
+      expect(error?.property).toEqual(childName);
+      expect(error?.children?.length).toEqual(1);
+      expect(error?.children?.[0]?.property).toEqual('text');
+      expect(error?.children?.[0]?.constraints).toEqual({ contains: 'text must contain a hello string' });
     }
 
     it('should validate all children if no group is given', () => {
@@ -1155,7 +1184,7 @@ describe('context', () => {
           name: 'isLongerThan',
           validator: {
             validate(value: any, args: ValidationArguments): boolean {
-              const [relatedPropertyName] = args.constraints;
+              const [relatedPropertyName] = args.constraints as [string];
               const relatedValue = (args.object as any)[relatedPropertyName];
               if (relatedValue === undefined || relatedValue === null) return true;
 
@@ -1165,7 +1194,7 @@ describe('context', () => {
             },
           },
         },
-        validationOptions
+        validationOptions,
       );
     }
 
@@ -1208,10 +1237,10 @@ describe('context', () => {
 
     return validate(model).then(errors => {
       expect(errors.length).toEqual(4);
-      expect(errors[0].contexts['contains']).toEqual({ hi: 'there' });
-      expect(errors[1].contexts['contains']).toEqual({ bye: 'now' });
-      expect(errors[2].contexts['isDefined']).toEqual({ foo: 'bar' });
-      expect(errors[3].contexts['isLongerThan']).toEqual({ baz: 'qux' });
+      expect(errors[0]?.contexts?.['contains']).toEqual({ hi: 'there' });
+      expect(errors[1]?.contexts?.['contains']).toEqual({ bye: 'now' });
+      expect(errors[2]?.contexts?.['isDefined']).toEqual({ foo: 'bar' });
+      expect(errors[3]?.contexts?.['isLongerThan']).toEqual({ baz: 'qux' });
     });
   });
 
@@ -1235,8 +1264,8 @@ describe('context', () => {
     model.someProperty = 'bippity';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(1);
-      expect(errors[0].contexts['contains']).toEqual({ hi: 'there' });
-      expect(errors[0].contexts['minLength']).toEqual({ whats: 'up' });
+      expect(errors[0]?.contexts?.['contains']).toEqual({ hi: 'there' });
+      expect(errors[0]?.contexts?.['minLength']).toEqual({ whats: 'up' });
     });
   });
 
@@ -1244,7 +1273,7 @@ describe('context', () => {
     @ValidatorConstraint({ name: 'minWords' })
     class MinWords implements ValidatorConstraintInterface {
       validate(value: string, args: ValidationArguments): boolean {
-        return value.split(' ').length >= args.constraints[0];
+        return value.split(' ').length >= Number(args.constraints[0]);
       }
     }
 
@@ -1255,8 +1284,50 @@ describe('context', () => {
     }
 
     return validate(new MyClass()).then(errors => {
-      expect(errors[0].contexts).toEqual({ minWords: { severity: 'high' } });
+      expect(errors[0]?.contexts).toEqual({ minWords: { severity: 'high' } });
     });
+  });
+
+  it('keeps a context that is not a plain object as it is, and merges the plain contexts of two failures', () => {
+    @ValidatorConstraint({ name: 'minWords' })
+    class MinWords implements ValidatorConstraintInterface {
+      validate(value: string, args: ValidationArguments): boolean {
+        return value.split(' ').length >= Number(args.constraints[0]);
+      }
+    }
+    const date = new Date(0);
+
+    class MyClass {
+      @Equals('ok', { context: 'E1003' }) code = 'no';
+      @Equals('ok', { context: 0 }) zero = 'no';
+      @Equals('ok', { context: ['a', 'b'] }) list = 'no';
+      @Equals('ok', { context: null }) nothing = 'no';
+      @Equals('ok', { context: date }) when = 'no';
+
+      // Both rules fail under one key: their plain contexts merge, the later rule winning.
+      @Validate(MinWords, [5], { context: { severity: 'high', first: true } })
+      @Validate(MinWords, [9], { context: { severity: 'critical' } })
+      text = 'three little words';
+
+      // A later context that is not a plain object replaces the earlier one.
+      @Validate(MinWords, [5], { context: { severity: 'high' } })
+      @Validate(MinWords, [9], { context: 'E2001' })
+      note = 'three little words';
+    }
+
+    const errors = validateSync(new MyClass());
+    const contexts = Object.fromEntries(errors.map(error => [error.property, error.contexts]));
+
+    expect(contexts).toEqual({
+      code: { equals: 'E1003' },
+      zero: { equals: 0 },
+      list: { equals: ['a', 'b'] },
+      nothing: { equals: null },
+      when: { equals: date },
+      text: { minWords: { severity: 'critical', first: true } },
+      note: { minWords: 'E2001' },
+    });
+    expect(contexts['when']?.['equals']).toBe(date);
   });
 
   it('should not map no context', () => {
@@ -1276,11 +1347,11 @@ describe('context', () => {
     }
 
     const model = new MyClass();
-    // model.someProperty = "hell no world";
+    model.someProperty = 'hell no world';
     return validate(model).then(errors => {
       expect(errors.length).toEqual(2);
-      expect(errors[0].contexts).toBeUndefined();
-      expect(errors[1].contexts['contains']).toEqual({ bye: 'now' });
+      expect(errors[0]?.contexts).toBeUndefined();
+      expect(errors[1]?.contexts?.['contains']).toEqual({ bye: 'now' });
     });
   });
 
@@ -1311,19 +1382,19 @@ describe('context', () => {
 
     const hasStopAtFirstError = validate(model, { stopAtFirstError: true }).then(errors => {
       expect(errors.length).toEqual(2);
-      expect(Object.keys(errors[0].constraints).length).toBe(1);
-      expect(errors[0].constraints['isDefined']).toBe('isDefined');
-      expect(Object.keys(errors[1].constraints).length).toBe(1);
-      expect(errors[1].constraints).toHaveProperty('isArray');
+      expect(Object.keys(errors[0]?.constraints ?? {}).length).toBe(1);
+      expect(errors[0]?.constraints?.['isDefined']).toBe('isDefined');
+      expect(Object.keys(errors[1]?.constraints ?? {}).length).toBe(1);
+      expect(errors[1]?.constraints).toHaveProperty('isArray');
     });
     const hasNotStopAtFirstError = validate(model, { stopAtFirstError: false }).then(errors => {
       expect(errors.length).toEqual(2);
-      expect(Object.keys(errors[0].constraints).length).toBe(2);
-      expect(errors[0].constraints).toHaveProperty('contains');
-      expect(errors[0].constraints).toHaveProperty('isDefined');
-      expect(Object.keys(errors[1].constraints).length).toBe(2);
-      expect(errors[1].constraints).toHaveProperty('isArray');
-      expect(errors[1].constraints).toHaveProperty('nestedValidation');
+      expect(Object.keys(errors[0]?.constraints ?? {}).length).toBe(2);
+      expect(errors[0]?.constraints).toHaveProperty('contains');
+      expect(errors[0]?.constraints).toHaveProperty('isDefined');
+      expect(Object.keys(errors[1]?.constraints ?? {}).length).toBe(2);
+      expect(errors[1]?.constraints).toHaveProperty('isArray');
+      expect(errors[1]?.constraints).toHaveProperty('nestedValidation');
     });
 
     return Promise.all([hasStopAtFirstError, hasNotStopAtFirstError]);
@@ -1354,8 +1425,8 @@ describe('validateIf', () => {
       model.someOtherProperty = 'min';
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints['min']).toBe('min');
-        expect(errors[0].constraints['max']).toBe(undefined);
+        expect(errors[0]?.constraints?.['min']).toBe('min');
+        expect(errors[0]?.constraints?.['max']).toBe(undefined);
       });
     });
     it('should only validate max', () => {
@@ -1364,8 +1435,8 @@ describe('validateIf', () => {
       model.someOtherProperty = 'max';
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints['min']).toBe(undefined);
-        expect(errors[0].constraints['max']).toBe('max');
+        expect(errors[0]?.constraints?.['min']).toBe(undefined);
+        expect(errors[0]?.constraints?.['max']).toBe('max');
       });
     });
     it('should validate both', () => {
@@ -1373,8 +1444,8 @@ describe('validateIf', () => {
       model.someProperty = 4;
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0].constraints['min']).toBe('min');
-        expect(errors[0].constraints['max']).toBe('max');
+        expect(errors[0]?.constraints?.['min']).toBe('min');
+        expect(errors[0]?.constraints?.['max']).toBe('max');
       });
     });
     it('should validate none', () => {

@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsDate()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_DATE = 'isDate';
 
 /**
@@ -25,6 +28,6 @@ export function IsDate(validationOptions?: ValidationOptions): MemberDecorator {
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a Date instance', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

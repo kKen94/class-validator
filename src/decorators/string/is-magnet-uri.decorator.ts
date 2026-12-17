@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isMagnetURIValidator = /* @__PURE__ */ fromModule(isMagnetURIValidatorModule);
 
+/**
+ * The name of the rule of `@IsMagnetURI()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_MAGNET_URI = 'isMagnetURI';
 
 /**
@@ -30,10 +33,10 @@ export function IsMagnetURI(validationOptions?: ValidationOptions): MemberDecora
         validate: (value): boolean => isMagnetURI(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be magnet uri format',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

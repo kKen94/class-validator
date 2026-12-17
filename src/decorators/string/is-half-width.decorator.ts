@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isHalfWidthValidator = /* @__PURE__ */ fromModule(isHalfWidthValidatorModule);
 
+/**
+ * The name of the rule of `@IsHalfWidth()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_HALF_WIDTH = 'isHalfWidth';
 
 /**
@@ -30,10 +33,10 @@ export function IsHalfWidth(validationOptions?: ValidationOptions): MemberDecora
         validate: (value): boolean => isHalfWidth(value),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain a half-width characters',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

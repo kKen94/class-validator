@@ -33,9 +33,18 @@ export interface ValidateByOptions {
   async?: boolean;
 }
 
+/**
+ * Builds the default message of a rule, as the built-in decorators do: `impl` receives `'each value in '` when the
+ * rule has the `each` option, and an empty string otherwise, with the arguments of the failure, and returns the
+ * template, whose tokens such as `$property` the validation then replaces.
+ *
+ * ```typescript
+ * defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a multiple of $constraint1', options);
+ * ```
+ */
 export function buildMessage(
   impl: (eachPrefix: string, args: ValidationArguments) => string,
-  validationOptions?: ValidationOptions
+  validationOptions?: ValidationOptions,
 ): (validationArguments: ValidationArguments) => string {
   return (validationArguments: ValidationArguments): string => {
     const eachPrefix = validationOptions?.each ? 'each value in ' : '';
@@ -55,7 +64,7 @@ export function buildMessage(
  *       name: 'isMultipleOf',
  *       constraints: [divisor],
  *       validator: {
- *         validate: (value, args) => typeof value === 'number' && value % args.constraints[0] === 0,
+ *         validate: (value, args) => typeof value === 'number' && value % Number(args.constraints[0]) === 0,
  *         defaultMessage: () => '$property must be a multiple of $constraint1',
  *       },
  *     },

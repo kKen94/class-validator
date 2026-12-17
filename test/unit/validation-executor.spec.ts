@@ -1,10 +1,10 @@
 import { ValidationError } from '../../src';
-import { stripEmptyErrors } from '../../src/validation/validation-executor';
+import { stripEmptyErrors } from '../../src/validation/validation-path';
 
 function error(
   property: string,
   constraints: Record<string, string>,
-  children: ValidationError[] = []
+  children: ValidationError[] = [],
 ): ValidationError {
   return Object.assign(new ValidationError(), { property, constraints, children });
 }

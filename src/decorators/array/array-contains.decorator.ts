@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@ArrayContains()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const ARRAY_CONTAINS = 'arrayContains';
 
 /**
@@ -29,10 +32,10 @@ export function ArrayContains(values: readonly unknown[], validationOptions?: Va
         validate: (value): boolean => arrayContains(value, values),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must contain $constraint1 values',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

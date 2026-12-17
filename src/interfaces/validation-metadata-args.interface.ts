@@ -4,7 +4,8 @@ import type { ValidationTypes } from '../constants/validation-types.constant.js'
 import type { ValidatorConstraintInterface } from './validator-constraint.interface.js';
 
 /**
- * Constructor arguments for ValidationMetadata class.
+ * What describes a rule, from which the storage makes its `ValidationMetadata`: the options of the rule stay together,
+ * as the decorator received them.
  */
 export interface ValidationMetadataArgs {
   /**
@@ -23,7 +24,7 @@ export interface ValidationMetadataArgs {
   target: AnyClass;
 
   /**
-   * Property of the object to be validated.
+   * Property of the object to be validated; empty for a rule of the whole object.
    */
   propertyName: string;
 
@@ -52,4 +53,14 @@ export interface ValidationMetadataArgs {
    * Validation options.
    */
   validationOptions?: ValidationOptions;
+
+  /**
+   * The properties that a rule of the whole object reads; undefined for every property of the object.
+   */
+  properties?: readonly string[];
+
+  /**
+   * The property whose error reports a failure of a rule of the whole object; undefined for the object itself.
+   */
+  errorProperty?: string;
 }

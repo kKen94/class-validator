@@ -1,4 +1,12 @@
-import { IsString, MaxLength, Validate, ValidatorConstraint, getMetadataStorage, validateSync } from '../../src';
+import {
+  IsString,
+  MaxLength,
+  Validate,
+  ValidationTypes,
+  ValidatorConstraint,
+  getMetadataStorage,
+  validateSync,
+} from '../../src';
 import type { ValidatorConstraintInterface } from '../../src';
 
 // Tools such as schema generators read the rules of the decorators through these methods.
@@ -14,15 +22,15 @@ describe('metadata storage API', () => {
       .getTargetValidationMetadatas(Post, always, strictGroups, groups)
       .map(metadata => metadata.name);
 
-  it('lists the rules of a class that apply with the options of a validation', () => {
-    expect(namesOf(false, false)).toEqual(['maxLength', 'isString']);
+  it('lists the rules of a class that apply with the options of a validation, in the order they are written', () => {
+    expect(namesOf(false, false)).toEqual(['isString', 'maxLength']);
     expect(namesOf(false, true)).toEqual(['isString']);
     expect(namesOf(false, false, ['create'])).toEqual(['maxLength']);
     expect(namesOf(true, false, ['update'])).toEqual(['isString']);
   });
 
   it('describes each rule with its options, and with empty constraints and groups when the decorator has none', () => {
-    const [, isString] = getMetadataStorage().getTargetValidationMetadatas(Post, false, false);
+    const [isString] = getMetadataStorage().getTargetValidationMetadatas(Post, false, false);
 
     expect(isString).toMatchObject({
       type: 'customValidation',
@@ -37,12 +45,13 @@ describe('metadata storage API', () => {
   });
 
   it('keeps the validator object of a built-in decorator on its rule, with no constraint class', () => {
-    const [, isString] = getMetadataStorage().getTargetValidationMetadatas(Post, false, false);
+    const [isString] = getMetadataStorage().getTargetValidationMetadatas(Post, false, false);
 
-    const args = { value: 'a', constraints: [], targetName: 'Post', object: new Post(), property: 'tags' };
-    expect(isString.constraintCls).toBeUndefined();
-    expect(isString.validator?.validate('a', args)).toBe(true);
-    expect(isString.validator?.validate(1, args)).toBe(false);
+    const post = new Post();
+    const args = { value: 'a', constraints: [], targetName: 'Post', object: post, property: 'tags', root: post };
+    expect(isString?.constraintCls).toBeUndefined();
+    expect(isString?.validator?.validate('a', args)).toBe(true);
+    expect(isString?.validator?.validate(1, args)).toBe(false);
   });
 
   it('describes a constraint class through the metadata of its @ValidatorConstraint', () => {
@@ -73,7 +82,7 @@ describe('metadata storage API', () => {
     }
 
     const grouped = getMetadataStorage().groupByPropertyName(
-      getMetadataStorage().getTargetValidationMetadatas(Entry, false, false)
+      getMetadataStorage().getTargetValidationMetadatas(Entry, false, false),
     );
 
     expect(Object.entries(grouped)).toEqual([
@@ -86,7 +95,66 @@ describe('metadata storage API', () => {
   });
 
   it('finds no rules for a target that is not a class', () => {
-    expect(getMetadataStorage().getTargetValidationMetadatas(undefined, false, false)).toEqual([]);
+    // Values that are not classes on purpose, which the type of the parameter does not allow.
+    expect(getMetadataStorage().getTargetValidationMetadatas(undefined as any, false, false)).toEqual([]);
     expect(getMetadataStorage().getTargetValidationMetadatas('PostSchema' as any, false, false)).toEqual([]);
+    expect(getMetadataStorage().getTargetObjectValidationMetadatas(undefined as any, false, false)).toEqual([]);
+    // A function without a prototype, which has no ancestors.
+    expect(getMetadataStorage().getTargetValidationMetadatas((() => undefined) as any, false, false)).toEqual([]);
+  });
+
+  it('finds the rules of the ancestors through prototypes that are not those of a class', () => {
+    class Base {
+      @IsString()
+      name: unknown = 1;
+    }
+    class Child {}
+    // A prototype without a constructor of its own between the two, as Object.create makes it.
+    Object.setPrototypeOf(Child.prototype, Object.create(Base.prototype) as object);
+    class Callable extends Function {
+      @IsString()
+      label: unknown = 1;
+    }
+
+    expect(getMetadataStorage().getTargetValidationMetadatas(Child, false, false)).toMatchObject([
+      { target: Base, propertyName: 'name' },
+    ]);
+    // The prototype of Function is a function.
+    expect(getMetadataStorage().getTargetValidationMetadatas(Callable, false, false)).toMatchObject([
+      { target: Callable, propertyName: 'label' },
+    ]);
+  });
+
+  it('keeps every @ValidatorConstraint of a class, in the order they ran', () => {
+    @ValidatorConstraint({ name: 'second' })
+    @ValidatorConstraint({ name: 'first' })
+    class Twice implements ValidatorConstraintInterface {
+      validate(): boolean {
+        return true;
+      }
+    }
+
+    expect(
+      getMetadataStorage()
+        .getTargetValidatorConstraints(Twice)
+        .map(metadata => metadata.name),
+    ).toEqual(['first', 'second']);
+  });
+
+  it('checks nothing for a custom rule added without a validator or a constraint class', () => {
+    class Target {
+      value = 1;
+    }
+    getMetadataStorage().addValidationMetadata({
+      type: ValidationTypes.CUSTOM_VALIDATION,
+      target: Target,
+      propertyName: 'value',
+      async: false,
+      constraints: [],
+      groups: [],
+      each: false,
+    });
+
+    expect(validateSync(new Target())).toEqual([]);
   });
 });

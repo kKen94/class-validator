@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isJSONValidator = /* @__PURE__ */ fromModule(isJSONValidatorModule);
 
+/**
+ * The name of the rule of `@IsJSON()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_JSON = 'isJson';
 
 /**
@@ -31,6 +34,6 @@ export function IsJSON(validationOptions?: ValidationOptions): MemberDecorator {
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a json string', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isBase32Validator = /* @__PURE__ */ fromModule(isBase32ValidatorModule);
 
+/**
+ * The name of the rule of `@IsBase32()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_BASE32 = 'isBase32';
 
 /**
@@ -31,6 +34,6 @@ export function IsBase32(validationOptions?: ValidationOptions): MemberDecorator
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be base32 encoded', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

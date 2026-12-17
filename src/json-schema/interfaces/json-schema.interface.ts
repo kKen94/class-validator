@@ -13,60 +13,107 @@ export type JsonSchemaTypeName = 'array' | 'boolean' | 'integer' | 'null' | 'num
  * keywords, such as the `discriminator` of OpenAPI or an `x-` extension, are allowed too.
  */
 export interface JsonSchema {
+  /** The URI of the dialect of the schema. */
   $schema?: string;
+  /** The URI that identifies the schema. */
   $id?: string;
+  /** A reference to another schema, such as `#/$defs/User`. */
   $ref?: string;
+  /** Schemas that the others reference, keyed by name. */
   $defs?: Record<string, JsonSchema>;
+  /** A comment for the readers of the schema, which validation ignores. */
   $comment?: string;
 
+  /** A short title of the value. */
   title?: string;
+  /** A description of the value. */
   description?: string;
+  /** The value that applies when the value is missing. */
   default?: unknown;
+  /** Examples of valid values. */
   examples?: unknown[];
+  /** Whether the value should no longer be used. */
   deprecated?: boolean;
+  /** Whether the value is managed by its owner, such as an id that a server sets. */
   readOnly?: boolean;
+  /** Whether the value is never returned, such as a password. */
   writeOnly?: boolean;
 
+  /** The JSON type of the value, or the types it can have. */
   type?: JsonSchemaTypeName | JsonSchemaTypeName[];
+  /** The values that the value can be. */
   enum?: unknown[];
+  /** The only value that the value can be. */
   const?: unknown;
 
+  /** A number that the value is a multiple of. */
   multipleOf?: number;
+  /** The lowest number that the value can be. */
   minimum?: number;
+  /** A number that the value is greater than. */
   exclusiveMinimum?: number;
+  /** The highest number that the value can be. */
   maximum?: number;
+  /** A number that the value is less than. */
   exclusiveMaximum?: number;
 
+  /** The fewest characters that the string can have. */
   minLength?: number;
+  /** The most characters that the string can have. */
   maxLength?: number;
+  /** A regular expression, of the ECMA-262 dialect, that the string matches. */
   pattern?: string;
+  /** The format of the string, such as `email` or `date-time`. */
   format?: string;
+  /** The encoding of the content of the string, such as `base64`. */
   contentEncoding?: string;
+  /** The media type of the content of the string, such as `application/json`. */
   contentMediaType?: string;
 
+  /** The schema of the items of the array that `prefixItems` does not describe. */
   items?: JsonSchema | boolean;
+  /** The schemas of the first items of the array, one each. */
   prefixItems?: (JsonSchema | boolean)[];
+  /** A schema that at least one item of the array matches. */
   contains?: JsonSchema | boolean;
+  /** The fewest items that the array can have. */
   minItems?: number;
+  /** The most items that the array can have. */
   maxItems?: number;
+  /** Whether the items of the array are all different. */
   uniqueItems?: boolean;
 
+  /** The schemas of the properties of the object, keyed by name. */
   properties?: Record<string, JsonSchema | boolean>;
+  /** The schema of the properties of the object that `properties` and `patternProperties` do not describe. */
   additionalProperties?: JsonSchema | boolean;
+  /** The schemas of the properties of the object whose names match a regular expression, keyed by it. */
   patternProperties?: Record<string, JsonSchema | boolean>;
+  /** The schema that the names of the properties of the object match. */
   propertyNames?: JsonSchema | boolean;
+  /** The properties that the object must have. */
   required?: string[];
+  /** The fewest properties that the object can have. */
   minProperties?: number;
+  /** The most properties that the object can have. */
   maxProperties?: number;
 
+  /** Schemas that the value matches all of. */
   allOf?: (JsonSchema | boolean)[];
+  /** Schemas that the value matches at least one of. */
   anyOf?: (JsonSchema | boolean)[];
+  /** Schemas that the value matches exactly one of. */
   oneOf?: (JsonSchema | boolean)[];
+  /** A schema that the value does not match. */
   not?: JsonSchema | boolean;
+  /** A condition: the value matches `then` when it matches this schema, and `else` when it does not. */
   if?: JsonSchema | boolean;
+  /** The schema that the value matches when it matches `if`. */
   then?: JsonSchema | boolean;
+  /** The schema that the value matches when it does not match `if`. */
   else?: JsonSchema | boolean;
 
+  /** Any other keyword, such as the `discriminator` of OpenAPI or an `x-` extension. */
   [keyword: string]: unknown;
 }
 
@@ -96,7 +143,7 @@ export interface SchemaConverterContext {
 export type SchemaConverter = (
   metadata: ValidationMetadata,
   options: JsonSchemaOptions,
-  context: SchemaConverterContext
+  context: SchemaConverterContext,
 ) => JsonSchema | undefined;
 
 /**
@@ -116,7 +163,10 @@ export type DecoratorSchema = JsonSchema | ((schema: JsonSchema, options: JsonSc
  * Options of a class-transformer transformation that apply to one direction only.
  */
 export interface ClassTransformerDirectionOptions {
+  /** Whether the decorator applies only when a plain object is transformed into a class instance. */
   toClassOnly?: boolean;
+
+  /** Whether the decorator applies only when a class instance is transformed into a plain object. */
   toPlainOnly?: boolean;
 }
 
@@ -130,11 +180,22 @@ export interface ClassTransformerTypeMetadata {
   /** Returns the class of the values. */
   typeFunction(options: { newObject: unknown; object: Record<string, unknown>; property: string }): unknown;
 
+  /** The options given to `@Type`. */
   options?: {
-    /** The collection, such as Map or Set, that holds the values. */
+    /** The collection, such as Map or Set, that holds the values; Object for a record, a plain object of values. */
     collection?: unknown;
     /** Chooses the class of each value by a property of the plain object. */
-    discriminator?: { property: string; subTypes: readonly { name: string | number; value: unknown }[] };
+    discriminator?: {
+      /** The property of the plain object that names the class of the value. */
+      property: string;
+      /** The classes that the values can have, each with the name that the property gives it. */
+      subTypes: readonly {
+        /** The value of the property for this class. */
+        name: string | number;
+        /** The class. */
+        value: unknown;
+      }[];
+    };
   };
 }
 
@@ -144,15 +205,36 @@ export interface ClassTransformerTypeMetadata {
  * @kken94/class-transformer.
  */
 export interface ClassTransformerMetadataStorage {
+  /** The `@Type` of a property, from the class or else from its nearest ancestor that has one. */
   findTypeMetadata(target: AnyClass, propertyName: string): ClassTransformerTypeMetadata | undefined;
+
+  /** The `@Exclude` of a property, from the class or else from its nearest ancestor that has one. */
   findExcludeMetadata(
     target: AnyClass,
-    propertyName: string
-  ): { options?: ClassTransformerDirectionOptions } | undefined;
+    propertyName: string,
+  ):
+    | {
+        /** The options given to `@Exclude`. */
+        options?: ClassTransformerDirectionOptions;
+      }
+    | undefined;
+
+  /** The `@Expose` of a property, from the class or else from its nearest ancestor that has one. */
   findExposeMetadata(
     target: AnyClass,
-    propertyName: string
-  ): { options?: ClassTransformerDirectionOptions & { name?: string } } | undefined;
+    propertyName: string,
+  ):
+    | {
+        /** The options given to `@Expose`. */
+        options?: ClassTransformerDirectionOptions & {
+          /** The name of the property in plain objects. */
+          name?: string;
+          /** The keys of the place of the property in plain objects, when it sits in nested objects. */
+          path?: readonly string[];
+        };
+      }
+    | undefined;
+
   /** 'excludeAll' when the class itself has `@Exclude()`: only the properties with `@Expose` are transformed. */
   getStrategy(target: AnyClass): string;
 }
@@ -176,9 +258,20 @@ export interface JsonSchemaOptions {
 
   /**
    * The metadata storage of class-transformer. With it, `@Type` gives the class of nested values and their collection,
-   * `@Exclude` leaves properties out and `@Expose({ name })` renames them.
+   * `@Exclude` leaves properties out, `@Expose({ name })` renames them and `@Expose({ path })` nests them.
    */
   classTransformerMetadataStorage?: ClassTransformerMetadataStorage;
+
+  /**
+   * Names the properties as class-transformer's option of the same name writes them in plain objects, such as its
+   * `snakeCaseNaming`: in `properties` and in `required`. The name of `@Expose({ name })` wins over it, and it leaves
+   * the keys of `@Expose({ path })` as they are written. Two properties that it gives one name throw a TypeError, as
+   * class-transformer does.
+   */
+  namingPolicy?: {
+    /** The name that a property takes in plain objects. */
+    toPlain(propertyName: string): string;
+  };
 
   /**
    * Which plain object the schema describes: the one transformed into a class instance, such as a request body

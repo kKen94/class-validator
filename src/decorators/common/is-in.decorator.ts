@@ -3,6 +3,9 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { buildMessage } from './validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
+/**
+ * The name of the rule of `@IsIn()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_IN = 'isIn';
 
 /**
@@ -25,10 +28,10 @@ export function IsIn(values: readonly unknown[], validationOptions?: ValidationO
         validate: (value): boolean => isIn(value, values),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be one of the following values: $constraint1',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

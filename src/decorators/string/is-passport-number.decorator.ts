@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isPassportNumberValidator = /* @__PURE__ */ fromModule(isPassportNumberValidatorModule);
 
+/**
+ * The name of the rule of `@IsPassportNumber()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_PASSPORT_NUMBER = 'isPassportNumber';
 
 /**
@@ -31,10 +34,10 @@ export function IsPassportNumber(countryCode: string, validationOptions?: Valida
         validate: (value): boolean => isPassportNumber(value, countryCode),
         defaultMessage: buildMessage(
           eachPrefix => eachPrefix + '$property must be valid passport number',
-          validationOptions
+          validationOptions,
         ),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }

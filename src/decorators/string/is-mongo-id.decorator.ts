@@ -7,6 +7,9 @@ import { fromModule } from '../../utils/from-module.util.js';
 
 const isMongoIdValidator = /* @__PURE__ */ fromModule(isMongoIdValidatorModule);
 
+/**
+ * The name of the rule of `@IsMongoId()`: the key of its failures in `ValidationError.constraints`.
+ */
 export const IS_MONGO_ID = 'isMongoId';
 
 /**
@@ -31,6 +34,6 @@ export function IsMongoId(validationOptions?: ValidationOptions): MemberDecorato
         defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a mongodb id', validationOptions),
       },
     },
-    validationOptions
+    validationOptions,
   );
 }
