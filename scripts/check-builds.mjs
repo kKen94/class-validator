@@ -1,8 +1,9 @@
 // Loads the package through its own exports, as the import and the require of a user do, and checks that the ESM and
 // CommonJS builds work as one library: an application can load both, for example an ESM application whose framework
 // is CommonJS. Then bundles each entry for the browser, as the bundler of an application does, and packs the tarball
-// that npm publish would upload: it checks the files of the tarball, the sizes of the tarball and of the bundles against
-// the budget below, and runs Are the Types Wrong on the tarball.
+// that the release publishes (pack.mjs): it checks the files of the tarball, the sizes of the tarball and of the bundles
+// against the budget below, and runs Are the Types Wrong on the tarball. A project then installs the tarball, as an
+// application does, with the allowScripts of npm: the manifest it gets has no install scripts.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { builtinModules, createRequire } from 'node:module';
@@ -15,6 +16,7 @@ import * as esm from '@kken94/class-validator';
 import * as esmJsonSchema from '@kken94/class-validator/json-schema';
 import * as esmMappedTypes from '@kken94/class-validator/mapped-types';
 import * as esmPhone from '@kken94/class-validator/phone';
+import { INSTALL_SCRIPTS, installTarball, pack } from './pack.mjs';
 
 // The size budget, in bytes. A change that makes the package bigger than this fails the check, so that the growth is
 // a decision rather than a surprise: raise a number in the change that needs it, and say why in its pull request.
@@ -432,23 +434,18 @@ for (const entry of entries) {
   sizes.push(`${entry} ${size} bytes gzipped (budget ${budget})`);
 }
 
-// Under `npm publish --dry-run`, npm passes its dry-run setting to this script as npm_config_dry_run, and npm pack would
-// then write no tarball. Turning it off packs the real file, into a folder that is removed at the end.
-const env = { ...process.env, npm_config_dry_run: 'false' };
+// The tarball goes into a folder that is removed at the end.
 const folder = mkdtempSync(join(tmpdir(), 'class-validator-pack-'));
 try {
-  /** @type {[{ filename: string; size: number; files: { path: string }[] }]} */
-  const [pack] = JSON.parse(
-    execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', folder], {
-      cwd: root,
-      encoding: 'utf8',
-      env,
-    }),
-  );
-  const files = pack.files.map(file => file.path);
+  const packed = pack(folder);
+  const tarball = join(folder, packed.filename);
+  const files = packed.files.map(file => file.path);
   const unexpected = files.filter(path => /\.(spec|test)\.|\.map$/.test(path));
   if (unexpected.length > 0) throw new Error(`The tarball contains tests or source maps:\n${unexpected.join('\n')}`);
-  check(pack.size <= BUDGET.tarball, `The tarball is ${pack.size} bytes, over its budget of ${BUDGET.tarball}.`);
+  check(packed.size <= BUDGET.tarball, `The tarball is ${packed.size} bytes, over its budget of ${BUDGET.tarball}.`);
+  const installed = installTarball(tarball);
+  const scripts = INSTALL_SCRIPTS.filter(script => installed.manifest.scripts?.[script] !== undefined);
+  check(scripts.length === 0, `The packed manifest has the install scripts ${scripts.join(', ')}.`);
   for (const path of [
     'LICENSE',
     'dist/esm/phone/index.js',
@@ -474,12 +471,17 @@ try {
   );
 
   const attw = fileURLToPath(new URL('../node_modules/.bin/attw', import.meta.url));
-  execFileSync(attw, [join(folder, pack.filename)], { stdio: 'inherit', env });
+  execFileSync(attw, [tarball], { stdio: 'inherit' });
 
   console.log('Both builds export the same names and share their state.');
   console.log(`The ${derived.length} files of the JSON Schema entry point to LICENSE.`);
   console.log(`Browser bundles: ${sizes.join('; ')}.`);
-  console.log(`The tarball has ${pack.files.length} files, ${pack.size} bytes (budget ${BUDGET.tarball}).`);
+  console.log(`The tarball has ${packed.files.length} files, ${packed.size} bytes (budget ${BUDGET.tarball}).`);
+  console.log(
+    installed.allowScripts
+      ? 'A project installs it under --strict-allow-scripts: its manifest has no install scripts.'
+      : 'A project installs it: its manifest has no install scripts. This npm has no allowScripts to check it with.',
+  );
 } finally {
   rmSync(folder, { recursive: true, force: true });
 }

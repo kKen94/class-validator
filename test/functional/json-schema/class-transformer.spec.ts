@@ -229,6 +229,24 @@ describe('class-transformer metadata', () => {
     });
   });
 
+  it('describes only the exposed properties of a subclass of a class with @Exclude(), unless it has its own', () => {
+    class Secret {
+      @IsString() id: string;
+      @IsString() token: string;
+    }
+    class Session extends Secret {
+      @IsString() user: string;
+    }
+    class Debug extends Secret {}
+
+    const storage = new FakeTransformerStorage().exclude(Secret).expose(Secret, 'id').expose(Debug);
+    const keys = (target: typeof Secret): string[] =>
+      Object.keys(targetConstructorToSchema(target, { classTransformerMetadataStorage: storage }).properties ?? {});
+
+    expect(keys(Session)).toEqual(['id']);
+    expect(keys(Debug)).toEqual(['id', 'token']);
+  });
+
   it('describes the subtypes of a discriminator, each with its value of the property', () => {
     class Dog {
       @IsString() bark: string;

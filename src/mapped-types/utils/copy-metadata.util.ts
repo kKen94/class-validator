@@ -169,8 +169,9 @@ function entriesOfProperty(
 
 /**
  * The entries of class-transformer: for each property and kind, those of the last class that has some, and the class
- * entries of the first class. The classes must agree on `@Expose()` or `@Exclude()` on the class: a merged strategy
- * would expose a property that one of them hides, or hide one that another exposes.
+ * entries of the first class, which give the mapped type its strategy. The classes must agree on the strategy that
+ * `@Expose()` or `@Exclude()` on them or on their ancestors gives: a merged strategy would expose a property that one
+ * of them hides, or hide one that another exposes.
  */
 function transformerEntries(definition: MappedTypeDefinition): {
   byProperty: Map<string, ClassTransformerEntry[]>;
@@ -181,10 +182,11 @@ function transformerEntries(definition: MappedTypeDefinition): {
   const other = resolved.find(source => source.strategy !== first?.strategy);
   if (first !== undefined && other !== undefined) {
     const [subject, rest] = first.strategy === 'none' ? [other, first] : [first, other];
+    const where = subject.strategyFrom === subject.cls ? 'the class' : `its ancestor ${subject.strategyFrom.name}`;
     const what =
       subject.strategy === 'excludeAll'
-        ? 'excludes its properties by default (@Exclude() on the class)'
-        : 'exposes its properties by default (@Expose() on the class)';
+        ? `excludes its properties by default (@Exclude() on ${where})`
+        : `exposes its properties by default (@Expose() on ${where})`;
     throw new TypeError(`${definition.helper}: ${subject.cls.name} ${what} and ${rest.cls.name} does not.`);
   }
   const merged = new Map<string, PropertyTransformerEntries>();

@@ -99,6 +99,31 @@ describe('conditional validation', () => {
       expect(errors[0]?.value).toEqual('bad_value');
     });
   });
+
+  it('should skip the rules of @IsOptional for a promise of null or undefined with @ValidatePromise', async () => {
+    class Pending {
+      @ValidatePromise()
+      @IsOptional()
+      @IsString()
+      phone: unknown = Promise.resolve(null);
+
+      @ValidatePromise()
+      @IsOptional()
+      @IsString()
+      email: unknown = Promise.resolve(undefined);
+
+      // The condition of @ValidateIf receives the resolved value too, as its second argument.
+      @ValidatePromise()
+      @ValidateIf((_object: object, value: unknown) => value !== null)
+      @IsString()
+      fax: unknown = Promise.resolve(null);
+    }
+
+    expect(await validate(new Pending())).toEqual([]);
+    // A resolved value that is neither null nor undefined still gets the rules.
+    const resolved = Object.assign(new Pending(), { phone: Promise.resolve(1), email: Promise.resolve(2) });
+    expect((await validate(resolved)).map(error => error.property)).toEqual(['phone', 'email']);
+  });
 });
 
 describe('@IsNullable and @IsUndefinable', () => {
@@ -141,21 +166,5 @@ describe('@IsNullable and @IsUndefinable', () => {
         error => error.property,
       ),
     ).toEqual(['phone']);
-  });
-
-  it('differ from @IsOptional, which looks at the promise itself, so that a promise of null keeps the rules', async () => {
-    class Pending {
-      @ValidatePromise()
-      @IsOptional()
-      @IsString()
-      phone: unknown = Promise.resolve(null);
-
-      @ValidatePromise()
-      @ValidateIf((_object: object, value: unknown) => value !== null)
-      @IsString()
-      email: unknown = Promise.resolve(null);
-    }
-
-    expect((await validate(new Pending())).map(error => error.property)).toEqual(['phone']);
   });
 });

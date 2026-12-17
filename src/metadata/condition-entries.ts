@@ -16,16 +16,15 @@ export const IS_UNDEFINABLE = 'isUndefinable';
 
 /**
  * The rule of `@IsOptional()` on a property: the other rules of the property apply only when its value is neither null
- * nor undefined.
+ * nor undefined. It reads the value that the condition receives, as `@IsNullable` and `@IsUndefinable` do: under
+ * `@ValidatePromise()`, the value that the promise resolves to.
  */
 export function isOptionalEntry(propertyName: string, validationOptions?: ValidationOptions): StandardEntry {
   return {
     type: ValidationTypes.CONDITIONAL_VALIDATION,
     name: IS_OPTIONAL,
     propertyName,
-    constraints: [
-      (object: Record<string, unknown>): boolean => object[propertyName] !== null && object[propertyName] !== undefined,
-    ],
+    constraints: [(_object: object, value: unknown): boolean => value !== null && value !== undefined],
     validationOptions,
   };
 }

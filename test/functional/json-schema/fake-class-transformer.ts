@@ -11,7 +11,8 @@ type ByProperty<T> = Map<AnyClass, Map<string | undefined, T>>;
 /**
  * A stand-in for the metadata storage of @kken94/class-transformer, which is not on npm yet. It answers as that
  * storage does: a property looks up its class and then its ancestors, nearest first, and the strategy is the one of
- * the class itself. The tests fill it directly instead of through class-transformer's decorators.
+ * the class itself or, when it has neither `@Expose()` nor `@Exclude()`, the one of its nearest ancestor with either.
+ * The tests fill it directly instead of through class-transformer's decorators.
  */
 export class FakeTransformerStorage implements ClassTransformerMetadataStorage {
   readonly #types: ByProperty<ClassTransformerTypeMetadata> = new Map();
@@ -58,10 +59,13 @@ export class FakeTransformerStorage implements ClassTransformerMetadataStorage {
   }
 
   getStrategy(target: AnyClass): 'excludeAll' | 'exposeAll' | 'none' {
-    const exclude = this.#excludes.get(target)?.get(undefined);
-    const expose = this.#exposes.get(target)?.get(undefined);
-    if ((exclude && expose) || (!exclude && !expose)) return 'none';
-    return exclude ? 'excludeAll' : 'exposeAll';
+    for (let current: unknown = target; typeof current === 'function'; current = Object.getPrototypeOf(current)) {
+      const exclude = this.#excludes.get(current as AnyClass)?.has(undefined) === true;
+      const expose = this.#exposes.get(current as AnyClass)?.has(undefined) === true;
+      if (exclude && expose) return 'none';
+      if (exclude || expose) return exclude ? 'excludeAll' : 'exposeAll';
+    }
+    return 'none';
   }
 
   #set<T>(map: ByProperty<T>, target: AnyClass, propertyName: string | undefined, value: T): void {

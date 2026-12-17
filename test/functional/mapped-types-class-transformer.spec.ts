@@ -1,4 +1,4 @@
-import { IsString } from '../../src';
+import { type AnyClass, IsString } from '../../src';
 import { IntersectionType, OmitType, PartialType, PickType } from '../../src/mapped-types';
 import {
   ClassTransformerData,
@@ -75,7 +75,10 @@ function entryDecorators(): void {
   ]);
 }
 
-/** What class-transformer resolves for Child: the nearest type, the transforms of Child then of Base, its own strategy. */
+/**
+ * What class-transformer resolves for Child: the nearest type, the transforms of Child then of Base, and the strategy
+ * of the @Expose() on Child, which wins over the @Exclude() on Base.
+ */
 const childEntries = [
   {
     kind: 'type',
@@ -172,11 +175,112 @@ describe('the class-transformer decorators of the classes of mapped types', () =
       { kind: 'exclude', metadata: { propertyName: 'password', options: { toPlainOnly: true } } },
       { kind: 'expose', metadata: { propertyName: undefined, options: { groups: ['public'] } } },
     ]);
-    // Base excludes its properties by default: the strategy of a class is its own, never that of its parent.
+    // Base excludes its properties by default: the decorator on Child gives Child another strategy.
     expect(transformerEntriesOf(PickType(Base, ['password']))).toEqual([
       { kind: 'exclude', metadata: { propertyName: 'password', options: { toPlainOnly: true } } },
       { kind: 'exclude', metadata: { propertyName: undefined, options: {} } },
     ]);
+  });
+
+  describe.each([
+    ['the decorators of experimentalDecorators', 'records'],
+    ['the entries of standard decorators', 'entries'],
+  ] as const)('with %s', (_, source) => {
+    /** `@Expose()` and `@Exclude()` on classes, given as the shared data or as entries holds them. */
+    function decorate(...decorators: [cls: AnyClass, kind: 'expose' | 'exclude', propertyName?: string][]): void {
+      if (source === 'records') {
+        const data = ClassTransformerData.install();
+        for (const [cls, kind, propertyName] of decorators) {
+          if (kind === 'expose') data.addExpose(cls, propertyName);
+          else data.addExclude(cls, propertyName);
+        }
+        return;
+      }
+      for (const cls of new Set(decorators.map(([cls]) => cls))) {
+        const entries = decorators
+          .filter(([target]) => target === cls)
+          .map(([, kind, propertyName]) => ({ kind, metadata: { propertyName, options: {} } }));
+        setTransformerEntries(cls, entries);
+      }
+    }
+
+    it('take the strategy of the nearest ancestor with @Expose() or @Exclude() on it, as class-transformer does', () => {
+      class Hidden {
+        id: unknown;
+        secret: unknown;
+      }
+      class Account extends Hidden {
+        name: unknown;
+      }
+      class Customer extends Account {}
+      class Open extends Hidden {}
+      class Mixed {}
+      class Neutral extends Mixed {
+        note: unknown;
+      }
+      decorate([Hidden, 'exclude'], [Hidden, 'expose', 'id'], [Open, 'expose'], [Mixed, 'expose'], [Mixed, 'exclude']);
+      const excludeAll = { kind: 'exclude', metadata: { propertyName: undefined, options: {} } };
+      const exposeAll = { kind: 'expose', metadata: { propertyName: undefined, options: {} } };
+      const exposeId = { kind: 'expose', metadata: { propertyName: 'id', options: {} } };
+
+      // Account and Customer have no decorator on the class: they exclude their properties, as Hidden does.
+      expect(transformerEntriesOf(PartialType(Account))).toEqual([exposeId, excludeAll]);
+      expect(transformerEntriesOf(PickType(Customer, ['name']))).toEqual([excludeAll]);
+      // The decorator on a class wins over that of its ancestors.
+      expect(transformerEntriesOf(OmitType(Open, ['secret']))).toEqual([exposeId, exposeAll]);
+      // Both decorators on Mixed give it no strategy, and Neutral takes that too.
+      expect(transformerEntriesOf(PartialType(Neutral))).toEqual([exposeAll, excludeAll]);
+      expect(transformerEntriesOf(IntersectionType(Customer, Hidden))).toEqual([exposeId, excludeAll]);
+    });
+
+    it('stop at a class with both @Expose() and @Exclude() on it, whatever its ancestors have', () => {
+      class Hidden {
+        id: unknown;
+      }
+      class Mixed extends Hidden {}
+      class Neutral extends Mixed {}
+      class Plain {}
+      decorate([Hidden, 'exclude'], [Mixed, 'expose'], [Mixed, 'exclude']);
+
+      // Mixed and Neutral follow the strategy of the options, as Plain does, and not the @Exclude() on Hidden.
+      expect(transformerEntriesOf(PartialType(Neutral))).toEqual([
+        { kind: 'expose', metadata: { propertyName: undefined, options: {} } },
+        { kind: 'exclude', metadata: { propertyName: undefined, options: {} } },
+      ]);
+      expect(() => IntersectionType(Neutral, Plain)).not.toThrow();
+      expect(() => IntersectionType(Hidden, Neutral)).toThrow(
+        new TypeError(
+          'IntersectionType(Hidden, Neutral): Hidden excludes its properties by default (@Exclude() on the class) and ' +
+            'Neutral does not.',
+        ),
+      );
+    });
+
+    it('refuse an intersection that disagrees with the strategy of an ancestor, and name it', () => {
+      class Hidden {}
+      class Account extends Hidden {}
+      class Shown {}
+      class Article extends Shown {}
+      class Plain {}
+      class Mixed {}
+      class Neutral extends Mixed {}
+      decorate([Hidden, 'exclude'], [Shown, 'expose'], [Mixed, 'expose'], [Mixed, 'exclude']);
+
+      expect(() => IntersectionType(Account, Plain)).toThrow(
+        new TypeError(
+          'IntersectionType(Account, Plain): Account excludes its properties by default (@Exclude() on its ancestor ' +
+            'Hidden) and Plain does not.',
+        ),
+      );
+      expect(() => IntersectionType(Neutral, Article)).toThrow(
+        new TypeError(
+          'IntersectionType(Neutral, Article): Article exposes its properties by default (@Expose() on its ancestor ' +
+            'Shown) and Neutral does not.',
+        ),
+      );
+      // The two decorators of Mixed give Neutral the strategy of a class without them.
+      expect(() => IntersectionType(Plain, Neutral)).not.toThrow();
+    });
   });
 
   it('exclude a property in every direction where the class or one of its ancestors excludes it', () => {

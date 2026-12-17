@@ -12,10 +12,11 @@ type UnionToIntersection<U> = (U extends unknown ? (value: U) => void : never) e
  * Makes a class with the data properties of every class given: their rules, `@ValidateObject()` rules included,
  * their `@JSONSchema()` schemas and class-transformer decorators, their declared types when reflect-metadata is
  * loaded, and their initial values in a new instance of each class, the later classes winning. A property declared by
- * several classes gets all their rules; the classes must agree on whether its rules are conditional, and on
- * `@Expose()` or `@Exclude()` on the class, or it throws a TypeError. For the other decorators of such a property,
- * those of the last class that has some win. It does not extend the classes and has none of their methods and getters.
- * It is named `Intersection` followed by the names of the classes.
+ * several classes gets all their rules, and the classes must agree on whether its rules are conditional; for its other
+ * decorators, those of the last class that has some win. The classes must also agree on how class-transformer treats
+ * their properties by default, which the `@Expose()` or `@Exclude()` on a class gives or, when the class has neither,
+ * the one on its nearest ancestor with either. A disagreement throws a TypeError. It does not extend the classes and
+ * has none of their methods and getters. It is named `Intersection` followed by the names of the classes.
  *
  * ```typescript
  * export class AuditedUserDto extends IntersectionType(CreateUserDto, AuditDto) {}

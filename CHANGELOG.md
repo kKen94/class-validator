@@ -136,6 +136,10 @@ and faster. Phone numbers move to their own entry point, and the JSON Schema gen
   whatever the groups of the validation. With `groups`, 0.15 skipped them: the rules of the group ran on missing
   optional values, nested values went unvalidated, and `whitelist` removed the nested and allowed properties.
   `getTargetValidationMetadatas` lists them for any groups.
+- `@IsOptional()` looks at the value that a promise resolves to under `@ValidatePromise()`, as `@IsNullable()`,
+  `@IsUndefinable()` and the condition of `@ValidateIf()` do, so a promise of `null` or `undefined` skips the other
+  rules of its property. 0.15 looked at the property, which holds the promise, and ran the rules on `null` or
+  `undefined`.
 - Validation walks 64 levels of nesting at most, the object given to it included, and throws, or rejects with, a
   `ValidationDepthExceededError` past them, instead of overflowing the stack on a deeply nested value. The `maxDepth`
   option sets another limit.
@@ -284,7 +288,8 @@ and faster. Phone numbers move to their own entry point, and the JSON Schema gen
 - `@kken94/class-validator/mapped-types`: `PartialType`, `PickType`, `OmitType` and `IntersectionType`, which make a
   class from others with their rules, their `@JSONSchema()` annotations and, when @kken94/class-transformer is loaded,
   its decorators, as `@nestjs/mapped-types` does for the original packages, with the `MappedType`, `FieldsOf` and
-  `PartialTypeOptions` types; and the `AbstractClass` type.
+  `PartialTypeOptions` types; and the `AbstractClass` type. The new class takes the strategy that `@Expose()` or
+  `@Exclude()` gives the class, also when an ancestor of the class carries it.
 - JSON Schema: the `namingPolicy` option, which names the properties as class-transformer's option of the same name
   writes them; records, the properties whose `@Type` of class-transformer has `collection: Object`, described as objects
   whose `additionalProperties` are their values; and the properties that class-transformer's `@Expose({ path })` nests,
@@ -318,7 +323,9 @@ and faster. Phone numbers move to their own entry point, and the JSON Schema gen
   and lints the GitHub Actions files with actionlint and zizmor.
 - Releases are staged on npm from GitHub Actions with trusted publishing and provenance, and published once the
   maintainer approves them with two-factor authentication. Each GitHub release carries the tarball, its SBOM in
-  CycloneDX format and their SHA-256 checksums.
+  CycloneDX format and their SHA-256 checksums. The release and the package checks pack the tarball with one script,
+  which leaves out of its package.json the install scripts, such as `prepare`, that npm warns about when the
+  allowScripts of a project does not cover them: as in 0.15.1, the package has none.
 
 ### Fixed
 
@@ -424,6 +431,11 @@ and faster. Phone numbers move to their own entry point, and the JSON Schema gen
     they come from, and `IntersectionType` keeps the initial value of the last class that gives one, not the first.
 20. Check the rules with `each` on properties that can hold a plain object: they now check its values. Add `@IsArray()`
     where only an array is allowed.
+21. Check the properties with both `@ValidatePromise()` and `@IsOptional()`: a promise of `null` or `undefined` now
+    skips their rules. To keep checking such a promise, replace `@IsOptional()` with a `@ValidateIf()` that reads the
+    property, which holds the promise, as in `@ValidateIf((order: Order) => order.quantity != null)`. The JSON Schema of
+    the property then no longer allows `null`, since a schema cannot hold that condition (see
+    [Limits](README.md#limits)): allow it again with `@JSONSchema()`, as in `@JSONSchema({ type: ['number', 'null'] })`.
 
 ## [0.15.1](https://github.com/typestack/class-validator/compare/v0.14.4...v0.15.1) (2026-02-26)
 

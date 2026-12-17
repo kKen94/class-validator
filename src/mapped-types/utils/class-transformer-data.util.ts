@@ -15,7 +15,7 @@ export const TRANSFORMER_ENTRIES: symbol = Symbol.for('@kken94/class-transformer
 
 const KINDS: ReadonlySet<string> = new Set<ClassTransformerKind>(['type', 'transform', 'expose', 'exclude']);
 
-/** How `@Expose()` or `@Exclude()` on a class itself treats its properties. */
+/** How `@Expose()` or `@Exclude()` on a class treats its properties, and those of its subclasses without either. */
 type TransformerStrategy = 'excludeAll' | 'exposeAll' | 'none';
 
 /**
@@ -45,9 +45,15 @@ export interface PropertyTransformerEntries {
 export interface TransformerMetadata {
   /** The entries of each property that the class or one of its ancestors decorates. */
   readonly properties: ReadonlyMap<string, PropertyTransformerEntries>;
-  /** The entries of `@Expose()` and `@Exclude()` on the class itself. */
+  /** The entries of `@Expose()` and `@Exclude()` on the class that gives the strategy. */
   readonly classEntries: readonly ClassTransformerEntry[];
+  /** The strategy of the class: 'none' with both decorators, and when no class of the chain has either. */
   readonly strategy: TransformerStrategy;
+  /**
+   * The class whose `@Expose()` or `@Exclude()` gives the strategy: the class itself, or else its nearest ancestor with
+   * either. The class itself when no class of the chain has them.
+   */
+  readonly strategyFrom: AnyClass;
 }
 
 /** The records that a class gives itself, from the shared data and then from its own entries. */
@@ -254,11 +260,13 @@ function resolveProperty(cls: AnyClass, records: ChainRecords): PropertyTransfor
  * resolved as its storage resolves it. For each property: the `@Type()` of the class or else of its nearest ancestor
  * that has one; in each direction, the nearest `@Expose()` that applies there; the `@Exclude()` of every class of the
  * hierarchy, each in its directions; and the `@Transform()` of the class and of every ancestor. The strategy is the one
- * that `@Expose()` or `@Exclude()` on the class itself gives. Without class-transformer, only entries count.
+ * that `@Expose()` or `@Exclude()` on the class gives or, when it has neither, the one of its nearest ancestor with
+ * either: 'none' when that class has both. Without class-transformer, only entries count.
  */
 export function resolveTransformerMetadata(cls: AnyClass): TransformerMetadata {
   const data = sharedData();
-  const own = chainOf(cls).map(link => ownRecords(data, link));
+  const chain = chainOf(cls);
+  const own = chain.map(link => ownRecords(data, link));
   const chainRecords = new Map<string, ChainRecords>();
   const recordsOf = (name: string): ChainRecords =>
     getOrCreate(chainRecords, name, () => ({ exposes: [], excludes: [], transforms: [] }));
@@ -269,11 +277,12 @@ export function resolveTransformerMetadata(cls: AnyClass): TransformerMetadata {
     for (const [name, record] of records.excludes) if (name !== undefined) recordsOf(name).excludes.push(record);
   }
   const properties = new Map([...chainRecords].map(([name, records]) => [name, resolveProperty(cls, records)]));
-  const expose = own[0]?.exposes.get(undefined);
-  const exclude = own[0]?.excludes.get(undefined);
+  const holder = own.findIndex(records => records.exposes.has(undefined) || records.excludes.has(undefined));
+  const expose = own[holder]?.exposes.get(undefined);
+  const exclude = own[holder]?.excludes.get(undefined);
   const classEntries: ClassTransformerEntry[] = [];
   if (expose) classEntries.push({ kind: 'expose', metadata: expose });
   if (exclude) classEntries.push({ kind: 'exclude', metadata: exclude });
   const strategy = (expose === undefined) === (exclude === undefined) ? 'none' : exclude ? 'excludeAll' : 'exposeAll';
-  return { properties, classEntries, strategy };
+  return { properties, classEntries, strategy, strategyFrom: chain[holder] ?? cls };
 }

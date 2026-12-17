@@ -20,8 +20,11 @@ import {
   Length,
   MAX_LENGTH,
   MaxLength,
+  Min,
   MinLength,
   Validate,
+  ValidateIf,
+  ValidatePromise,
   ValidatorConstraint,
 } from '../../../src';
 import type { ValidationArguments, ValidatorConstraintInterface } from '../../../src';
@@ -148,6 +151,36 @@ describe('JSON Schema generation', () => {
 
     expect(schema.required).toEqual(['phone']);
     expect(schema.properties).toEqual({ phone: { type: ['string', 'null'] }, email: { type: 'string' } });
+  });
+
+  it('accepts null with @IsOptional(), not with a @ValidateIf() in its place, unless a @JSONSchema() adds it', () => {
+    class Order {
+      @ValidatePromise()
+      @IsOptional()
+      @Min(0)
+      quantity: unknown;
+
+      // As the migration guide shows: a condition on the property, which holds the promise, in place of @IsOptional().
+      @ValidatePromise()
+      @ValidateIf((order: Order) => order.reserved != null)
+      @Min(0)
+      reserved: unknown;
+
+      @JSONSchema({ type: ['number', 'null'] })
+      @ValidatePromise()
+      @ValidateIf((order: Order) => order.shipped != null)
+      @Min(0)
+      shipped: unknown;
+    }
+
+    const schema = targetConstructorToSchema(Order);
+
+    expect(schema.required).toBeUndefined();
+    expect(schema.properties).toEqual({
+      quantity: { type: ['number', 'null'], minimum: 0 },
+      reserved: { type: 'number', minimum: 0 },
+      shipped: { type: ['number', 'null'], minimum: 0 },
+    });
   });
 
   it('names schemas and their references by the schemaNameField option', () => {

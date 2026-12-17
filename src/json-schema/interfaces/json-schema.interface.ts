@@ -235,7 +235,10 @@ export interface ClassTransformerMetadataStorage {
       }
     | undefined;
 
-  /** 'excludeAll' when the class itself has `@Exclude()`: only the properties with `@Expose` are transformed. */
+  /**
+   * 'excludeAll' when only the properties with `@Expose` are transformed: the class has `@Exclude()` alone on it, or
+   * has neither `@Expose()` nor `@Exclude()` on it and its nearest ancestor with either has `@Exclude()` alone.
+   */
   getStrategy(target: AnyClass): string;
 }
 

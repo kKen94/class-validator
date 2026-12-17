@@ -592,10 +592,9 @@ export class Order {
 ```
 
 `validate` waits for the promise; `validateSync` skips such properties. With `@ValidateNested()`, the resolved object is
-validated with the rules of its class. `@IsNullable()` and `@IsUndefinable()` look at the resolved value too, as does
-the condition of `@ValidateIf()` through its second argument, but `@IsOptional()` looks at the property, which holds the
-promise, so a promise of null or undefined does not skip the rules: use `@IsNullable()` or `@IsUndefinable()` for a
-promise of a value that may be missing.
+validated with the rules of its class. `@IsOptional()`, `@IsNullable()` and `@IsUndefinable()` look at the resolved
+value too, as does the condition of `@ValidateIf()` through its second argument: with `@IsOptional()`, a promise of
+`null` or `undefined` skips the other rules of the property.
 
 ## Inheritance
 
@@ -672,14 +671,17 @@ each class that can be built without arguments; an `accessor` field becomes a da
 `PartialType` makes every property optional with `@IsOptional()`, or with `@IsUndefinable()` given
 `{ skipNullProperties: false }`, as in `PartialType(CreateUserDto, { skipNullProperties: false })`, so that `null` is
 still validated. `IntersectionType` gives a property declared by several classes all their rules; it refuses classes
-that disagree on whether such a property is optional, or on `@Expose()` or `@Exclude()` on the class. A subclass adds
-rules of its own, with either implementation of decorators.
+that disagree on whether such a property is optional, or on how class-transformer treats their properties by default. A
+subclass adds rules of its own, with either implementation of decorators.
 
 The class-transformer decorators of a property are those that class-transformer applies to it, those of the ancestors
 included: a property that a class excludes in one direction and an ancestor in the other is excluded in both. The new
 class holds one `@Expose()` per property, so a property exposed by a different `@Expose()` in each direction, such as
 one name to read and another to write, makes the helper throw a `TypeError`, unless a later class of an
-`IntersectionType` exposes it.
+`IntersectionType` exposes it. The new class also gets the `@Expose()` or `@Exclude()` that tells how class-transformer
+treats the properties by default: the one on the class or, when the class has neither, the one on its nearest ancestor
+with either, as class-transformer resolves it. The search stops at a class with both: that class, its subclasses without
+either and the new class made from them follow the `strategy` option of the transformation, whatever the ancestors have.
 
 The new class does not extend the classes it comes from: it has their data properties, not their methods or getters, and
 `instanceof` does not match them; `PickType` refuses a getter or a method. Object rules (`@ValidateObject()`) are kept
@@ -1527,14 +1529,16 @@ npm run verify
 ```
 
 `npm run verify` runs the checks that need nothing but the repository: Prettier, ESLint and secretlint on every file,
-Knip on the files, exports and dependencies that nothing uses, the pins of the GitHub Actions, the licenses of the
-production dependencies, the type checks of the sources, the tests and the scripts, the TSDoc comments through TypeDoc,
-the tests with their coverage floors, the build, and the package checks: publint, `scripts/check-builds.mjs`, which
-loads both builds as an application would and runs Are the Types Wrong on the packed tarball, a browser bundle of each
-entry within its size budget, the size of the tarball, and the TypeScript examples of this README, compiled against the
-build with both decorator implementations. The tests in `test/functional` run twice, with standard decorators and with
-`experimentalDecorators`; `test/standard-decorators` and `test/experimental-decorators` hold the tests of one
-implementation only, and `test/types` the checks of the public types.
+Knip on the files, exports and dependencies that nothing uses, the pins of the GitHub Actions, the length of the release
+notes that CHANGELOG.md gives, the licenses of the production dependencies, the type checks of the sources, the tests
+and the scripts, the TSDoc comments through TypeDoc, the tests with their coverage floors, the build, and the package
+checks: publint, `scripts/check-builds.mjs`, which loads both builds as an application would and runs Are the Types
+Wrong on the packed tarball, a browser bundle of each entry within its size budget, the size of the tarball, an install
+of the tarball in a new project that fails on any install script in its package.json, and the TypeScript examples of
+this README, compiled against the build with both decorator implementations. The tests in `test/functional` run twice,
+with standard decorators and with `experimentalDecorators`; `test/standard-decorators` and
+`test/experimental-decorators` hold the tests of one implementation only, and `test/types` the checks of the public
+types.
 
 CI runs the same checks and, besides them, the dependency audit, the tests on Node.js 22.12.0 and on the newest 22, 24
 and 26, the type checks, the tests and the audit of the oldest libphonenumber-js that the peer dependency allows, a
