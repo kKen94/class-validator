@@ -15,6 +15,12 @@ and its entry under Fixed says so.
 
 ## [Unreleased]
 
+### Changed
+
+- Releases are published on npm straight from GitHub Actions, from a tag that the maintainer signs with an SSH key of
+  their GitHub account, instead of waiting for the approval on npm that 1.0.0 went through. The release workflow refuses
+  any other tag.
+
 ## [1.0.0][v1.0.0] - 2026-12-17
 
 First release of the fork, published on npm as `@kken94/class-validator`. It brings the library to current TypeScript

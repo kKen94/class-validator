@@ -80,11 +80,11 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
   of its package: when a release fixes one, the floor moves to it. CI tests and audits that oldest version
   (`scripts/peer-floors.mjs`). Every action in `.github/workflows` is pinned to a full commit SHA, with its version in a
   comment.
-- **Release notes.** CD drafts the GitHub release with the section of the version in CHANGELOG.md and the link
-  definitions of the file, and GitHub refuses release notes over 125,000 characters. `scripts/check-changelog.mjs` fails
-  when a section would be longer: a long text goes to a file of its own, which the section links. The migration guide,
-  [Migrating from 0.15](CHANGELOG.md#migrating-from-015), is part of the section of 1.0.0, so it counts toward the
-  limit.
+- **Release notes.** CD writes the notes of the GitHub release from the section of the version in CHANGELOG.md and the
+  link definitions of the file, and GitHub refuses release notes over 125,000 characters. `scripts/check-changelog.mjs`
+  fails when a section would be longer: a long text goes to a file of its own, which the section links. The migration
+  guide, [Migrating from 0.15](CHANGELOG.md#migrating-from-015), is part of the section of 1.0.0, so it counts toward
+  the limit.
 
 Besides `npm run verify`, CI runs:
 
