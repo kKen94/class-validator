@@ -24,8 +24,9 @@ report it to their project. When you are not sure where the problem lies, report
 
 ## Verifying a release
 
-Every release is built from this repository on GitHub Actions and staged on npm with provenance, and the maintainer
-approves each one on npm with two-factor authentication.
+Every release is built from this repository on GitHub Actions and published on npm with provenance. The maintainer
+approved 1.0.0 on npm with two-factor authentication; the later releases are published from a tag that the maintainer
+signed with an SSH key of their GitHub account, and the release workflow refuses any other tag.
 
 - In a project that installs the package, `npm audit signatures` checks the registry signatures and the provenance
   attestations of the installed packages.
