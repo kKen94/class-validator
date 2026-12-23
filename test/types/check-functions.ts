@@ -103,6 +103,22 @@ if (isInstance(input, Shape)) expectType<number>(input.area());
 if (isInstance(input, Date)) expectType<number>(input.getTime());
 // @ts-expect-error: the check function has the class at hand, and takes no function that returns it.
 isInstance(input, () => Date);
+// The constructor of the class may be private.
+class Token {
+  readonly text: string;
+
+  private constructor(text: string) {
+    this.text = text;
+  }
+
+  static parse(text: string): Token {
+    return new Token(text);
+  }
+}
+if (isInstance(input, Token)) expectType<string>(input.text);
+expectType<Token>(Token.parse('a'));
+// @ts-expect-error: the same.
+isInstance(input, () => Token);
 expectType<boolean>(isEnum(input, { Admin: 'admin' }));
 
 // The identity card and postal code checks take 'any' locale, which they also use when none is given.

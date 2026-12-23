@@ -108,6 +108,32 @@ class Post {
 @ValidatorConstraint()
 class NotAConstraint {}
 
+// A class with a private constructor, as the DateTime of luxon, is a class for @IsInstance().
+class Money {
+  readonly cents: number;
+
+  private constructor(cents: number) {
+    this.cents = cents;
+  }
+
+  static of(cents: number): Money {
+    return new Money(cents);
+  }
+}
+
+class Invoice {
+  @IsInstance(Money)
+  @IsInstance(() => Money)
+  @IsInstance(Money, { each: true })
+  total = Money.of(1000);
+
+  // @ts-expect-error: an instance is no class.
+  @IsInstance(Money.of(1000))
+  // @ts-expect-error: the function returns nothing.
+  @IsInstance(() => undefined)
+  paid: unknown;
+}
+
 // An arrow function gives a class or an enum that a cycle of imports leaves undefined while the decorators run.
 const Role = { Admin: 'admin', User: 'user' } as const;
 @ValidateObject(() => IsShort)
@@ -356,6 +382,7 @@ void [
   Gallery,
   Booking,
   Ledger,
+  Invoice,
 ];
 
 // A list is no enum. A class with static members can be one, and so can an object whose type says no more.

@@ -1,5 +1,11 @@
 export * from './decorators/index.js';
-export type { AbstractClass, AnyClass, ClassConstructor } from './interfaces/class-constructor.type.js';
+export type {
+  AbstractClass,
+  AnyClass,
+  ClassConstructor,
+  ClosedClass,
+  NotCallable,
+} from './interfaces/class-constructor.type.js';
 export { useContainer } from './validation/container.js';
 export type { IocContainer, UseContainerOptions } from './validation/container.js';
 export type {

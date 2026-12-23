@@ -230,6 +230,8 @@ changes give no error when you compile: they show when a value comes in.
 - `toStandardSchema()` takes an abstract class, such as the base of a hierarchy with `@Discriminator()`. An object whose
   discriminator names no class gets an issue, and so does one nested deeper than a `maxDepth`, for which `validate()`
   threw an error before.
+- `@IsInstance()` and `isInstance` take a class with a private constructor, such as the `DateTime` of luxon. The types
+  `ClosedClass` and `NotCallable` of their parameters are exported.
 
 ### Changed
 

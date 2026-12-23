@@ -13,3 +13,18 @@ export type AnyClass = abstract new (...args: never[]) => unknown;
  * as the classes that mapped types derive from.
  */
 export type AbstractClass<T> = abstract new (...args: never[]) => T;
+
+/**
+ * A class with a private or protected constructor, such as the `DateTime` of luxon: TypeScript takes it for no type that
+ * has `new`.
+ */
+export interface ClosedClass {
+  /** What its instances inherit from: the only member that says their type. */
+  readonly prototype: object;
+}
+
+/**
+ * C, unless it can be called: a function has a `prototype` for TypeScript as a class does, so that a `ClosedClass` alone
+ * would let functions in.
+ */
+export type NotCallable<C> = C extends (...args: never[]) => unknown ? never : C;
