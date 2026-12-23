@@ -1,6 +1,6 @@
 import type { ValidatorOptions } from '../interfaces/validator-options.interface.js';
 import { isRecord } from '../utils/index.js';
-import { clientKeys } from './client-names.js';
+import { keysOf } from './client-names.js';
 import { setSegment } from './error-segments.js';
 import { ValidationError } from './validation-error.js';
 import { limitOf } from './validation-path.js';
@@ -75,9 +75,7 @@ export class ErrorBuilder {
   }
 
   #placeOf(run: Run, parent: ErrorPlace): ErrorPlace {
-    if (run.kind === 'property') {
-      return clientKeys(this.#options, run.object, run.property).reduce<ErrorPlace>(placeOfKey, parent);
-    }
+    if (run.kind === 'property') return keysOf(this.#options, run).reduce<ErrorPlace>(placeOfKey, parent);
     if (run.kind === 'item') return placeOfKey(parent, run.key);
     // The error of an object as a whole has an empty property, and no key of its own.
     return addChild(parent.error, '');

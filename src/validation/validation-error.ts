@@ -36,7 +36,8 @@ export class ValidationError {
   property = '';
 
   /**
-   * The value that failed, which comes from the validated object and may be of any type.
+   * The value that failed, which comes from the validated object and may be of any type. It is undefined for a key that
+   * class-transformer left out of the instance.
    *
    * OPTIONAL - configurable via the ValidatorOptions.validationError.value option
    */

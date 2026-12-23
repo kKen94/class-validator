@@ -43,6 +43,13 @@ export interface SharedData {
 
   /** The last place given to a decorator. */
   lastPlace: number;
+
+  /**
+   * By instance, the keys of its plain object that it did not take, such as that of an excluded property: each with
+   * those that lead to it, the outermost first. `plainToInstance` of `@kken94/class-transformer` 2.x writes them for
+   * the classes with rules, and the `forbidNonWhitelisted` option reports them, since the instance does not show them.
+   */
+  readonly droppedKeys: WeakMap<object, readonly (readonly [string, ...string[]])[]>;
 }
 
 /**
@@ -64,7 +71,8 @@ function isSharedData(value: unknown): value is SharedData {
     Reflect.get(value, 'constraints') instanceof Map &&
     Reflect.get(value, 'imported') instanceof WeakSet &&
     Reflect.get(value, 'places') instanceof WeakMap &&
-    typeof Reflect.get(value, 'lastPlace') === 'number'
+    typeof Reflect.get(value, 'lastPlace') === 'number' &&
+    Reflect.get(value, 'droppedKeys') instanceof WeakMap
   );
 }
 
@@ -76,6 +84,7 @@ function createSharedData(): SharedData {
     imported: new WeakSet(),
     places: new WeakMap(),
     lastPlace: 0,
+    droppedKeys: new WeakMap(),
   };
 }
 

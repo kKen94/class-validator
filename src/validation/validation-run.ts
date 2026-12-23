@@ -33,6 +33,11 @@ export interface Run {
   readonly object: object;
   /** The name of the property in its class; empty for an object as a whole. An item has that of its collection. */
   readonly property: string;
+  /**
+   * The keys that lead to the property for whoever sent the object, when its class does not say them: those of a key
+   * that the object did not take, whose last one is its `property`.
+   */
+  readonly keys: readonly [string, ...string[]] | undefined;
   /** The position of an item, or its key. */
   readonly key: unknown;
   /** The value: that of a promise takes the place of the promise once it has resolved. */
@@ -100,6 +105,7 @@ export function objectRun(
     targetName,
     object,
     property: '',
+    keys: undefined,
     key: undefined,
     value,
     holder,
@@ -122,16 +128,27 @@ export function startRun(): Run {
   return objectRun('object', {}, '', undefined, undefined, startPath());
 }
 
-/** The run of a property of an object. */
-export function propertyRun(place: ObjectPlace, property: string, rules: ValueRules, access?: Run['access']): Run {
+/**
+ * The run of a property of an object.
+ *
+ * @param keys - For a key that the object did not take, those that lead to it: the object does not have its value.
+ */
+export function propertyRun(
+  place: ObjectPlace,
+  property: string,
+  rules: ValueRules,
+  access?: Run['access'],
+  keys?: Run['keys'],
+): Run {
   const { object, targetName, holder, path } = place;
   return {
     kind: 'property',
     targetName,
     object,
     property,
+    keys,
     key: undefined,
-    value: (object as Record<string, unknown>)[property],
+    value: keys === undefined ? (object as Record<string, unknown>)[property] : undefined,
     holder,
     rules,
     path,
@@ -162,6 +179,7 @@ export function itemRun(
     targetName,
     object,
     property,
+    keys: undefined,
     key,
     value,
     holder,
@@ -197,6 +215,7 @@ export function partRun(
     targetName,
     object,
     property,
+    keys: undefined,
     key,
     value,
     holder,

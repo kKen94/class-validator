@@ -39,6 +39,9 @@ no error before a value comes in: [the guide from 1.x][from-1x] has a script tha
   [#748], [#2641], [#2609], [#1492]
 - `@IsOptional({ each: true })` and the other conditions with `each` are about the items, no longer about the property.
   [#1382], [#2587], [#2474]
+- `forbidNonWhitelisted` reports the keys that `plainToInstance` of `@kken94/class-transformer` leaves out of the
+  instance, such as `isAdmin` under an `@Exclude()`, or `constructor`. The client got no error for them.
+  [class-transformer#1862]
 - `skipMissingProperties` and the other skip options are about properties: a `null` or `undefined` item of a list fails.
 - `@IsObject()`, `@IsNotEmptyObject()` and their functions refuse functions. [#2515], [#2684]
 - `@Min()`, `@Max()`, `@IsPositive()`, `@IsNegative()` and `@IsDivisibleBy()` accept a `bigint`, which failed them.

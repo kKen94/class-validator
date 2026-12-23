@@ -177,6 +177,7 @@ describe('shared data', () => {
       imported: new WeakSet(),
       places: new WeakMap(),
       lastPlace: 0,
+      droppedKeys: new WeakMap(),
     };
 
     const copy = await loadCopy();

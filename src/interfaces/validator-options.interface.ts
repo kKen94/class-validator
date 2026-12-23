@@ -67,8 +67,10 @@ export interface ValidatorOptions {
   whitelist?: boolean;
 
   /**
-   * With `whitelist`, reports the properties that it would strip as errors, and leaves them in the object. A property
-   * that is undefined gives no error: every field of a class can be one of its keys, even when nobody sent it.
+   * With `whitelist`, reports the properties that it would strip as errors, and leaves them in the object. It also
+   * reports the keys that `plainToInstance` of class-transformer left out of the instance, such as that of an excluded
+   * property. A property that is undefined gives no error: every field of a class can be one of its keys, even when
+   * nobody sent it.
    */
   forbidNonWhitelisted?: boolean;
 

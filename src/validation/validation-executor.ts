@@ -3,6 +3,7 @@ import type { ValidatorOptions } from '../interfaces/validator-options.interface
 import { ALLOW_IF } from '../metadata/condition-entries.js';
 import type { ValidationMetadata } from '../metadata/validation-metadata.js';
 import { itemRulesOf } from '../metadata/rule-lists.js';
+import { getSharedData } from '../metadata/shared-data.js';
 import { classOf, hasItems, isCollection, isPromise, isTupleOf, visitItems } from '../utils/index.js';
 import { type ClassRules, ClassRulesLookup, NO_CLASS_RULES } from './class-rules-lookup.js';
 import { ErrorBuilder } from './error-builder.js';
@@ -201,6 +202,12 @@ export class ValidationExecutor {
       this.#refuse(walk, property);
     }
     for (const property of refused) if (isSent(property)) this.#refuse(walk, property);
+    // The keys that the object did not take are not there to be removed.
+    const dropped = forbidNonWhitelisted ? getSharedData().droppedKeys.get(object) : undefined;
+    for (const keys of dropped ?? []) {
+      const last = keys.reduce((_outer, key) => key);
+      this.#report(propertyRun(walk, last, NO_RULES, 'refused', keys));
+    }
     return refused;
   }
 
@@ -213,13 +220,18 @@ export class ValidationExecutor {
       const run = propertyRun(walk, property, NO_RULES, 'refused');
       // The object rules do not read a property that is refused, whether the errors tell it or not.
       walk.scope?.runs.set(property, run);
-      if (walk.path.counts.failures < this.#maxErrors) this.#runner.report(run, 'whitelistValidation');
-      else leaveUnchecked(run);
+      this.#report(run);
     } else if (walk.tried === undefined) {
       removeProperty(walk.object, property);
     } else {
       walk.tried.removals.push(property);
     }
+  }
+
+  /** Reports a key that an object may not have, within the `maxErrors` option. */
+  #report(run: Run): void {
+    if (run.path.counts.failures < this.#maxErrors) this.#runner.report(run, 'whitelistValidation');
+    else leaveUnchecked(run);
   }
 
   /** Validates a value by its rules, once it has resolved for `@ValidatePromise()`. */

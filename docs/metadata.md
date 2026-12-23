@@ -65,13 +65,16 @@ storage reads and changes the same rules, whichever copy loaded first.
 
 | Key, a `Symbol.for`                            | What is there                                                      |
 | ---------------------------------------------- | ------------------------------------------------------------------ |
-| `@kken94/class-validator.metadata-storage.v2`  | the rules                                                          |
+| `@kken94/class-validator.metadata-storage.v2`  | the rules, and the keys that instances did not take                |
 | `@kken94/class-validator.container.v2`         | the container of `useContainer`                                    |
 | `@kken94/class-validator.json-schema.v2`       | the schemas that `@JSONSchema` gives with `experimentalDecorators` |
 | `@kken94/class-validator.decorator-entries.v2` | on the decorator metadata of a class, its rules                    |
 
 Standard decorators leave their rules in the last place, and the first storage that looks the class up adds them to the
 shared ones. Read the rules through `getMetadataStorage()` rather than by these keys.
+
+`plainToInstance` of class-transformer 2 leaves there, for each instance, the keys of the plain object that its class
+did not take, which [`forbidNonWhitelisted`](conditions.md#whitelisting) reports.
 
 Within 2.x this data only gains fields. A value of another shape under one of the keys of `globalThis` makes the library
 throw a `TypeError` instead of replacing it.

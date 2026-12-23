@@ -13,6 +13,7 @@ Some changes give no error, and accept or refuse other values than before. These
 | code and clients that read the errors of a list    | [each item has an error of its own](#the-errors-of-the-items)                                                            | 0.15, 1.x |
 | every `new ValidationPipe()` of NestJS             | without these packages it [accepts every body](docs/nestjs.md#the-pipe), if the original is still installed              | 0.15      |
 | `PartialType` and the other mapped types of NestJS | they lose these rules, and [those to use instead](docs/mapped-types.md#the-mapped-types-of-nestjs) lose `@ApiProperty()` | 0.15      |
+| `forbidNonWhitelisted` with class-transformer      | [the keys that the class drops](#keys-that-the-class-does-not-take) fail too, such as those with `@Exclude()`            | 0.15, 1.x |
 | `@Type(() => Date)` of class-transformer           | a date [without a time or an offset][dates-without-a-time] is refused                                                    | 0.15      |
 
 ## From 0.15
@@ -70,6 +71,7 @@ look 'Mapped types' '@nestjs/(mapped-types|swagger)'
 look 'Pipes that need the packages' 'new [A-Za-z]*(Validation|ParseArray)Pipe\('
 look 'Missing nested objects' '@ValidateNested\('
 look 'Lists and records' 'each: *true'
+look 'Keys that the class does not take' 'forbidNonWhitelisted|excludeExtraneousValues|@Exclude\('
 look 'Subclasses of mapped types' 'extends (Partial|Pick|Omit|Intersection)Type\('
 look 'Groups' 'groups:|strictGroups'
 look 'Order of the rules' 'stopAtFirstError|registerDecorator\('
@@ -143,6 +145,18 @@ export class Search {
   tags!: string[];
 }
 ```
+
+#### Keys that the class does not take
+
+From 0.15 and from 1.x, with `forbidNonWhitelisted` and class-transformer. `plainToInstance` drops some keys of a body:
+those of the properties with `@Exclude()`, the name in the class of a property that `@Expose({ name })` renames, those
+that `excludeExtraneousValues` leaves out, and names such as `constructor`, or that of a method. Before, the client got
+no error for them. Now each fails with `property isAdmin should not exist`.
+
+Where a client sends such a key and is right to, such as the `id` that a form sends back, write
+`@Transform(() => undefined, { toClassOnly: true })` in place of the `@Exclude()`. An instance that you make from a row
+of your database, and validate with that option, fails too when the row has a column that the class excludes: validate
+it without the option.
 
 #### The errors of the items
 
@@ -499,12 +513,13 @@ These entries of the guide above hold for 1.x, but for the parts that say "from 
 
 1. [Missing nested objects](#missing-nested-objects): `@ValidateNested()` requires its object.
 2. [Lists, records and single objects](#lists-records-and-single-objects): a value of another kind fails.
-3. [Conditions of subclasses](#conditions-of-subclasses): they lose the conditions of their parent on what they decorate
+3. [Keys that the class does not take](#keys-that-the-class-does-not-take): `forbidNonWhitelisted` reports them.
+4. [Conditions of subclasses](#conditions-of-subclasses): they lose the conditions of their parent on what they decorate
    again.
-4. [The errors of the items](#the-errors-of-the-items): each wrong item has its own.
-5. [Conditions](#conditions): `@IsOptional({ each: true })` is about the items.
-6. [The order of the rules](#the-order-of-the-rules), [the limits](#the-limits) and [smaller changes](#smaller-changes).
-7. [Schemas and mapped types](#schemas-and-mapped-types): the document of your API changes.
+5. [The errors of the items](#the-errors-of-the-items): each wrong item has its own.
+6. [Conditions](#conditions): `@IsOptional({ each: true })` is about the items.
+7. [The order of the rules](#the-order-of-the-rules), [the limits](#the-limits) and [smaller changes](#smaller-changes).
+8. [Schemas and mapped types](#schemas-and-mapped-types): the document of your API changes.
 
 ### Errors from 1.x
 

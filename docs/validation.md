@@ -62,28 +62,28 @@ unknown property of the body is still removed or reported.
 
 The validation functions take these options:
 
-| Option                             | Default | Description                                                                                                                                  |
-| ---------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `skipMissingProperties`            | `false` | Skips the rules of properties that are `null` or `undefined`, except `@IsDefined`.                                                           |
-| `skipUndefinedProperties`          | `false` | Skips the rules of properties that are `undefined`, except `@IsDefined`.                                                                     |
-| `skipNullProperties`               | `false` | Skips the rules of properties that are `null`, except `@IsDefined`.                                                                          |
-| `properties`                       | all     | The properties whose rules run, as a list or a function; see [Some properties only](#some-properties-only).                                  |
-| `whitelist`                        | `false` | Removes the properties without decorators from the object; see [Whitelisting](conditions.md#whitelisting).                                   |
-| `forbidNonWhitelisted`             | `false` | With `whitelist`, reports the properties without decorators as errors instead of removing them.                                              |
-| `groups`                           | none    | The groups of the validation; see [Validation groups](conditions.md#validation-groups).                                                      |
-| `always`                           | `false` | With `groups`, also applies the rules without groups; a decorator's `always` wins. See [Validation groups](conditions.md#validation-groups). |
-| `strictGroups`                     | `false` | Without `groups`, ignores the decorators that have groups.                                                                                   |
-| `context`                          | none    | What the application gives to its rules, messages and conditions; see [A context for the rules](custom-rules.md#a-context-for-the-rules).    |
-| `propertyPath`                     | none    | Gives the keys of the client that lead to a property; see [Names of the client](#names-of-the-client).                                       |
-| `dismissDefaultMessages`           | `false` | Leaves the messages empty, except those given with the `message` option or the `messages` option.                                            |
-| `messages`                         | none    | Gives the message of each failure whose decorator gives none; see [Messages for every rule](messages.md#messages-for-every-rule).            |
-| `validationError.target`           | `false` | Adds the validated object to each error, as `target`.                                                                                        |
-| `validationError.value`            | `true`  | Adds the validated value to each error, as `value`.                                                                                          |
-| `validationError.constraintValues` | `false` | Adds the constraints of the failed rules to each error; see [Validation errors](#validation-errors).                                         |
-| `forbidUnknownValues`              | `true`  | Fails for `null`, `undefined`, primitives, and objects whose class and its ancestors have no rules.                                          |
-| `stopAtFirstError`                 | `false` | Stops at the first failed rule of each property and of each item; see [Order of the rules](#order-of-the-rules).                             |
-| `maxErrors`                        | `1000`  | After how many failed values the validation looks at no more [items](nested-objects.md#arrays-sets-maps-and-records) of collections.         |
-| `maxDepth`                         | `64`    | The deepest nesting that validation walks; see [Nested objects](nested-objects.md#nested-objects).                                           |
+| Option                             | Default | Description                                                                                                                                       |
+| ---------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `skipMissingProperties`            | `false` | Skips the rules of properties that are `null` or `undefined`, except `@IsDefined`.                                                                |
+| `skipUndefinedProperties`          | `false` | Skips the rules of properties that are `undefined`, except `@IsDefined`.                                                                          |
+| `skipNullProperties`               | `false` | Skips the rules of properties that are `null`, except `@IsDefined`.                                                                               |
+| `properties`                       | all     | The properties whose rules run, as a list or a function; see [Some properties only](#some-properties-only).                                       |
+| `whitelist`                        | `false` | Removes the properties without decorators from the object; see [Whitelisting](conditions.md#whitelisting).                                        |
+| `forbidNonWhitelisted`             | `false` | With `whitelist`, reports the properties without decorators, and [the keys that their class did not take](conditions.md#whitelisting), as errors. |
+| `groups`                           | none    | The groups of the validation; see [Validation groups](conditions.md#validation-groups).                                                           |
+| `always`                           | `false` | With `groups`, also applies the rules without groups; a decorator's `always` wins. See [Validation groups](conditions.md#validation-groups).      |
+| `strictGroups`                     | `false` | Without `groups`, ignores the decorators that have groups.                                                                                        |
+| `context`                          | none    | What the application gives to its rules, messages and conditions; see [A context for the rules](custom-rules.md#a-context-for-the-rules).         |
+| `propertyPath`                     | none    | Gives the keys of the client that lead to a property; see [Names of the client](#names-of-the-client).                                            |
+| `dismissDefaultMessages`           | `false` | Leaves the messages empty, except those given with the `message` option or the `messages` option.                                                 |
+| `messages`                         | none    | Gives the message of each failure whose decorator gives none; see [Messages for every rule](messages.md#messages-for-every-rule).                 |
+| `validationError.target`           | `false` | Adds the validated object to each error, as `target`.                                                                                             |
+| `validationError.value`            | `true`  | Adds the validated value to each error, as `value`.                                                                                               |
+| `validationError.constraintValues` | `false` | Adds the constraints of the failed rules to each error; see [Validation errors](#validation-errors).                                              |
+| `forbidUnknownValues`              | `true`  | Fails for `null`, `undefined`, primitives, and objects whose class and its ancestors have no rules.                                               |
+| `stopAtFirstError`                 | `false` | Stops at the first failed rule of each property and of each item; see [Order of the rules](#order-of-the-rules).                                  |
+| `maxErrors`                        | `1000`  | After how many failed values the validation looks at no more [items](nested-objects.md#arrays-sets-maps-and-records) of collections.              |
+| `maxDepth`                         | `64`    | The deepest nesting that validation walks; see [Nested objects](nested-objects.md#nested-objects).                                                |
 
 Every decorator that checks a value takes validation options as its last argument. `@AllowIf()` takes `groups` and
 `always` only, and [`@ValidateEach()`](nested-objects.md#lists-of-lists) neither `message` nor `context`, since its

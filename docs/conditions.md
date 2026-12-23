@@ -196,6 +196,31 @@ identifier is quoted, as in `property "first name" should not exist`. A property
 client sent it, and a class with [class fields](setup.md#class-fields) holds one for each field without a value. After
 [`maxErrors`](validation.md#options) failed values it reports no more of them.
 
+An instance that `plainToInstance` of `@kken94/class-transformer` makes lacks the keys that its class does not take,
+such as that of an excluded property, or the name in the class of a property that `@Expose({ name })` renames.
+`forbidNonWhitelisted` reports those too, by the name and at the place that the client gave them:
+
+```typescript
+import { Exclude, plainToInstance } from '@kken94/class-transformer';
+import { IsOptional, IsString, validate } from '@kken94/class-validator';
+
+export class Member {
+  @IsString()
+  name!: string;
+
+  @Exclude({ toClassOnly: true })
+  @IsOptional()
+  isAdmin?: boolean;
+}
+
+const member = plainToInstance(Member, { name: 'Ada', isAdmin: true }); // Member { name: 'Ada' }
+
+await validate(member, { whitelist: true, forbidNonWhitelisted: true }); // property isAdmin should not exist
+```
+
+For a key to accept and ignore, such as the `id` that a form sends back, write
+`@Transform(() => undefined, { toClassOnly: true })` in place of the `@Exclude()`.
+
 `@Allow()` marks a property as known without checking it. With `groups`, the properties whose decorators all belong to
 other groups are removed or reported too; `@Allow()`, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()`,
 `@ValidateIf()`, `@AllowIf()`, `@ValidateNested()` and `@ValidatePromise()` without groups of their own belong to every
