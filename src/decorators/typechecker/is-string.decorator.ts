@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -26,7 +25,7 @@ export function IsString(validationOptions?: ValidationOptions): MemberDecorator
       name: IS_STRING,
       validator: {
         validate: (value): boolean => isString(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a string', validationOptions),
+        defaultMessage: () => '$property must be a string',
       },
     },
     validationOptions,

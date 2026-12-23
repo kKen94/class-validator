@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -26,7 +25,7 @@ export function IsBoolean(validationOptions?: ValidationOptions): MemberDecorato
       name: IS_BOOLEAN,
       validator: {
         validate: (value): boolean => isBoolean(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a boolean value', validationOptions),
+        defaultMessage: () => '$property must be a boolean value',
       },
     },
     validationOptions,

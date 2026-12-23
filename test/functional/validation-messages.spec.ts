@@ -40,14 +40,16 @@ describe('the messages option', () => {
     expect(messages(numbers).email).toEqual({ isEmail: 'email must be an email' });
   });
 
-  it('receives the rule, its default message, each and the arguments of the rule, for failures only', () => {
+  it('receives the rule, its default message and the arguments of the rule, for failures only', () => {
     const received: MessageArguments[] = [];
     class Tags {
       @IsString({ each: true }) tags = ['a', 1];
       @IsString() title = 'fine';
     }
     const tags = new Tags();
+    const context = { language: 'it' };
     validateSync(tags, {
+      context,
       messages: failure => {
         received.push(failure);
         return undefined;
@@ -57,14 +59,15 @@ describe('the messages option', () => {
     expect(received).toEqual([
       {
         rule: 'isString',
-        defaultMessage: 'each value in $property must be a string',
-        each: true,
-        value: ['a', 1],
+        defaultMessage: '$property must be a string',
+        value: 1,
         constraints: [],
         targetName: 'Tags',
         object: tags,
         property: 'tags',
+        key: 1,
         root: tags,
+        context,
       },
     ]);
   });
@@ -107,6 +110,8 @@ describe('the messages option', () => {
     class Customer {
       @ValidateNested() address: unknown = 'Main Street';
       @ValidateNested({ each: true }) addresses: unknown[] = [new Address(), 3];
+      @IsString({ each: true }) tags: unknown = 'one';
+      @IsString({ each: 'record' }) notes: unknown = [];
     }
     const received: string[] = [];
     const options = {
@@ -118,7 +123,9 @@ describe('the messages option', () => {
 
     expect(messages(validateSync(new Customer(), options))).toEqual({
       address: { nestedValidation: 'nestedValidation of address' },
-      'addresses.1': { nestedValidation: 'nestedValidation of addresses' },
+      'addresses.1': { nestedValidation: 'nestedValidation of addresses[1]' },
+      tags: { isArray: 'isArray of tags' },
+      notes: { isObject: 'isObject of notes' },
     });
     expect(messages(validateSync({ name: 'plain' }, options))).toEqual({
       '': { unknownValue: 'unknownValue of ""' },
@@ -135,8 +142,10 @@ describe('the messages option', () => {
       extra: { whitelistValidation: 'whitelistValidation of extra' },
     });
     expect(received).toEqual([
-      'nestedValidation: nested property $property must be either object or array',
-      'nestedValidation: each value in nested property $property must be either object or array',
+      'nestedValidation: $property must be an object',
+      'nestedValidation: $property must be an object',
+      'isArray: $property must be an array',
+      'isObject: $property must be an object',
       'unknownValue: an unknown value was passed to the validate function',
       'whitelistValidation: property $property should not exist',
     ]);
@@ -188,8 +197,8 @@ describe('the messages option', () => {
     }
 
     expect(messages(validateSync(new Holder()))).toEqual({
-      child: { nestedValidation: 'nested property child must be either object or array' },
-      'children.0': { nestedValidation: 'each value in nested property children must be either object or array' },
+      child: { nestedValidation: 'child must be an object' },
+      'children.0': { nestedValidation: 'children[0] must be an object' },
     });
     expect(messages(validateSync(new Holder(), { dismissDefaultMessages: true }))).toEqual({
       child: { nestedValidation: '' },

@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isMacAddressValidatorModule from 'validator/lib/isMACAddress.js';
 import type * as ValidatorJS from 'validator';
@@ -36,7 +35,7 @@ export function IsMACAddress(
       constraints: [options],
       validator: {
         validate: (value): boolean => isMACAddress(value, options),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a MAC Address', validationOptions),
+        defaultMessage: () => '$property must be a MAC Address',
       },
     },
     validationOptions,

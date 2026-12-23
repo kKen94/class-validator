@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isMultibyteValidatorModule from 'validator/lib/isMultibyte.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsMultibyte(validationOptions?: ValidationOptions): MemberDecora
       name: IS_MULTIBYTE,
       validator: {
         validate: (value): boolean => isMultibyte(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must contain one or more multibyte chars',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must contain one or more multibyte chars',
       },
     },
     validationOptions,

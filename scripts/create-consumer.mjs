@@ -45,7 +45,8 @@ write(
       name: 'consumer',
       private: true,
       type: 'module',
-      // libphonenumber-js, the peer dependency of the phone entry, which its example and the smoke tests use.
+      // The peer dependencies, which npm does not install since they are optional: the example of the phone entry and
+      // the smoke tests use libphonenumber-js.
       dependencies: { [manifest.name]: `file:./${packed.filename}`, ...peerFloors() },
     },
     null,

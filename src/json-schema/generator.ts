@@ -2,10 +2,11 @@
 
 import type { AnyClass } from '../interfaces/class-constructor.type.js';
 import { getMetadataStorage, type MetadataStorage } from '../metadata/metadata-storage.js';
+import { checksValue, requiresValue } from '../metadata/rule-kinds.js';
 import type { ValidationMetadata } from '../metadata/validation-metadata.js';
 import { ValidationTypes } from '../constants/validation-types.constant.js';
 import { defaultConverters } from './constants/default-converters.constant.js';
-import { collectionSchema, propertyKind } from './utils/declared-type.util.js';
+import { type CollectionKind, collectionSchema, propertyKind } from './utils/declared-type.util.js';
 import { DecoratorSchemas } from './decorator-schemas.js';
 import { allowNull, clone, intersect, override } from './utils/merge.util.js';
 import { type PlacedProperty, placeProperties } from './utils/plain-places.util.js';
@@ -61,22 +62,27 @@ function byProperty(target: AnyClass, rules: ValidationMetadata[]): Map<string, 
 }
 
 /**
- * Whether a missing value fails one of the rules. `@ValidateNested`, `@ValidatePromise` and `@Allow` accept it, and so
- * do the rules that `@IsOptional`, `@IsUndefinable`, `@ValidateIf` or a `validateIf` option may skip. `@IsNullable`
- * skips them only for null.
+ * Whether a missing value fails one of the rules. `@ValidatePromise` and `@Allow` accept it, and so do the rules that
+ * `@IsOptional`, `@IsUndefinable`, `@ValidateIf`, `@AllowIf` or a `validateIf` option may skip. `@IsNullable` skips them
+ * only for null, and a condition with `each` is about the items.
  */
-function isRequired(rules: ValidationMetadata[], options: JsonSchemaOptions): boolean {
-  if (rules.some(rule => rule.type === ValidationTypes.CONDITIONAL_VALIDATION && rule.name !== 'isNullable')) {
+function isRequired(rules: readonly ValidationMetadata[], options: JsonSchemaOptions): boolean {
+  const own = rules.filter(rule => !rule.each);
+  if (own.some(rule => rule.type === ValidationTypes.CONDITIONAL_VALIDATION && rule.name !== 'isNullable')) {
     return false;
   }
-  if (rules.some(rule => rule.type === ValidationTypes.IS_DEFINED && !rule.validateIf)) return true;
+  if (own.some(rule => rule.type === ValidationTypes.IS_DEFINED && !rule.validateIf)) return true;
   // With skipMissingProperties, only @IsDefined runs on a missing value.
   if (options.skipMissingProperties === true) return false;
-  return rules.some(failsOnUndefined);
+  return rules.some(rule => failsOnUndefined(rule, options));
 }
 
-function failsOnUndefined(rule: ValidationMetadata): boolean {
-  if (rule.validateIf || rule.type !== ValidationTypes.CUSTOM_VALIDATION) return false;
+function failsOnUndefined(rule: ValidationMetadata, options: JsonSchemaOptions): boolean {
+  if (rule.validateIf) return false;
+  // A nested object must be there, and so must a collection whose items have rules.
+  if (rule.each) return checksValue(rule) && requiresValue(rule, options);
+  if (rule.type === ValidationTypes.NESTED_VALIDATION) return requiresValue(rule, options);
+  if (rule.type !== ValidationTypes.CUSTOM_VALIDATION) return false;
   const [first] = rule.constraints;
   switch (rule.name) {
     case 'isEmpty':
@@ -95,14 +101,15 @@ function failsOnUndefined(rule: ValidationMetadata): boolean {
 }
 
 /**
- * Whether the validation accepts null: `@IsOptional()` and `@IsNullable()` skip every rule then, and so does
- * `skipMissingProperties`, except for `@IsDefined()`.
+ * Whether a value may be null: `@IsOptional()` and `@IsNullable()` skip every rule then, and so does
+ * `skipMissingProperties` for a property, except for `@IsDefined()`.
+ *
+ * @param rules - The rules about the value itself, without those about its items.
  */
-function acceptsNull(rules: ValidationMetadata[], options: JsonSchemaOptions): boolean {
+function acceptsNull(rules: readonly ValidationMetadata[], skipsMissing: boolean): boolean {
   const skipsNull = (rule: ValidationMetadata): boolean =>
     rule.type === ValidationTypes.CONDITIONAL_VALIDATION && (rule.name === 'isOptional' || rule.name === 'isNullable');
-  if (rules.some(skipsNull)) return true;
-  return options.skipMissingProperties === true && !rules.some(rule => rule.type === ValidationTypes.IS_DEFINED);
+  return rules.some(skipsNull) || (skipsMissing && !rules.some(rule => rule.type === ValidationTypes.IS_DEFINED));
 }
 
 /** Whether `@Exclude` or `@Expose` with `toClassOnly` or `toPlainOnly` applies in the direction of the schema. */
@@ -257,16 +264,43 @@ class SchemaGenerator {
   }
 
   #propertySchema(context: SchemaConverterContext, propertyName: string, rules: ValidationMetadata[]): JsonSchema {
-    let schema: JsonSchema = {};
-    for (const rule of rules) {
-      const fragment = this.#convert(context, rule);
-      if (fragment !== undefined) schema = intersect(schema, fragment);
-    }
-    if (acceptsNull(rules, this.#options)) schema = allowNull(schema);
+    const kind = propertyKind(this.#options, context.target, propertyName);
+    let schema = this.#valueSchema(context, rules, false, kind);
     for (const decoratorSchema of this.#decorators.propertySchemas(context.target, propertyName)) {
       schema = this.#apply(decoratorSchema, schema, `${context.target.name}.${propertyName}`);
     }
     return schema;
+  }
+
+  /**
+   * The schema of a value, a property or an item of a collection: that of the rules about it, joined, and of its items
+   * when rules with `each` describe them.
+   *
+   * @param isItem - Whether the value is an item: its rules then reach their converters with `each: true`.
+   * @param kind - The declared collection of a property, which chooses the schema of the items of `each: true`.
+   */
+  #valueSchema(
+    context: SchemaConverterContext,
+    rules: readonly ValidationMetadata[],
+    isItem: boolean,
+    kind: CollectionKind | 'value' = 'value',
+  ): JsonSchema {
+    let schema: JsonSchema = {};
+    const own = rules.filter(rule => !rule.each);
+    for (const rule of own) {
+      const fragment = this.#convert(context, isItem ? { ...rule, each: true } : rule);
+      if (fragment !== undefined) schema = intersect(schema, fragment);
+    }
+    for (const each of [true, 'record'] as const) {
+      const ofItems = rules.filter(rule => rule.each === each);
+      // Rules that check nothing, such as conditions without a rule to skip, ask for no collection.
+      if (!ofItems.some(checksValue)) continue;
+      const items = ofItems.map(rule => ({ ...rule, each: false }));
+      const collection = each === 'record' ? each : kind === 'value' ? 'array' : kind;
+      schema = intersect(schema, collectionSchema(collection, this.#valueSchema(context, items, true)));
+    }
+    // The skip options are about properties, never about items.
+    return acceptsNull(own, !isItem && this.#options.skipMissingProperties === true) ? allowNull(schema) : schema;
   }
 
   /**
@@ -286,12 +320,7 @@ class SchemaGenerator {
     } catch (error) {
       throw new Error(`The ${key} converter failed on ${context.target.name}.${rule.propertyName}.`, { cause: error });
     }
-    if (schema === undefined) return undefined;
-    schema = clone(schema);
-    if (!rule.each) return schema;
-    // A rule with each checks the items of a collection, and a single value as it is.
-    const kind = propertyKind(this.#options, context.target, rule.propertyName);
-    return kind === 'value' ? schema : collectionSchema(kind ?? 'array', schema);
+    return schema === undefined ? undefined : clone(schema);
   }
 
   #schemaOf(type: unknown): JsonSchema {

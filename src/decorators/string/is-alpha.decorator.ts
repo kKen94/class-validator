@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isAlphaValidatorModule from 'validator/lib/isAlpha.js';
 import type * as ValidatorJS from 'validator';
@@ -33,10 +32,7 @@ export function IsAlpha(locale?: ValidatorJS.AlphaLocale, validationOptions?: Va
       constraints: [locale],
       validator: {
         validate: (value): boolean => isAlpha(value, locale),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must contain only letters (a-zA-Z)',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must contain only letters (a-zA-Z)',
       },
     },
     validationOptions,

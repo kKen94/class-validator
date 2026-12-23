@@ -1,5 +1,4 @@
 import type { ClassConstructor } from '../../interfaces/class-constructor.type.js';
-import type { ValidationArguments } from '../../interfaces/validation-arguments.interface.js';
 import type { ValidatorConstraintInterface } from '../../interfaces/validator-constraint.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
@@ -31,25 +30,6 @@ export interface ValidateByOptions {
    * `@ValidatorConstraint`.
    */
   async?: boolean;
-}
-
-/**
- * Builds the default message of a rule, as the built-in decorators do: `impl` receives `'each value in '` when the
- * rule has the `each` option, and an empty string otherwise, with the arguments of the failure, and returns the
- * template, whose tokens such as `$property` the validation then replaces.
- *
- * ```typescript
- * defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a multiple of $constraint1', options);
- * ```
- */
-export function buildMessage(
-  impl: (eachPrefix: string, args: ValidationArguments) => string,
-  validationOptions?: ValidationOptions,
-): (validationArguments: ValidationArguments) => string {
-  return (validationArguments: ValidationArguments): string => {
-    const eachPrefix = validationOptions?.each ? 'each value in ' : '';
-    return impl(eachPrefix, validationArguments);
-  };
 }
 
 /**

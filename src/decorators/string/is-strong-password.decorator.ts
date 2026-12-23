@@ -2,7 +2,6 @@ import type * as ValidatorJS from 'validator';
 import * as isStrongPasswordValidatorModule from 'validator/lib/isStrongPassword.js';
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import { fromModule } from '../../utils/from-module.util.js';
 
@@ -44,7 +43,7 @@ export function IsStrongPassword(
       constraints: [options],
       validator: {
         validate: (value): boolean => isStrongPassword(value, options),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property is not strong enough', validationOptions),
+        defaultMessage: () => '$property is not strong enough',
       },
     },
     validationOptions,

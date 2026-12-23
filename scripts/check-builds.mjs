@@ -16,16 +16,17 @@ import * as esm from '@kken94/class-validator';
 import * as esmJsonSchema from '@kken94/class-validator/json-schema';
 import * as esmMappedTypes from '@kken94/class-validator/mapped-types';
 import * as esmPhone from '@kken94/class-validator/phone';
+import { applyLegacy, applyLegacyToClass, applyStandard, applyStandardToClass } from './apply-decorators.mjs';
 import { INSTALL_SCRIPTS, installTarball, pack } from './pack.mjs';
 
 // The size budget, in bytes. A change that makes the package bigger than this fails the check, so that the growth is
 // a decision rather than a surprise: raise a number in the change that needs it, and say why in its pull request.
 const BUDGET = {
   // The browser bundle of each entry with everything it exports, minified and gzipped, by entry of `exports`. The
-  // bundles include validator.js, a dependency, and leave out libphonenumber-js, a peer dependency.
+  // bundles include validator.js, a dependency, and leave out the peer dependencies.
   bundles: { '.': 58_000, './phone': 2_900, './json-schema': 10_000, './mapped-types': 5_500 },
   // The tarball that npm publish uploads.
-  tarball: 180_000,
+  tarball: 201_500,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -82,8 +83,9 @@ check(
   `./mapped-types exports ${names(esmMappedTypes)}.`,
 );
 
-// libphonenumber-js is an optional peer dependency: only the users of ./phone install it, so the other entries must
-// load without it. A process of its own makes any attempt to resolve it fail.
+// The peer dependencies are optional. Only the users of ./phone install libphonenumber-js, and the JSON Schema and the
+// mapped types read the data that @kken94/class-transformer shares, without importing it: the other entries must load
+// without both. A process of its own makes any attempt to resolve one of them fail.
 execFileSync(
   process.execPath,
   [
@@ -93,7 +95,9 @@ execFileSync(
     import { createRequire, registerHooks } from 'node:module';
     registerHooks({
       resolve(specifier, context, nextResolve) {
-        if (/^libphonenumber-js(\\/|$)/.test(specifier)) throw new Error(context.parentURL + ' loads ' + specifier + '.');
+        if (/^(libphonenumber-js|@kken94\\/class-transformer)(\\/|$)/.test(specifier)) {
+          throw new Error(context.parentURL + ' loads ' + specifier + '.');
+        }
         return nextResolve(specifier, context);
       },
     });
@@ -109,73 +113,12 @@ execFileSync(
 // The two builds are two copies of the library: each has a storage of its own over the rules that every copy of the
 // major version shares, plain data on the global object.
 esm.getMetadataStorage().getTargets();
-const sharedData = Reflect.get(globalThis, Symbol.for('@kken94/class-validator.metadata-storage.v1'));
+const sharedData = Reflect.get(globalThis, Symbol.for('@kken94/class-validator.metadata-storage.v2'));
 check(
-  Object.getPrototypeOf(sharedData) === Object.prototype && sharedData.version === 1,
-  'The global object holds no shared data of version 1.',
+  Object.getPrototypeOf(sharedData) === Object.prototype && sharedData.version === 2,
+  'The global object holds no shared data of version 2.',
 );
 check(esm.getMetadataStorage() !== cjs.getMetadataStorage(), 'The builds share the facade of the storage.');
-
-// The key of the decorator metadata of a class: the library defines Symbol.metadata when the runtime lacks it.
-const METADATA = /** @type {SymbolConstructor & { metadata: symbol }} */ (Symbol).metadata;
-
-// The two ways TypeScript applies a field decorator: experimentalDecorators pass the prototype and the name of the
-// field; standard decorators pass a context whose metadata object becomes the Symbol.metadata of the class.
-/**
- * @param {Function} target - The class.
- * @param {string} property - The name of the field.
- * @param {Function[]} decorators - The decorators of the field, in the order they apply.
- */
-const applyLegacy = (target, property, decorators) => {
-  for (const decorator of decorators) decorator(target.prototype, property);
-};
-/**
- * @param {Function} target - The class.
- * @param {string} property - The name of the field.
- * @param {Function[]} decorators - The decorators of the field, in the order they apply.
- */
-const applyStandard = (target, property, decorators) => {
-  const metadata = Object.hasOwn(target, METADATA)
-    ? Reflect.get(target, METADATA)
-    : Object.create(Object.getPrototypeOf(target)[METADATA] ?? null);
-  /** @type {{ has(object: object): boolean; get(object: Record<string, unknown>): unknown; set(): void }} */
-  const access = { has: object => property in object, get: object => object[property], set: () => {} };
-  const context = { kind: 'field', name: property, static: false, private: false, access, metadata };
-  for (const decorator of decorators) decorator(undefined, { ...context, addInitializer: () => {} });
-  Object.defineProperty(target, METADATA, {
-    value: metadata,
-    enumerable: true,
-    configurable: true,
-    writable: true,
-  });
-};
-
-// A class decorator: experimentalDecorators pass the class; standard decorators pass a context with the same metadata
-// object that the decorators of the members got.
-/**
- * @param {Function} target - The class.
- * @param {Function[]} decorators - The decorators of the class, in the order they apply.
- */
-const applyLegacyToClass = (target, decorators) => {
-  for (const decorator of decorators) decorator(target);
-};
-/**
- * @param {Function} target - The class.
- * @param {Function[]} decorators - The decorators of the class, in the order they apply.
- */
-const applyStandardToClass = (target, decorators) => {
-  const metadata = Object.hasOwn(target, METADATA)
-    ? Reflect.get(target, METADATA)
-    : Object.create(Object.getPrototypeOf(target)[METADATA] ?? null);
-  const context = { kind: 'class', name: target.name, metadata, addInitializer: () => {} };
-  for (const decorator of decorators) decorator(target, context);
-  Object.defineProperty(target, METADATA, {
-    value: metadata,
-    enumerable: true,
-    configurable: true,
-    writable: true,
-  });
-};
 
 // A schema as JSON with its keys sorted, so that two schemas compare whatever order their keywords were added in.
 /** @param {unknown} schema - A schema. */
@@ -186,16 +129,27 @@ const canonical = schema =>
       : value,
   );
 
-// The errors as one line, such as 'email: isEmail; title: isString', whatever order the rules ran in.
+// The errors as one line, such as 'email: isEmail; tags.1: isString', whatever order the rules ran in.
 /** @param {import('@kken94/class-validator').ValidationError[]} errors - The errors of one validation. */
-const failures = errors =>
-  errors
-    .map(error => {
-      const keys = Object.keys(error.constraints ?? {}).sort();
-      return `${error.property || 'the object'}: ${keys.join(', ')}`;
-    })
+const failures = errors => {
+  /**
+   * @param {import('@kken94/class-validator').ValidationError} error - An error.
+   * @param {string} parent - The path of the value that holds its value.
+   * @returns {string[]} Its rules that failed, and those of the values below it.
+   */
+  const linesOf = (error, parent) => {
+    const path = parent + (error.property || 'the object');
+    const keys = Object.keys(error.constraints ?? {}).sort();
+    return [
+      ...(keys.length > 0 ? [`${path}: ${keys.join(', ')}`] : []),
+      ...(error.children ?? []).flatMap(child => linesOf(child, `${path}.`)),
+    ];
+  };
+  return errors
+    .flatMap(error => linesOf(error, ''))
     .sort()
     .join('; ');
+};
 
 // Each build with the other one, and the direction from the first to the second.
 /** @type {[typeof esm, typeof esm, string][]} */
@@ -219,26 +173,40 @@ for (const apply of [applyLegacy, applyStandard]) {
     check(result === 'email: isEmail; title: isString', `${mode}, ${direction}: ${result || 'no errors'}.`);
   }
 
-  // The decorators of both builds on one class all apply, whichever build validates it.
+  // The decorators of both builds on one class all apply, whichever build validates it: those of a value, those of the
+  // items of a collection, whose conditions skip them, and those of a nested object.
   class Profile {
     name = 1;
     tags = 'none';
+    scores = [1, null, 'x'];
+    votes = { ada: 1, grace: 'x' };
+    parent = {};
   }
   apply(Profile, 'name', [esm.IsString(), cjs.MinLength(3)]);
   apply(Profile, 'tags', [cjs.IsArray(), esm.ArrayNotEmpty()]);
+  apply(Profile, 'scores', [esm.IsInt({ each: true }), cjs.IsOptional({ each: true })]);
+  apply(Profile, 'votes', [cjs.IsInt({ each: 'record' }), esm.IsObject()]);
+  apply(Profile, 'parent', [cjs.ValidateNested(), esm.IsDefined()]);
+  const expectedFailures = [
+    'name: isString, minLength',
+    'parent.the object: unknownValue',
+    'scores.2: isInt',
+    'tags: arrayNotEmpty, isArray',
+    'votes.grace: isInt',
+  ];
   for (const validating of [esm, cjs]) {
     const result = failures(validating.validateSync(new Profile()));
     check(
-      result === 'name: isString, minLength; tags: arrayNotEmpty, isArray',
-      `${mode}, decorators of both builds: ${result || 'no errors'}.`,
+      result === expectedFailures.join('; '),
+      `${mode}, decorators of both builds: ${result || 'no errors'} instead of ${expectedFailures.join('; ')}.`,
     );
     // The rules enter the shared data once, whichever build reads them first.
     const rules = validating.getMetadataStorage().getTargetValidationMetadatas(Profile, false, false).length;
-    check(rules === 4, `${mode}, decorators of both builds: ${rules} rules instead of 4.`);
+    check(rules === 10, `${mode}, decorators of both builds: ${rules} rules instead of 10.`);
     // Either build makes the class a Standard Schema validator, which answers at once for these rules.
     const answer = validating.toStandardSchema(Profile)['~standard'].validate(new Profile());
     const issues = answer instanceof Promise ? 'a promise' : String(answer.issues?.length ?? 0);
-    check(issues === '4', `${mode}, toStandardSchema with decorators of both builds: ${issues} instead of 4 issues.`);
+    check(issues === '7', `${mode}, toStandardSchema with decorators of both builds: ${issues} instead of 7 issues.`);
   }
 
   // Both builds describe a class with the rules and the @JSONSchema schemas that either build gave it.
@@ -263,6 +231,33 @@ for (const apply of [applyLegacy, applyStandard]) {
     const schema = canonical(describing.targetConstructorToSchema(Article));
     check(schema === expected, `${mode}, the JSON Schema of the ${name} build: ${schema}.`);
   }
+}
+
+// The rules of class-validator 1.x are under keys of their own: both builds refuse a class that has some, which would
+// otherwise have no rules for them.
+const EARLIER_DATA = Symbol.for('@kken94/class-validator.metadata-storage.v1');
+class Legacy {
+  title = 7;
+}
+Reflect.set(globalThis, EARLIER_DATA, { version: 1, validations: new Map([[Legacy, [{ propertyName: 'title' }]]]) });
+try {
+  for (const [validating, name] of /** @type {[typeof esm, string][]} */ ([
+    [esm, 'ESM'],
+    [cjs, 'CommonJS'],
+  ])) {
+    let answer;
+    try {
+      answer = failures(validating.validateSync(new Legacy(), { forbidUnknownValues: false })) || 'no errors';
+    } catch (error) {
+      answer = error;
+    }
+    check(
+      answer instanceof TypeError && answer.message.startsWith('Legacy is decorated with class-validator 1.x'),
+      `The ${name} build validates a class decorated by class-validator 1.x: ${String(answer)}.`,
+    );
+  }
+} finally {
+  Reflect.deleteProperty(globalThis, EARLIER_DATA);
 }
 
 // A container set through one build creates the constraint classes that the other build validates with.

@@ -4,7 +4,8 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 
 /**
- * Resolve promise before validation
+ * Waits for the value that a promise, or any other thenable, resolves to, and validates it by the other rules of the
+ * property. With `each`, it waits for each item of a collection. `validateSync`, which cannot wait, skips such values.
  */
 export function ValidatePromise(validationOptions?: ValidationOptions): MemberDecorator {
   return propertyDecorator('@ValidatePromise()', () => ({

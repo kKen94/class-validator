@@ -1,14 +1,16 @@
 import type { ValidationArguments } from './validation-arguments.interface.js';
 
 /**
- * A condition of `@ValidateIf()` or of the `validateIf` option: a function of the object being validated and of the
- * value of the property, whose rules apply only when it returns true. Without types of their own, its parameters are
- * an `object` and an `unknown` value; a condition may declare the class of the object and the type of the value, as in
- * `(post: Post) => post.published`, since the type is that of a method, whose parameters TypeScript compares both ways.
+ * A condition of `@ValidateIf()`, of `@AllowIf()` or of the `validateIf` option: a function of the object being
+ * validated, of the value of the property and of the arguments that a validator would receive, such as the `root` and
+ * the `context`. The rules apply only when it returns true. Without types of their own, its parameters are an `object`,
+ * an `unknown` value and `ValidationArguments`; a condition may declare the class of the object and the type of the
+ * value, as in `(post: Post) => post.published`, since the type is that of a method, whose parameters TypeScript
+ * compares both ways. It must answer at once: a promise throws a `TypeError`.
  */
 export type ValidationCondition = {
   /** Returns true when the rules apply to the value of the property of the object. */
-  condition(object: object, value: unknown): boolean;
+  condition(object: object, value: unknown, args: ValidationArguments): boolean;
 }['condition'];
 
 /**
@@ -16,9 +18,11 @@ export type ValidationCondition = {
  */
 export interface ValidationOptions {
   /**
-   * Specifies if validated value is an array and each of its items must be validated.
+   * Whether the rule is about the items of the value rather than the value itself: with `true` the value must be an
+   * array, a Set or a Map, and with `'record'` a record, which is a plain object: one whose prototype is
+   * `Object.prototype` or null.
    */
-  each?: boolean;
+  each?: boolean | 'record';
 
   /**
    * Error message to be used on validation fail.
@@ -45,7 +49,8 @@ export interface ValidationOptions {
   context?: unknown;
 
   /**
-   * A condition of the rule: the rule applies only when it returns true.
+   * A condition of the rule: the rule applies only when it returns true. With `each` it is asked once, about the
+   * collection.
    */
   validateIf?: ValidationCondition;
 }

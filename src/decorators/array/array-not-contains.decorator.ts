@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -30,10 +29,7 @@ export function ArrayNotContains(values: readonly unknown[], validationOptions?:
       constraints: [values],
       validator: {
         validate: (value): boolean => arrayNotContains(value, values),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property should not contain $constraint1 values',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property should not contain $constraint1 values',
       },
     },
     validationOptions,

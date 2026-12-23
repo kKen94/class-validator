@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isMagnetURIValidatorModule from 'validator/lib/isMagnetURI.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsMagnetURI(validationOptions?: ValidationOptions): MemberDecora
       name: IS_MAGNET_URI,
       validator: {
         validate: (value): boolean => isMagnetURI(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be magnet uri format',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be magnet uri format',
       },
     },
     validationOptions,

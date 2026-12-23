@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isOctalValidatorModule from 'validator/lib/isOctal.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsOctal(validationOptions?: ValidationOptions): MemberDecorator 
       name: IS_OCTAL,
       validator: {
         validate: (value): boolean => isOctal(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be valid octal number',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be valid octal number',
       },
     },
     validationOptions,

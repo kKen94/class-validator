@@ -28,7 +28,7 @@ export interface UseContainerOptions {
 /**
  * The container state lives on the global object, next to the rules, so that a container set through one build of this
  * major version, ESM or CommonJS, is used by the validations of the other. It is plain data, which each copy reads with
- * code of its own; within 1.x its shape only gains fields, as the rules do.
+ * code of its own; within 2.x its shape only gains fields, as the rules do.
  */
 interface ContainerState {
   container: IocContainer | undefined;
@@ -37,7 +37,7 @@ interface ContainerState {
   readonly instances: Map<ClassConstructor<unknown>, unknown>;
 }
 
-const CONTAINER_KEY = Symbol.for('@kken94/class-validator.container.v1');
+const CONTAINER_KEY = Symbol.for('@kken94/class-validator.container.v2');
 
 /** Tells a container state, which another copy of the library may have created. */
 function isContainerState(value: unknown): value is ContainerState {
@@ -56,11 +56,11 @@ function isContainerState(value: unknown): value is ContainerState {
 }
 
 function getContainerState(): ContainerState {
-  return getGlobalSlot(
-    CONTAINER_KEY,
-    value => (isContainerState(value) ? value : undefined),
-    (): ContainerState => ({ container: undefined, options: {}, instances: new Map() }),
-  );
+  return getGlobalSlot(CONTAINER_KEY, isContainerState, () => ({
+    container: undefined,
+    options: {},
+    instances: new Map(),
+  }));
 }
 
 /**

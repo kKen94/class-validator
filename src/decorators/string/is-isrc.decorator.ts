@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isISRCValidatorModule from 'validator/lib/isISRC.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,7 +30,7 @@ export function IsISRC(validationOptions?: ValidationOptions): MemberDecorator {
       name: IS_ISRC,
       validator: {
         validate: (value): boolean => isISRC(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an ISRC', validationOptions),
+        defaultMessage: () => '$property must be an ISRC',
       },
     },
     validationOptions,

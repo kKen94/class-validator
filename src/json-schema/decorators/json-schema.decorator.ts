@@ -12,7 +12,7 @@ import type { DecoratorSchema } from '../interfaces/json-schema.interface.js';
  * The key of the schemas of `@JSONSchema`: in the decorator metadata of a class with standard decorators, and on
  * globalThis with `experimentalDecorators`, so that the ESM and the CommonJS builds share them.
  */
-export const SCHEMAS: symbol = Symbol.for('@kken94/class-validator.json-schema.v1');
+export const SCHEMAS: symbol = Symbol.for('@kken94/class-validator.json-schema.v2');
 
 /**
  * The decorator of `@JSONSchema`, for classes and for fields, `accessor` fields, getters and setters. It works with
@@ -32,11 +32,7 @@ function isSchemaStore(value: unknown): value is WeakMap<AnyClass, SchemaEntry[]
  * major version loaded in one process shares.
  */
 function legacyEntries(): WeakMap<AnyClass, SchemaEntry[]> {
-  return getGlobalSlot(
-    SCHEMAS,
-    value => (isSchemaStore(value) ? value : undefined),
-    () => new WeakMap<AnyClass, SchemaEntry[]>(),
-  );
+  return getGlobalSlot(SCHEMAS, isSchemaStore, () => new WeakMap());
 }
 
 function addLegacyEntry(target: AnyClass, entry: SchemaEntry): void {

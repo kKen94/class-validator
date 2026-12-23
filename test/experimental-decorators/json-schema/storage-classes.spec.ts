@@ -39,7 +39,7 @@ describe('the classes of the metadata storage', () => {
 
   it('are none in an empty storage', () => {
     // Without rules on the global object, the library starts with none, as before any decorated class is loaded.
-    const key = Symbol.for('@kken94/class-validator.metadata-storage.v1');
+    const key = Symbol.for('@kken94/class-validator.metadata-storage.v2');
     const original: unknown = Reflect.get(globalThis, key);
     try {
       Reflect.set(globalThis, key, undefined);

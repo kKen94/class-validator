@@ -1,7 +1,6 @@
 import type { AnyClass } from '../../interfaces/class-constructor.type.js';
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -28,13 +27,13 @@ export function IsInstance(targetType: AnyClass, validationOptions?: ValidationO
       constraints: [targetType],
       validator: {
         validate: (value): boolean => isInstance(value, targetType),
-        defaultMessage: buildMessage((eachPrefix, args) => {
+        defaultMessage: args => {
           // The class as the decorator got it, which a cycle of imports can leave undefined.
           const [target] = args.constraints as [AnyClass | undefined];
           return target
-            ? eachPrefix + `$property must be an instance of ${target.name}`
-            : eachPrefix + `${IS_INSTANCE} decorator expects and object as value, but got falsy value.`;
-        }, validationOptions),
+            ? `$property must be an instance of ${target.name}`
+            : `${IS_INSTANCE} decorator expects and object as value, but got falsy value.`;
+        },
       },
     },
     validationOptions,

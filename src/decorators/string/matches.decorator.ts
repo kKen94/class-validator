@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -56,10 +55,7 @@ export function Matches(
       constraints: [pattern, modifiers],
       validator: {
         validate: (value): boolean => typeof value === 'string' && test(regex, value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must match $constraint1 regular expression',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must match $constraint1 regular expression',
       },
     },
     validationOptions,

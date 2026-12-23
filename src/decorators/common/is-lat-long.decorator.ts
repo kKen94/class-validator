@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from './validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isLatLongValidatorModule from 'validator/lib/isLatLong.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -29,10 +28,7 @@ export function IsLatLong(validationOptions?: ValidationOptions): MemberDecorato
       name: IS_LATLONG,
       validator: {
         validate: (value): boolean => isLatLong(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a latitude,longitude string',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a latitude,longitude string',
       },
     },
     validationOptions,

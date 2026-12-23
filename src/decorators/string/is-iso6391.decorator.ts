@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isISO6391ValidatorModule from 'validator/lib/isISO6391.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -29,10 +28,7 @@ export function IsISO6391(validationOptions?: ValidationOptions): MemberDecorato
       name: IS_ISO6391,
       validator: {
         validate: (value): boolean => isISO6391(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a valid ISO 639-1 language code',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a valid ISO 639-1 language code',
       },
     },
     validationOptions,

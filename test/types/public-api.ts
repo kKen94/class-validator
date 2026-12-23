@@ -79,7 +79,7 @@ export const rule: ValidationMetadata = {
   async: false,
   constraints: [],
   groups: [],
-  each: false,
+  each: 'record',
 };
 export const ruleConstraintsAreUnknown: Equal<typeof rule.constraints, unknown[]> = true;
 export const ruleContextIsUnknown: Equal<typeof rule.context, unknown> = true;
@@ -100,6 +100,24 @@ expectType<ValidationError[]>(validateSync({}, { maxDepth: 32 }));
 expectType<Promise<ValidationError[]>>(validate({}, { maxDepth: Infinity }));
 // @ts-expect-error: the limit is a number.
 validateSync({}, { maxDepth: '32' });
+
+// What the application knows, and which rules run.
+expectType<ValidationError[]>(validateSync({}, { context: { tenant: 'acme' }, properties: ['email'], maxErrors: 10 }));
+expectType<ValidationError[]>(
+  validateSync({}, { properties: (property: string, target: AnyClass, value: object) => value instanceof target }),
+);
+expectType<ValidationError[]>(
+  validateSync(
+    {},
+    {
+      propertyPath: (property: string, target: AnyClass, value: object) => (value instanceof target ? [property] : []),
+    },
+  ),
+);
+// @ts-expect-error: the keys that lead to a property are a list.
+validateSync({}, { propertyPath: (property: string) => property });
+// @ts-expect-error: the limit is a number.
+validateSync({}, { maxErrors: '10' });
 
 // validateOrReject rejects with an Error that carries the errors.
 declare const failure: ValidationFailedError;
@@ -127,6 +145,10 @@ declare const error: ValidationError;
 // The value and the contexts of an error come from the validated object and the options of the rules.
 export const errorValueIsUnknown: Equal<typeof error.value, unknown> = true;
 export const errorContextsAreUnknown: Equal<typeof error.contexts, Record<string, unknown> | undefined> = true;
+// The constraints of the failed rules are theirs, and come with the errors on request.
+expectType<ValidationError[]>(validateSync({}, { validationError: { constraintValues: true } }));
+export const constraintValuesAreUnknown: Equal<typeof error.constraintValues, Record<string, unknown[]> | undefined> =
+  true;
 expectType<string>(error.toString({ decorate: true, showConstraintMessages: true }));
 // @ts-expect-error: the positional parameters are gone.
 error.toString(true);
@@ -139,15 +161,18 @@ const startsWithPrefix: ValidatorConstraintInterface = {
 };
 registerDecorator({ target: object.constructor, propertyName: 'name', validator: startsWithPrefix });
 
-// The arguments may type the validated object.
+// The arguments may type the validated object, and the context of the validation.
 interface Booking {
   start: Date;
   end: Date;
 }
-declare const bookingArgs: ValidationArguments<Booking>;
+declare const bookingArgs: ValidationArguments<Booking, { language: string }>;
 expectType<Date>(bookingArgs.object.start);
+expectType<string>(bookingArgs.context.language);
 declare const anyArgs: ValidationArguments;
 expectType<object>(anyArgs.object);
+export const contextIsUnknown: Equal<ValidationArguments['context'], unknown> = true;
+export const keyIsUnknown: Equal<ValidationArguments['key'], unknown> = true;
 
 // The value and the constraints a validator receives are unknown, as are the properties of the object: the examples of
 // the README check their types, or state them with a cast.
@@ -177,5 +202,9 @@ export const messagesOption: Equal<
   ((failure: MessageArguments) => string | undefined) | undefined
 > = true;
 export const ruleOfFailure: Equal<MessageArguments['rule'], string> = true;
+declare const failedBooking: MessageArguments<Booking, { language: string }>;
+expectType<ValidationArguments<Booking, { language: string }>>(failedBooking);
+// @ts-expect-error: whether the value is an item shows in the key.
+export const eachOfFailure: unknown = failedBooking.each;
 // The arguments of a rule carry the object given to the validation.
 export const rootArgument: Equal<ValidationArguments['root'], object> = true;

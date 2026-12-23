@@ -91,20 +91,20 @@ describe('the declared types of experimentalDecorators', () => {
     expect(Object.keys(schemas)).toEqual(['Post', 'User']);
   });
 
-  it('give the collection of nested values, which describe nothing about one value without @Type', () => {
+  it('give the collection of nested values, each of which is any object without @Type', () => {
     class Item {
       @IsString() id: string;
     }
     class List {
       @ValidateNested({ each: true }) items: Item[];
-      @ValidateNested() byKey: Map<string, Item>;
-      @ValidateNested() unique: Set<Item>;
+      @ValidateNested({ each: true }) byKey: Map<string, Item>;
+      @ValidateNested({ each: true }) unique: Set<Item>;
     }
 
     expect(targetConstructorToSchema(List).properties).toEqual({
-      items: { type: 'array' },
-      byKey: { type: 'object' },
-      unique: { type: 'array', uniqueItems: true },
+      items: { type: 'array', items: { type: 'object' } },
+      byKey: { type: 'object', additionalProperties: { type: 'object' } },
+      unique: { type: 'array', uniqueItems: true, items: { type: 'object' } },
     });
 
     const storage = new FakeTransformerStorage()
@@ -123,7 +123,7 @@ describe('the declared types of experimentalDecorators', () => {
       @MinLength(2, { each: true }) userStatus: Map<string, string>;
       @MinLength(2, { each: true }) tags: Set<string>;
       @MinLength(2, { each: true }) names: string[];
-      // each checks a single value as it is.
+      // A rule with each refuses a single value, whatever its declared type.
       @MinLength(2, { each: true }) title: string;
     }
 
@@ -131,7 +131,7 @@ describe('the declared types of experimentalDecorators', () => {
       userStatus: { type: 'object', additionalProperties: { type: 'string', minLength: 2 } },
       tags: { type: 'array', uniqueItems: true, items: { type: 'string', minLength: 2 } },
       names: { type: 'array', items: { type: 'string', minLength: 2 } },
-      title: { type: 'string', minLength: 2 },
+      title: { type: 'array', items: { type: 'string', minLength: 2 } },
     });
   });
 
@@ -151,7 +151,7 @@ describe('the declared types of experimentalDecorators', () => {
     expect(targetConstructorToSchema(Holder).properties).toEqual({
       tags: { type: 'array' },
       createdAt: { type: 'string', format: 'date-time' },
-      later: {},
+      later: { type: 'object' },
     });
   });
 });

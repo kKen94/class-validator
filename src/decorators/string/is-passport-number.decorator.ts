@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isPassportNumberValidatorModule from 'validator/lib/isPassportNumber.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -32,10 +31,7 @@ export function IsPassportNumber(countryCode: string, validationOptions?: Valida
       constraints: [countryCode],
       validator: {
         validate: (value): boolean => isPassportNumber(value, countryCode),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be valid passport number',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be valid passport number',
       },
     },
     validationOptions,

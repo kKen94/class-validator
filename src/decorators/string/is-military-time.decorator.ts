@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as matchesValidatorModule from 'validator/lib/matches.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -32,11 +31,7 @@ export function IsMilitaryTime(validationOptions?: ValidationOptions): MemberDec
       name: IS_MILITARY_TIME,
       validator: {
         validate: (value): boolean => isMilitaryTime(value),
-        defaultMessage: buildMessage(
-          eachPrefix =>
-            eachPrefix + '$property must be a valid representation of military time in the format HH:MM or HHMM',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a valid representation of military time in the format HH:MM or HHMM',
       },
     },
     validationOptions,

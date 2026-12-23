@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isMongoIdValidatorModule from 'validator/lib/isMongoId.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,7 +30,7 @@ export function IsMongoId(validationOptions?: ValidationOptions): MemberDecorato
       name: IS_MONGO_ID,
       validator: {
         validate: (value): boolean => isMongoId(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a mongodb id', validationOptions),
+        defaultMessage: () => '$property must be a mongodb id',
       },
     },
     validationOptions,

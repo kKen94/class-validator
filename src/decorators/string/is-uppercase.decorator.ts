@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isUppercaseValidatorModule from 'validator/lib/isUppercase.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,7 +30,7 @@ export function IsUppercase(validationOptions?: ValidationOptions): MemberDecora
       name: IS_UPPERCASE,
       validator: {
         validate: (value): boolean => isUppercase(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be uppercase', validationOptions),
+        defaultMessage: () => '$property must be uppercase',
       },
     },
     validationOptions,

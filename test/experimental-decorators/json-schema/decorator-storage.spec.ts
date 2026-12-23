@@ -1,7 +1,7 @@
 import { IsString } from '../../../src';
 import { JSONSchema, targetConstructorToSchema } from '../../../src/json-schema';
 
-const SCHEMAS = Symbol.for('@kken94/class-validator.json-schema.v1');
+const SCHEMAS = Symbol.for('@kken94/class-validator.json-schema.v2');
 
 describe('@JSONSchema with experimentalDecorators', () => {
   it('keeps its schemas on the global object, under a key of its own', () => {
@@ -47,7 +47,7 @@ describe('@JSONSchema with experimentalDecorators', () => {
         return Refused;
       }).toThrow(
         new TypeError(
-          'The global object holds a value under Symbol(@kken94/class-validator.json-schema.v1) that this copy of ' +
+          'The global object holds a value under Symbol(@kken94/class-validator.json-schema.v2) that this copy of ' +
             'class-validator cannot read: load copies of one major version only.',
         ),
       );

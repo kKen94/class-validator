@@ -7,10 +7,10 @@ import {
   validate,
   validateSync,
 } from '../../src';
-import type { MemberDecorator, ValidationArguments } from '../../src';
+import type { MemberDecorator, ValidationArguments, ValidationOptions } from '../../src';
 
 /** A rule that records the root and the object of each value it checks, and fails for the ones the root forbids. */
-function NotForbiddenBy(seen: { root: object; object: object }[]): MemberDecorator {
+function NotForbiddenBy(seen: { root: object; object: object }[], options?: ValidationOptions): MemberDecorator {
   return ValidateBy(
     {
       name: 'notForbidden',
@@ -22,7 +22,7 @@ function NotForbiddenBy(seen: { root: object; object: object }[]): MemberDecorat
         defaultMessage: (args: ValidationArguments) => `$property is forbidden by ${(args.root as Order).name}`,
       },
     },
-    { each: true },
+    options,
   );
 }
 
@@ -39,7 +39,7 @@ class Order {
   @ValidateNested({ each: true }) lines = [new Line()];
   @ValidateNested({ each: true }) byKey = new Map([['first', new Line()]]);
   @ValidatePromise() @ValidateNested() later = Promise.resolve(new Line());
-  @NotForbiddenBy(seen) codes = ['y', 'x'];
+  @NotForbiddenBy(seen, { each: true }) codes = ['y', 'x'];
 }
 
 describe('the root of a validation', () => {

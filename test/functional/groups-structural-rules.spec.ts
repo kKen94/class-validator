@@ -1,5 +1,6 @@
 import {
   Allow,
+  AllowIf,
   IsNullable,
   IsOptional,
   IsString,
@@ -43,6 +44,22 @@ describe('the rules that shape the validation, with groups', () => {
     }
 
     expect(validateSync(new Post(), { groups: ['create'] })).toEqual([]);
+  });
+
+  it('let the whitelist remove a property that @AllowIf() does not allow, and keep one that it allows', () => {
+    class Post {
+      @AllowIf(() => true)
+      @IsString({ groups: ['update'] })
+      title: unknown = 1;
+
+      @AllowIf(() => false)
+      @IsString({ groups: ['create'] })
+      secret: unknown = 1;
+    }
+
+    const post = new Post();
+    expect(validateSync(post, { groups: ['create'], whitelist: true })).toEqual([]);
+    expect(Object.keys(post)).toEqual(['title']);
   });
 
   it('validate the values nested in a property with @ValidateNested()', () => {

@@ -46,17 +46,19 @@ function extendsType(type: unknown, base: abstract new (...args: never[]) => unk
   return typeof type === 'function' && (type === base || type.prototype instanceof base);
 }
 
-/**
- * The kinds of collections whose items a rule with `each` checks: a record is a plain object whose values all have one
- * type, which class-transformer's `@Type(() => Item, { collection: Object })` builds.
- */
-export type CollectionKind = 'array' | 'set' | 'map' | 'record';
+/** The collections that a rule with `each: true` takes. */
+export type CollectionKind = 'array' | 'set' | 'map';
 
 /**
- * How a declared type holds values: as a collection, as a single value, or unknown when the type is missing or is
- * Object, which TypeScript emits for unions and interfaces.
+ * How the declared type of a property holds its value: as a collection, as a single value, or unknown when the type is
+ * missing or is Object, which TypeScript emits for records, unions and interfaces alike.
  */
-function collectionKind(type: unknown): Exclude<CollectionKind, 'record'> | 'value' | undefined {
+export function propertyKind(
+  options: JsonSchemaOptions,
+  target: AnyClass,
+  propertyName: string,
+): CollectionKind | 'value' | undefined {
+  const type = getDeclaredType(options, target, propertyName);
   if (typeof type !== 'function' || type === Object) return undefined;
   if (extendsType(type, Map)) return 'map';
   if (extendsType(type, Set)) return 'set';
@@ -65,25 +67,11 @@ function collectionKind(type: unknown): Exclude<CollectionKind, 'record'> | 'val
 }
 
 /**
- * How a property holds its values: a record when its `@Type` gives `collection: Object`, else as its declared type
- * says. Object as a declared type says nothing, since TypeScript declares it for records, unions and interfaces alike.
- */
-export function propertyKind(
-  options: JsonSchemaOptions,
-  target: AnyClass,
-  propertyName: string,
-): CollectionKind | 'value' | undefined {
-  const typeMetadata = getTypeMetadata(options, target, propertyName);
-  if (typeMetadata?.options?.collection === Object) return 'record';
-  return collectionKind(getDeclaredType(options, target, propertyName));
-}
-
-/**
  * The schema of a collection of values that `item` describes. A Map or a record becomes an object with the values in
  * `additionalProperties`, a Set an array of unique items, and anything else an array. An empty item schema is left
  * out, since it accepts any item.
  */
-export function collectionSchema(kind: CollectionKind, item: JsonSchema): JsonSchema {
+export function collectionSchema(kind: CollectionKind | 'record', item: JsonSchema): JsonSchema {
   const hasItem = Object.keys(item).length > 0;
   if (kind === 'map' || kind === 'record') {
     return hasItem ? { type: 'object', additionalProperties: item } : { type: 'object' };

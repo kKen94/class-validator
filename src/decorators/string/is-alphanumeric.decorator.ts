@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isAlphanumericValidatorModule from 'validator/lib/isAlphanumeric.js';
 import type * as ValidatorJS from 'validator';
@@ -36,10 +35,7 @@ export function IsAlphanumeric(
       constraints: [locale],
       validator: {
         validate: (value): boolean => isAlphanumeric(value, locale),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must contain only letters and numbers',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must contain only letters and numbers',
       },
     },
     validationOptions,

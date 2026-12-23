@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -26,10 +25,7 @@ export function Min(minValue: number, validationOptions?: ValidationOptions): Me
       constraints: [minValue],
       validator: {
         validate: (value): boolean => min(value, minValue),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must not be less than $constraint1',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must not be less than $constraint1',
       },
     },
     validationOptions,

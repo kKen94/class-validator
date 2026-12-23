@@ -70,9 +70,10 @@ export interface ValidationMetadata {
   always?: boolean;
 
   /**
-   * Specifies if validated value is an array and each of its item must be validated.
+   * Whether the rule is about the items of the value: with `true` those of an array, a Set or a Map, and with `'record'`
+   * the values of a record.
    */
-  each: boolean;
+  each: boolean | 'record';
 
   /**
    * The data that the error of the rule holds when it fails: the `context` option.
@@ -83,6 +84,17 @@ export interface ValidationMetadata {
    * The condition of the rule: it applies only when the condition returns true.
    */
   validateIf?: ValidationCondition;
+
+  /**
+   * The lists of rules that a rule is made of, for a rule that applies other rules to its value or to its parts.
+   */
+  rules?: readonly (readonly ValidationMetadata[])[];
+
+  /**
+   * The `whitelist` option of `@ValidateNested()`: with false, the object keeps the properties that its class does not
+   * know.
+   */
+  whitelist?: boolean;
 
   /**
    * The properties that a rule of the whole object reads: it runs once none of them failed. Undefined for every
@@ -117,6 +129,8 @@ export function createValidationMetadata(args: ValidationMetadataArgs): Validati
     each: options?.each ?? false,
     context: options?.context,
     validateIf: options?.validateIf,
+    rules: args.rules,
+    whitelist: args.whitelist,
     properties: args.properties,
     errorProperty: args.errorProperty,
   };

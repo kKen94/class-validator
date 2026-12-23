@@ -46,8 +46,8 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
   `<!-- not compiled: <reason> -->` right before it.
 - **Size budgets.** `scripts/check-builds.mjs` bundles each entry of the package for the browser with esbuild, fails if
   a module of Node.js reaches the bundle, and holds the budgets of the bundles and of the tarball. The bundles include
-  validator.js and leave out libphonenumber-js, a peer dependency. A change that needs more raises the number in the
-  same pull request, and says why. A new entry of `exports` needs its budget and its line in the checks of both builds.
+  validator.js and leave out the peer dependencies. A change that needs more raises the number in the same pull request,
+  and says why. A new entry of `exports` needs its budget and its line in the checks of both builds.
 - **Packing.** `scripts/pack.mjs` packs the tarball that CD publishes, and the package checks and the clean install of
   CI pack theirs with it. It leaves out of the packed package.json the scripts that npm runs when it installs a package,
   such as `prepare`, which installs the git hooks of this repository: npm warns the users of a package that has them,
@@ -62,16 +62,17 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
   standard decorators, adding the cases that only they refuse or allow. A change of the public types updates them, and
   the CHANGELOG lists it.
 - **Shared data.** The rules, the container and the schemas of `@JSONSchema` are plain data on `globalThis`, which every
-  copy of 1.x loaded in one process shares, whatever its release (`src/metadata/shared-data.ts` and
-  `test/functional/shared-data.spec.ts`). Within 1.x a change may only add a field, which a copy adds when it finds the
+  copy of 2.x loaded in one process shares, whatever its release (`src/metadata/shared-data.ts` and
+  `test/functional/shared-data.spec.ts`). Within 2.x a change may only add a field, which a copy adds when it finds the
   data without it: never rename, remove or retype a field, and never change a key. The mapped types read the data that
   @kken94/class-transformer shares, as its README documents it: `test/fixtures/class-transformer-data.ts` stands for it,
   and follows any change that class-transformer makes to it.
 - **Coverage.** The tests run every statement, branch, function and line of `src/`, and Jest fails the run below that: a
   change comes with the tests of the code it adds.
-- **Property tests.** `test/unit/validator-properties.spec.ts` checks with fast-check that the string checks answer as
-  validator.js does for any string, and false for any other value: a failure prints the smallest value that breaks the
-  rule, and the seed that repeats the run.
+- **Property tests.** fast-check makes the values of two suites. `test/unit/validator-properties.spec.ts` checks that
+  the string checks answer as validator.js does for any string, and false for any other value, and
+  `test/functional/error-paths.spec.ts` that the errors of nested objects and collections name the wrong values, and
+  only them. A failure prints the smallest value that breaks the rule, and the seed that repeats the run.
 - **Speed.** `npm run bench` compares validate and validateSync on the build in `dist/` with the previous release, which
   it fetches from npm into a temporary folder, or with the release or the tarball that `npm run bench -- <spec>` names:
   run it before and after a change to the validation or to the metadata storage.
@@ -92,8 +93,8 @@ Besides `npm run verify`, CI runs:
   in UTC;
 - `npm audit --omit=dev --audit-level=high` and `npm audit signatures`, also every Monday, so that a new advisory
   against a dependency shows even in a quiet week;
-- the type checks and the tests with the oldest version of each peer dependency, libphonenumber-js 1.13.0 today, and
-  `npm audit --audit-level=moderate` on that version;
+- the type checks and the tests with the oldest version of each peer dependency, @kken94/class-transformer 2.0.0 and
+  libphonenumber-js 1.13.0 today, and `npm audit --audit-level=moderate` on these versions;
 - a clean install of the packed package in an empty project, which compiles the README examples and imports every entry
   with TypeScript 5.2.2, 6.0 and 7, and loads every entry with `import` and `require` on Node.js 22.12.0, Bun and Deno
   (`scripts/create-consumer.mjs` writes that project);

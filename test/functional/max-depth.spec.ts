@@ -1,4 +1,5 @@
 import {
+  IsArray,
   IsOptional,
   IsString,
   ValidateNested,
@@ -78,18 +79,41 @@ describe('the maxDepth option', () => {
     expect(thrownBy(() => validateSync(tree(new Map([['a', tree(new Set())]])), { maxDepth: 3 }))).toBeInstanceOf(
       ValidationDepthExceededError,
     );
-    // Arrays nested in arrays are levels too, with or without rules for their items.
-    expect(thrownBy(() => validateSync(tree([[[[]]]]), { maxDepth: 4 }))).toBeInstanceOf(ValidationDepthExceededError);
-    expect(validateSync(tree([[[]]]), { maxDepth: 4 })).toEqual([]);
   });
 
-  it('stops a body of deeply nested arrays before the stack overflows', () => {
+  it('counts a collection of primitives and a record whose values it validates too, and no other collection', () => {
+    class Labels {
+      @IsString({ each: true }) names: unknown = ['a'];
+    }
+    class Notes {
+      @IsString({ each: 'record' }) byLanguage: unknown = { en: 'a' };
+    }
+    class Matrix {
+      @IsArray() rows: unknown = [[1], [2]];
+    }
+
+    for (const object of [new Labels(), new Notes()]) {
+      expect(validateSync(object, { maxDepth: 2 })).toEqual([]);
+      expect(thrownBy(() => validateSync(object, { maxDepth: 1 }))).toBeInstanceOf(ValidationDepthExceededError);
+    }
+    expect(validateSync(new Matrix(), { maxDepth: 1 })).toEqual([]);
+  });
+
+  it('refuses a body of deeply nested arrays at the first one inside another, without walking the rest', () => {
     class Body {
       @ValidateNested({ each: true })
       items: unknown = JSON.parse('['.repeat(100_000) + ']'.repeat(100_000)) as unknown;
     }
+    const [items] = validateSync(new Body());
 
-    expect(thrownBy(() => validateSync(new Body()))).toBeInstanceOf(ValidationDepthExceededError);
+    expect(items?.constraints).toBeUndefined();
+    expect(items?.children?.map(error => [error.property, error.constraints, error.children])).toEqual([
+      ['0', { nestedValidation: 'items[0] must be an object' }, []],
+    ]);
+  });
+
+  it('stops a long chain of nested objects before the stack overflows', () => {
+    expect(thrownBy(() => validateSync(chain(100_000)))).toBeInstanceOf(ValidationDepthExceededError);
   });
 
   it('rejects the validation when the value of a promise goes past the limit', async () => {

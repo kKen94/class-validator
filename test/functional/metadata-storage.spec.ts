@@ -48,7 +48,8 @@ describe('metadata storage API', () => {
     const [isString] = getMetadataStorage().getTargetValidationMetadatas(Post, false, false);
 
     const post = new Post();
-    const args = { value: 'a', constraints: [], targetName: 'Post', object: post, property: 'tags', root: post };
+    const place = { targetName: 'Post', object: post, property: 'tags', key: 0, root: post };
+    const args = { value: 'a', constraints: [], context: undefined, ...place };
     expect(isString?.constraintCls).toBeUndefined();
     expect(isString?.validator?.validate('a', args)).toBe(true);
     expect(isString?.validator?.validate(1, args)).toBe(false);

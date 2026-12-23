@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isLocaleValidatorModule from 'validator/lib/isLocale.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,7 +30,7 @@ export function IsLocale(validationOptions?: ValidationOptions): MemberDecorator
       name: IS_LOCALE,
       validator: {
         validate: (value): boolean => isLocale(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be locale', validationOptions),
+        defaultMessage: () => '$property must be locale',
       },
     },
     validationOptions,

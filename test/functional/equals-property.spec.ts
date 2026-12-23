@@ -41,9 +41,12 @@ describe('@EqualsProperty()', () => {
       @EqualsProperty('original', { each: true }) copies = ['a', 'b'];
     }
 
-    expect(validateSync(new Copies())[0]?.constraints).toEqual({
-      equalsProperty: 'each value in copies must match original',
-    });
+    const [copies] = validateSync(new Copies());
+
+    expect(copies?.constraints).toBeUndefined();
+    expect(copies?.children?.map(item => [item.property, item.constraints])).toEqual([
+      ['1', { equalsProperty: 'copies[1] must match original' }],
+    ]);
     expect(validateSync(Object.assign(new Copies(), { copies: ['a', 'a'] }))).toEqual([]);
   });
 

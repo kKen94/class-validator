@@ -1,6 +1,6 @@
 import { ValidationArguments } from '../../src/interfaces/validation-arguments.interface';
 import { ValidationOptions } from '../../src/interfaces/validation-options.interface';
-import { buildMessage, ValidateBy, ValidatorConstraint } from '../../src/decorators/index';
+import { ValidateBy, ValidatorConstraint } from '../../src/decorators/index';
 import { ValidatorConstraintInterface } from '../../src/interfaces/validator-constraint.interface';
 import { validate } from '../../src';
 
@@ -237,10 +237,7 @@ describe('decorator with symbol constraint', () => {
           validate(value: any, args: ValidationArguments) {
             return typeof value === typeof args.constraints[0];
           },
-          defaultMessage: buildMessage(
-            eachPrefix => eachPrefix + '$property must be of type ' + typeof property,
-            validationOptions,
-          ),
+          defaultMessage: () => '$property must be of type ' + typeof property,
         },
       },
       validationOptions,

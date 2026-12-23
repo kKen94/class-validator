@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from './validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -31,10 +30,7 @@ export function IsLatitude(validationOptions?: ValidationOptions): MemberDecorat
       name: IS_LATITUDE,
       validator: {
         validate: (value): boolean => isLatitude(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a latitude string or number',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a latitude string or number',
       },
     },
     validationOptions,

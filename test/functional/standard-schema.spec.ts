@@ -1,6 +1,7 @@
 import {
   ArrayMaxSize,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Max,
   MinLength,
@@ -28,6 +29,7 @@ class User {
   @Max(120)
   age = 30;
 
+  @IsOptional()
   @ValidateNested()
   address?: Address;
 }
@@ -204,9 +206,14 @@ describe('toStandardSchema', () => {
           ['chair', new Member('')],
           [2, new Member('')],
           [key, new Member('')],
-          // Named '2' too, as the errors name the entries: its issue takes the key of the first entry of that name.
           ['2', new Member('')],
         ]);
+
+        @IsString({ each: true })
+        tags = ['a', 1];
+
+        @IsString({ each: 'record' })
+        notes: Record<string, unknown> = { en: 'a', 2: 1, '': 2 };
       }
 
       expect(issuesOf(toStandardSchema(Club)['~standard'].validate(new Club()))).toEqual([
@@ -215,7 +222,10 @@ describe('toStandardSchema', () => {
         { message: 'name should not be empty', path: ['roles', 'chair', 'name'] },
         { message: 'name should not be empty', path: ['roles', 2, 'name'] },
         { message: 'name should not be empty', path: ['roles', '[object Object]', 'name'] },
-        { message: 'name should not be empty', path: ['roles', 2, 'name'] },
+        { message: 'name should not be empty', path: ['roles', '2', 'name'] },
+        { message: 'tags[1] must be a string', path: ['tags', 1] },
+        { message: 'notes["2"] must be a string', path: ['notes', '2'] },
+        { message: 'notes[""] must be a string', path: ['notes', ''] },
       ]);
     });
 
@@ -255,7 +265,7 @@ describe('toStandardSchema', () => {
       ]);
     });
 
-    it('follow the values that the validation ends with, and give the names of the properties they cannot follow', () => {
+    it('keep the positions and the keys of the items, whatever a validator changes after them', () => {
       class Order {
         @ValidateNested({ each: true })
         lines = new Map([[2, new Member('')]]);
@@ -274,9 +284,9 @@ describe('toStandardSchema', () => {
 
       return expect(toStandardSchema(Order)['~standard'].validate(new Order())).resolves.toEqual({
         issues: [
-          { message: 'name should not be empty', path: ['lines', '2', 'name'] },
+          { message: 'name should not be empty', path: ['lines', 2, 'name'] },
           { message: 'name should not be empty', path: ['buyer', 'name'] },
-          { message: 'name should not be empty', path: ['gifts', '0', 'name'] },
+          { message: 'name should not be empty', path: ['gifts', 0, 'name'] },
         ],
       });
     });

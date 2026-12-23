@@ -13,7 +13,7 @@ class Query {
   @IsInt() page: number;
   @IsOptional() @IsString() search?: string;
   @ValidateNested() address: Address;
-  @ValidateNested() addresses: Address[];
+  @ValidateNested({ each: true }) addresses: Address[];
 }
 
 function declaredType(target: object, property: string): unknown {
@@ -59,7 +59,7 @@ describe('the classes of mapped types, with experimentalDecorators', () => {
     expect(targetConstructorToSchema(OmitType(Query, ['search'])).properties).toEqual(kept);
     expect(kept.address).toEqual({ $ref: '#/$defs/Address' });
     expect(partial.properties?.address).toEqual({ anyOf: [{ $ref: '#/$defs/Address' }, { type: 'null' }] });
-    expect(partial.properties?.addresses).toEqual({ type: ['array', 'null'] });
+    expect(partial.properties?.addresses).toEqual({ type: ['array', 'null'], items: { type: 'object' } });
     expect(partial.required).toBeUndefined();
   });
 

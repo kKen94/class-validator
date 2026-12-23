@@ -1,9 +1,35 @@
+import type { AnyClass } from './class-constructor.type.js';
 import type { MessageArguments } from './message-arguments.interface.js';
 
 /**
  * Options passed to validator during validation.
  */
 export interface ValidatorOptions {
+  /**
+   * What the application knows that the rules may need, such as the user of the request, a transaction or a language.
+   * Every validator, condition and message function receives it, as it is, as `args.context`. It is not the `context`
+   * option of a decorator, and never goes into the errors.
+   */
+  context?: unknown;
+
+  /**
+   * The properties whose rules run, by their names in the class. A list is about the object given to the validation:
+   * the objects nested in the properties that it names are validated whole, and the rules of `@ValidateObject()` run
+   * when they list properties that are all asked for. A function is asked about the properties with rules of every
+   * object, and a rule of `@ValidateObject()` that lists none runs too. The whitelist leaves a property that is not
+   * asked for alone, and treats the properties without rules as always.
+   */
+  properties?: readonly string[] | ((property: string, target: AnyClass, object: object) => boolean);
+
+  /**
+   * The keys that lead to a property for whoever sent the object, the outermost first: `['first_name']`, or
+   * `['address', 'street']` for a value taken from a nested object. The errors, the messages and the issues of
+   * `toStandardSchema()` name the property by them, and by its own name when the list is empty. It is called for the
+   * properties that fail, and for those that a message names, with the name of the property in its class, the class of
+   * the object that holds it, and that object.
+   */
+  propertyPath?: (property: string, target: AnyClass, object: object) => readonly string[];
+
   /**
    * If set to true then validator will skip validation of all properties that are undefined in the validating object.
    */
@@ -23,7 +49,8 @@ export interface ValidatorOptions {
    * If set to true validator will strip validated object of any properties that do not have any decorators. With
    * groups, it also strips the properties whose decorators all belong to other groups. `@Allow`, `@IsOptional`,
    * `@IsNullable`, `@IsUndefinable`, `@ValidateIf`, `@ValidateNested` and `@ValidatePromise` without groups of their own
-   * apply to every group, so they keep their property whatever the groups.
+   * apply to every group, so they keep their property whatever the groups. It strips a property that `@AllowIf` does not
+   * allow, and leaves alone the objects of `@ValidateNested({ whitelist: false })`.
    *
    * Tip: if no other decorator is suitable for your property use the `@Allow` decorator.
    */
@@ -81,6 +108,13 @@ export interface ValidatorOptions {
      * Indicates if validated value should be exposed in ValidationError. Defaults to true.
      */
     value?: boolean;
+
+    /**
+     * Whether the errors hold the values of the constraints of the rules that failed, in `constraintValues`, for the
+     * clients that write texts of their own. Defaults to false: they are the values given to the decorators, which may
+     * hold a class, a function or a long list.
+     */
+    constraintValues?: boolean;
   };
 
   /**
@@ -103,10 +137,20 @@ export interface ValidatorOptions {
   stopAtFirstError?: boolean;
 
   /**
-   * The deepest nesting that validation walks. Each object whose properties it validates, and each array, `Set` and
-   * `Map` whose items it validates through `@ValidateNested`, is a level, the object given to it included. A deeper
-   * value makes it throw, or reject with, a `ValidationDepthExceededError` instead of overflowing the stack. A
-   * positive integer, or `Infinity` for no limit; any other value throws a `RangeError`. Defaults to 64.
+   * The deepest nesting that validation walks. Each object whose properties it validates, and each array, `Set`, `Map`
+   * and record whose items it validates, is a level, the object given to it included. A deeper value makes it throw, or
+   * reject with, a `ValidationDepthExceededError` instead of overflowing the stack. A positive integer, or `Infinity`
+   * for no limit; any other value throws a `RangeError`. Defaults to 64.
    */
   maxDepth?: number;
+
+  /**
+   * After how many failed values the validation looks at no more items of collections, and reports no more unknown
+   * properties, so that a value sent to fail everywhere costs little work and gets a short answer. The rules of the
+   * other properties still run, but not the rules of `@ValidateObject()` that read a value left unchecked, and the
+   * whitelist still strips every unknown property of an object. The asynchronous rules of all the items start before
+   * one of them fails: the errors are those of the first items that failed. A positive integer, or `Infinity` for no
+   * limit; any other value throws a `RangeError`. Defaults to 1,000.
+   */
+  maxErrors?: number;
 }

@@ -4,7 +4,7 @@ import type { AnyClass } from '../interfaces/class-constructor.type.js';
  * The key that names a public class on its prototype. It is the same in every copy of this major version loaded in one
  * process, such as its ESM and its CommonJS build, whose classes are otherwise distinct.
  */
-const CLASS_NAME = Symbol.for('@kken94/class-validator.class-name.v1');
+const CLASS_NAME = Symbol.for('@kken94/class-validator.class-name.v2');
 
 /**
  * Names a class on its prototype, so that the copies of the class in other copies of the library recognize its

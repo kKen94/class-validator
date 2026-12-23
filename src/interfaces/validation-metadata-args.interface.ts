@@ -1,5 +1,6 @@
 import type { AnyClass, ClassConstructor } from './class-constructor.type.js';
 import type { ValidationOptions } from './validation-options.interface.js';
+import type { ValidationMetadata } from '../metadata/validation-metadata.js';
 import type { ValidationTypes } from '../constants/validation-types.constant.js';
 import type { ValidatorConstraintInterface } from './validator-constraint.interface.js';
 
@@ -53,6 +54,16 @@ export interface ValidationMetadataArgs {
    * Validation options.
    */
   validationOptions?: ValidationOptions;
+
+  /**
+   * The lists of rules that a rule is made of, for a rule that applies other rules to its value or to its parts.
+   */
+  rules?: readonly (readonly ValidationMetadata[])[];
+
+  /**
+   * The `whitelist` option of `@ValidateNested()`.
+   */
+  whitelist?: boolean;
 
   /**
    * The properties that a rule of the whole object reads; undefined for every property of the object.

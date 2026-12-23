@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -25,10 +24,7 @@ export function IsNegative(validationOptions?: ValidationOptions): MemberDecorat
       name: IS_NEGATIVE,
       validator: {
         validate: (value): boolean => isNegative(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a negative number',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a negative number',
       },
     },
     validationOptions,

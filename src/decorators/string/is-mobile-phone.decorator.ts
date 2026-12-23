@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isMobilePhoneValidatorModule from 'validator/lib/isMobilePhone.js';
 import type * as ValidatorJS from 'validator';
@@ -57,7 +56,7 @@ export function IsMobilePhone(
       constraints: [locale, options],
       validator: {
         validate: (value): boolean => isMobilePhone(value, locale, options),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a phone number', validationOptions),
+        defaultMessage: () => '$property must be a phone number',
       },
     },
     validationOptions,

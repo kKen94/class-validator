@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -67,10 +66,7 @@ export function IsNumber(options: IsNumberOptions = {}, validationOptions?: Vali
       constraints: [options],
       validator: {
         validate: (value): boolean => isNumber(value, options),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a number conforming to the specified constraints',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a number conforming to the specified constraints',
       },
     },
     validationOptions,

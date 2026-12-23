@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isIBANValidatorModule from 'validator/lib/isIBAN.js';
 import type { IsIBANOptions } from 'validator/lib/isIBAN.js';
@@ -32,7 +31,7 @@ export function IsIBAN(options?: IsIBANOptions, validationOptions?: ValidationOp
       name: IS_IBAN,
       validator: {
         validate: (value): boolean => isIBAN(value, options),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an IBAN', validationOptions),
+        defaultMessage: () => '$property must be an IBAN',
       },
     },
     validationOptions,

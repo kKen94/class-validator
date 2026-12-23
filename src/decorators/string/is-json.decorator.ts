@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isJSONValidatorModule from 'validator/lib/isJSON.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,7 +30,7 @@ export function IsJSON(validationOptions?: ValidationOptions): MemberDecorator {
       name: IS_JSON,
       validator: {
         validate: (value): boolean => isJSON(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a json string', validationOptions),
+        defaultMessage: () => '$property must be a json string',
       },
     },
     validationOptions,

@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isNumericValidatorModule from 'validator/lib/isNumeric.js';
 import type * as ValidatorJS from 'validator';
@@ -36,7 +35,7 @@ export function IsNumberString(
       constraints: [options],
       validator: {
         validate: (value): boolean => isNumberString(value, options),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a number string', validationOptions),
+        defaultMessage: () => '$property must be a number string',
       },
     },
     validationOptions,

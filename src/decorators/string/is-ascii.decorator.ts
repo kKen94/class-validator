@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isAsciiValidatorModule from 'validator/lib/isAscii.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsAscii(validationOptions?: ValidationOptions): MemberDecorator 
       name: IS_ASCII,
       validator: {
         validate: (value): boolean => isAscii(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must contain only ASCII characters',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must contain only ASCII characters',
       },
     },
     validationOptions,

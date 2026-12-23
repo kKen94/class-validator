@@ -2,6 +2,7 @@ import type { ClassConstructor } from '../interfaces/class-constructor.type.js';
 import type { StandardSchemaV1 } from '../interfaces/standard-schema.type.js';
 import type { ValidatorOptions } from '../interfaces/validator-options.interface.js';
 import { isPromise } from '../utils/index.js';
+import { segmentOf } from './error-segments.js';
 import { validateEagerly } from './validate.js';
 import type { ValidationError } from './validation-error.js';
 
@@ -24,70 +25,25 @@ export interface StandardSchemaOptions<T extends object> {
 type Result<T> = StandardSchemaV1.Result<T>;
 type Issue = StandardSchemaV1.Issue;
 
-/** The segment of the path of an issue that names a property of a value, and the value of that property. */
-interface Step {
-  readonly segment: PropertyKey | undefined;
-  readonly value: unknown;
-}
-
-function isPropertyKey(value: unknown): value is PropertyKey {
-  return typeof value === 'string' || typeof value === 'number' || typeof value === 'symbol';
-}
-
-/**
- * How the errors of the properties of a value find their segments: the position of an item of an array or a Set, the
- * key of an entry of a Map, the name of a property of any other object. A value that cannot be followed, such as the
- * promise of a `@ValidatePromise()` property, gives the names of the properties, and nothing to follow below them.
- */
-function stepsIn(container: unknown): (property: string) => Step {
-  if (Array.isArray(container) || container instanceof Set) {
-    const items: readonly unknown[] = Array.isArray(container) ? container : [...container];
-    return property => {
-      const index = Number(property);
-      return Number.isInteger(index) && index >= 0 && String(index) === property
-        ? { segment: index, value: items[index] }
-        : { segment: property, value: undefined };
-    };
-  }
-  if (container instanceof Map) {
-    // The executor names an entry of a Map by its key as a string: the first entry whose key gives that string.
-    const entries = new Map<string, [unknown, unknown]>();
-    for (const [key, value] of container as Map<unknown, unknown>) {
-      if (!entries.has(String(key))) entries.set(String(key), [key, value]);
-    }
-    return property => {
-      const entry = entries.get(property);
-      if (entry === undefined) return { segment: property, value: undefined };
-      const [key, value] = entry;
-      return { segment: isPropertyKey(key) ? key : property, value };
-    };
-  }
-  if (typeof container === 'object' && container !== null && !isPromise(container)) {
-    return property => ({ segment: property, value: Reflect.get(container, property) });
-  }
-  return property => ({ segment: property, value: undefined });
-}
-
 /**
  * The issues of the errors of a validation, depth first: one for each failed constraint, with its message, or its key
- * when its message is empty, and the path of its property from the validated instance. An error of the object itself,
- * such as the error of an unknown value, adds no segment to the path, and an issue with an empty path has none.
+ * when its message is empty, and the path that leads to its value. An error of an object as a whole, such as the error
+ * of an unknown value, adds no segment to the path, and an issue with an empty path has none.
  */
-function issuesOf(instance: object, errors: readonly ValidationError[]): Issue[] {
+function issuesOf(errors: readonly ValidationError[]): Issue[] {
   const issues: Issue[] = [];
-  const walk = (container: unknown, children: readonly ValidationError[], path: readonly PropertyKey[]): void => {
-    const steps = stepsIn(container);
+  const walk = (children: readonly ValidationError[], path: readonly PropertyKey[]): void => {
     for (const error of children) {
-      const step: Step = error.property ? steps(error.property) : { segment: undefined, value: container };
-      const errorPath = step.segment === undefined ? path : [...path, step.segment];
+      const segment = segmentOf(error);
+      const errorPath = segment === undefined ? path : [...path, segment];
       for (const [key, message] of Object.entries(error.constraints ?? {})) {
         const text = message || key;
         issues.push(errorPath.length > 0 ? { message: text, path: errorPath } : { message: text });
       }
-      if (error.children?.length) walk(step.value, error.children, errorPath);
+      if (error.children?.length) walk(error.children, errorPath);
     }
   };
-  walk(instance, errors, []);
+  walk(errors, []);
   return issues;
 }
 
@@ -98,8 +54,9 @@ function issuesOf(instance: object, errors: readonly ValidationError[]): Issue[]
  * class pass. It answers at once when `transform` and the rules are synchronous, and with a promise otherwise.
  *
  * The result holds the instance when it passes, or an issue for each failed constraint, with its message and the path
- * of its property: the positions of the items of arrays and Sets, the keys of Maps and the names of properties. A
- * value that is not an object, or is an array, fails with one issue without a path, and is not given to `transform`.
+ * of its value: the names of properties, the positions of the items of arrays and Sets, and the keys of Maps and of
+ * records. With the `propertyPath` option of the validation, the names are those of the client. A value that is not an
+ * object, or is an array, fails with one issue without a path, and is not given to `transform`.
  * A `transform` that returns anything but an instance of the class throws a `TypeError`, as does an error thrown by a
  * validator: the promise rejects instead when the validation is asynchronous.
  *
@@ -116,7 +73,7 @@ export function toStandardSchema<T extends object>(
 
   const check = (instance: T): Result<T> | Promise<Result<T>> => {
     const resultOf = (errors: ValidationError[]): Result<T> =>
-      errors.length === 0 ? { value: instance } : { issues: issuesOf(instance, errors) };
+      errors.length === 0 ? { value: instance } : { issues: issuesOf(errors) };
     const errors = validateEagerly(instance, validator);
     return Array.isArray(errors) ? resultOf(errors) : errors.then(resultOf);
   };

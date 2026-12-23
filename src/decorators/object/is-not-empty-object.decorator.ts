@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import { isObject } from '../typechecker/is-object.decorator.js';
 
@@ -42,10 +41,7 @@ export function IsNotEmptyObject(
       constraints: [options],
       validator: {
         validate: (value): boolean => isNotEmptyObject(value, options),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a non-empty object',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a non-empty object',
       },
     },
     validationOptions,

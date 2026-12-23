@@ -1,6 +1,8 @@
 import type { AnyClass, ClassConstructor } from '../interfaces/class-constructor.type.js';
 import type { ValidatorConstraintInterface } from '../interfaces/validator-constraint.interface.js';
+import { ALLOW_IF } from './condition-entries.js';
 import type { ConstraintMetadata } from './constraint-metadata.js';
+import { refuseEarlierRules } from './earlier-version.js';
 import { insertAtPlace } from './rule-places.js';
 import { getSharedData, type SharedData } from './shared-data.js';
 import { getOwnStandardEntries } from './standard-metadata.js';
@@ -15,9 +17,10 @@ function prototypeOf(value: unknown): object | null {
 
 /**
  * The kinds of rules that shape how a property is validated rather than check its value: `@IsOptional`, `@ValidateIf`,
- * `@IsNullable` and `@IsUndefinable` (conditions), `@ValidateNested`, `@ValidatePromise` and `@Allow`. Without groups of
- * their own they apply whatever the groups of the validation, so that the rules of a group never run on a value that
- * the property declares optional, nested data is never left unvalidated, and the whitelist keeps the property.
+ * `@IsNullable`, `@IsUndefinable` and `@AllowIf` (conditions), `@ValidateNested`, `@ValidatePromise` and `@Allow`.
+ * Without groups of their own they apply whatever the groups of the validation, so that the rules of a group never run
+ * on a value that the property declares optional, nested data is never left unvalidated, and the whitelist keeps the
+ * property, or removes the one that is not allowed.
  */
 const STRUCTURAL_TYPES: ReadonlySet<string> = new Set([
   ValidationTypes.CONDITIONAL_VALIDATION,
@@ -37,6 +40,21 @@ function isSameDecorator(own: ValidationMetadata, inherited: ValidationMetadata)
     own.type === inherited.type &&
     (own.name ?? own.constraintCls ?? own.validator) ===
       (inherited.name ?? inherited.constraintCls ?? inherited.validator)
+  );
+}
+
+/**
+ * Tells whether a rule of a class leaves out a rule of an ancestor: one of the same decorator, or a condition of the
+ * same property, whose conditions come from the nearest class with a rule on it, so that this class decides whether the
+ * property is optional. `@AllowIf` stays: it restricts who may send the property, and a class that adds a rule must not
+ * lift the restriction without saying so.
+ */
+function replaces(own: ValidationMetadata, inherited: ValidationMetadata): boolean {
+  return (
+    isSameDecorator(own, inherited) ||
+    (own.propertyName === inherited.propertyName &&
+      inherited.type === ValidationTypes.CONDITIONAL_VALIDATION &&
+      inherited.name !== ALLOW_IF)
   );
 }
 
@@ -86,7 +104,8 @@ function addRule(data: SharedData, metadata: ValidationMetadata): void {
  *
  * The rules are plain data that every copy of this major version loaded in one process shares, such as its ESM and its
  * CommonJS build. Each copy has a storage of its own over that data, so that every method works whichever copy, of
- * whichever 1.x release, loaded first.
+ * whichever 2.x release, loaded first. A class that class-validator 1.x decorated, or that extends one, throws a
+ * `TypeError` when it is looked up: its rules are in a shape that this version cannot read.
  */
 export class MetadataStorage {
   /** The ancestors of the classes looked up, nearest first; weakly held, so that classes made at run time can go. */
@@ -127,10 +146,11 @@ export class MetadataStorage {
    * The rules that apply to the instances of a class when validating with the given options: the rules of the class
    * first, then those of its ancestors, the root's first, the rules of each class and property in the order their
    * decorators are written. An inherited rule is left out when the class, or an ancestor nearer to it, has the same
-   * decorator on the same property: a replaced decorator stays replaced in the subclasses. With groups, a rule applies
-   * when it has one of them or its `always` option, or the `always` option of the validation and no groups; the
-   * rules without groups that shape the validation, such as `@IsOptional` and `@ValidateNested`, apply whatever the
-   * groups.
+   * decorator on the same property: a replaced decorator stays replaced in the subclasses. The conditions of a property,
+   * such as `@IsOptional`, come from the nearest class with a rule on it, except those of `@AllowIf`, which only another
+   * `@AllowIf` replaces. With groups, a rule applies when it has one of them or its `always` option, or the `always`
+   * option of the validation and no groups; the rules without groups that shape the validation, such as `@IsOptional`
+   * and `@ValidateNested`, apply whatever the groups. Only the rules that apply replace others.
    */
   getTargetValidationMetadatas(
     target: AnyClass,
@@ -155,7 +175,7 @@ export class MetadataStorage {
     for (const ancestor of this.#getAncestors(target)) {
       const nearer = kept;
       const rules = (data.validations.get(ancestor) ?? []).filter(
-        metadata => applies(metadata) && !nearer.some(nearerMetadata => isSameDecorator(nearerMetadata, metadata)),
+        metadata => applies(metadata) && !nearer.some(nearerMetadata => replaces(nearerMetadata, metadata)),
       );
       inherited.unshift(rules);
       kept = kept.concat(rules);
@@ -237,6 +257,7 @@ export class MetadataStorage {
   /**
    * The classes whose prototypes are on the prototype chain of a class's prototype, nearest first: the classes that
    * `instanceof` matches. Node's util.inherits links only the prototypes, so the chain of constructors would miss them.
+   * They are read once for each class, which is when a class with rules of class-validator 1.x among them is refused.
    */
   #getAncestors(target: AnyClass): readonly AnyClass[] {
     let ancestors = this.#ancestors.get(target);
@@ -252,6 +273,7 @@ export class MetadataStorage {
           : undefined;
         if (typeof constructor === 'function') found.push(constructor as AnyClass);
       }
+      for (const cls of [target, ...found]) refuseEarlierRules(cls);
       ancestors = found;
       this.#ancestors.set(target, ancestors);
     }

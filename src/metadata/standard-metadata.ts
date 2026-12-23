@@ -17,7 +17,7 @@ const METADATA: symbol = SymbolWithMetadata.metadata;
  * The key of the rules of this library in the decorator metadata of a class. It is this fork's own, so that upstream
  * class-validator never reads them, and versioned, so that a later major version can change their shape.
  */
-export const ENTRIES: symbol = Symbol.for('@kken94/class-validator.decorator-entries.v1');
+export const ENTRIES: symbol = Symbol.for('@kken94/class-validator.decorator-entries.v2');
 
 /**
  * A rule as a standard decorator records it. The decorator cannot know its class: the storage adds it when it first

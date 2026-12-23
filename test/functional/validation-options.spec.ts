@@ -249,6 +249,10 @@ describe('message', () => {
 });
 
 describe('each', () => {
+  /** The key, the value and the messages of each item that failed. */
+  const failedItems = (error: ValidationError | undefined): unknown[] | undefined =>
+    error?.children?.map(item => [item.property, item.value, item.constraints]);
+
   describe('Array', () => {
     it('should apply validation to each item in the array', () => {
       class MyClass {
@@ -262,7 +266,11 @@ describe('each', () => {
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['0', 'hell no world', { contains: 'someProperty[0] must contain a hello string' }],
+          ['2', 'helo world', { contains: 'someProperty[2] must contain a hello string' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');
@@ -310,7 +318,11 @@ describe('each', () => {
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ customContainsHelloConstraint: '' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['0', 'hell no world', { customContainsHelloConstraint: '' }],
+          ['2', 'helo world', { customContainsHelloConstraint: '' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');
@@ -337,7 +349,11 @@ describe('each', () => {
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['0', 'hell no world', { customAsyncContainsHelloConstraint: '' }],
+          ['2', 'helo world', { customAsyncContainsHelloConstraint: '' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');
@@ -364,7 +380,11 @@ describe('each', () => {
       model.someProperty = ['hell no world', 'hello', 'helo world', 'hello world', 'hello dear friend'];
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ customMixedContainsHelloConstraint: '' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['0', 'hell no world', { customMixedContainsHelloConstraint: '' }],
+          ['2', 'helo world', { customMixedContainsHelloConstraint: '' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');
@@ -391,7 +411,11 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['0', 'hell no world', { contains: 'someProperty[0] must contain a hello string' }],
+          ['2', 'helo world', { contains: 'someProperty[2] must contain a hello string' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');
@@ -445,7 +469,11 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ customContainsHelloConstraint: '' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['0', 'hell no world', { customContainsHelloConstraint: '' }],
+          ['2', 'helo world', { customContainsHelloConstraint: '' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');
@@ -478,7 +506,11 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['0', 'hell no world', { customAsyncContainsHelloConstraint: '' }],
+          ['2', 'helo world', { customAsyncContainsHelloConstraint: '' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');
@@ -511,7 +543,11 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ customMixedContainsHelloConstraint: '' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['0', 'hell no world', { customMixedContainsHelloConstraint: '' }],
+          ['2', 'helo world', { customMixedContainsHelloConstraint: '' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');
@@ -538,7 +574,11 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ contains: 'each value in someProperty must contain a hello string' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['key1', 'hell no world', { contains: 'someProperty.key1 must contain a hello string' }],
+          ['key3', 'helo world', { contains: 'someProperty.key3 must contain a hello string' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');
@@ -596,7 +636,11 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ customContainsHelloConstraint: '' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['key1', 'hell no world', { customContainsHelloConstraint: '' }],
+          ['key3', 'helo world', { customContainsHelloConstraint: '' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');
@@ -629,7 +673,11 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ customAsyncContainsHelloConstraint: '' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['key1', 'hell no world', { customAsyncContainsHelloConstraint: '' }],
+          ['key3', 'helo world', { customAsyncContainsHelloConstraint: '' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');
@@ -662,7 +710,11 @@ describe('each', () => {
       ]);
       return validate(model).then(errors => {
         expect(errors.length).toEqual(1);
-        expect(errors[0]?.constraints).toEqual({ customMixedContainsHelloConstraint: '' });
+        expect(errors[0]?.constraints).toBeUndefined();
+        expect(failedItems(errors[0])).toEqual([
+          ['key1', 'hell no world', { customMixedContainsHelloConstraint: '' }],
+          ['key3', 'helo world', { customMixedContainsHelloConstraint: '' }],
+        ]);
         expect(errors[0]?.value).toEqual(model.someProperty);
         expect(errors[0]?.target).toBeUndefined();
         expect(errors[0]?.property).toEqual('someProperty');

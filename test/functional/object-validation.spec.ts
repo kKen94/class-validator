@@ -4,6 +4,7 @@ import {
   IsInt,
   IsString,
   MinLength,
+  ValidateBy,
   ValidateNested,
   Validate,
   ValidatePromise,
@@ -16,7 +17,7 @@ import {
   validate,
   validateSync,
 } from '../../src';
-import type { ValidationArguments, ValidatorConstraintInterface } from '../../src';
+import type { MemberDecorator, ValidationArguments, ValidatorConstraintInterface } from '../../src';
 import { targetConstructorToSchema } from '../../src/json-schema';
 
 /** The errors as plain data: property, constraints and children, without the values. */
@@ -103,6 +104,27 @@ describe('@ValidateObject()', () => {
       { property: 'note', constraints: { unchecked: 'note is wrong' } },
     ]);
     expect(errors[1]?.value).toBe('free text');
+  });
+
+  it('keeps the place of the property that it reports on, and comes last for the object or another property', async () => {
+    const passesLater: MemberDecorator = ValidateBy({
+      name: 'passesLater',
+      async: true,
+      validator: { validate: () => Promise.resolve(true) },
+    });
+    @ValidateObject({ validate: () => false }, { name: 'whole', properties: [] })
+    @ValidateObject({ validate: () => false }, { name: 'ordered', properties: ['low', 'high'], property: 'high' })
+    @ValidateObject({ validate: () => false }, { name: 'unchecked', properties: [], property: 'comment' })
+    @ValidateObject({ validate: () => false }, { name: 'later', properties: ['low'], property: 'low' })
+    class Range {
+      @IsInt() low = 2;
+      @passesLater high = 1;
+      @IsInt() note = 'free text';
+    }
+    const places = ['low', 'high', 'note', '', 'comment'];
+
+    expect(validateSync(new Range()).map(error => error.property)).toEqual(places);
+    expect((await validate(new Range())).map(error => error.property)).toEqual(places);
   });
 
   it('reports on the object when the property option is empty', () => {

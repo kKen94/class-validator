@@ -24,17 +24,31 @@ export function escapeControlCharacters(text: string): string {
 }
 
 /**
+ * How many characters of a name are printed. The input chooses the keys of a record and of an unknown property, and the
+ * messages of all the items below a key repeat it: whole, one key of 100 kB over 1,000 wrong items would make a request
+ * of 102 kB get an answer of 100 MB.
+ */
+const MAX_NAME_LENGTH = 100;
+
+/**
  * A property name as messages print it: as it is when it is an identifier, and otherwise quoted as a JSON string, with
  * its control characters escaped, so that a name from the input, such as the key of an unknown property, reads as one
- * name.
+ * name. A long name is cut, and ends with `...`.
  */
 export function quoteName(name: string): string {
-  return IDENTIFIER.test(name) ? name : escapeControlCharacters(JSON.stringify(name));
+  const shown = name.length > MAX_NAME_LENGTH ? `${name.slice(0, MAX_NAME_LENGTH)}...` : name;
+  return IDENTIFIER.test(shown) ? shown : escapeControlCharacters(JSON.stringify(shown));
 }
 
 /**
- * Whether a property name is an identifier, which a path writes after a dot.
+ * The text of a place inside another one, such as `tags[1]`, `notes.en` or `notes["a b"]`: a position in brackets, an
+ * identifier after a dot, and any other key quoted in brackets.
+ *
+ * @param container - The text of the place that holds it.
+ * @param key - Its position, as a number, or its key.
  */
-export function isIdentifier(name: string): boolean {
-  return IDENTIFIER.test(name);
+export function placeInside(container: string, key: unknown): string {
+  if (typeof key === 'number') return `${container}[${String(key)}]`;
+  const name = quoteName(String(key));
+  return name.startsWith('"') ? `${container}[${name}]` : `${container}.${name}`;
 }

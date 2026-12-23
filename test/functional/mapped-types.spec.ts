@@ -1,5 +1,6 @@
 import {
   EqualsProperty,
+  IsArray,
   IsDate,
   IsDefined,
   IsEmail,
@@ -136,11 +137,37 @@ describe('the classes of the mapped types', () => {
     expect(failures(validateSync(Object.assign(new Omitted(), values)))).toEqual([
       'confirmation: equalsProperty',
       'note: isString',
-      'tags: isString',
+      'tags.1: isString',
     ]);
     expect(
-      validateSync(Object.assign(new Omitted(), values)).find(error => error.property === 'tags')?.constraints,
-    ).toEqual({ isString: 'each value in tags must be a string' });
+      validateSync(Object.assign(new Omitted(), values)).find(error => error.property === 'tags')?.children?.[0]
+        ?.constraints,
+    ).toEqual({ isString: 'tags[1] must be a string' });
+  });
+
+  it('keep the rules of the values of a record, the conditions of the items and the whitelist option', () => {
+    class Plugin {
+      @IsString() name: unknown = 'a';
+    }
+    class Settings {
+      @IsOptional({ each: true }) @IsInt({ each: true }) sizes: unknown = [1, null, 'x'];
+      @IsString({ each: 'record' }) labels: unknown = { en: 'a', it: 2 };
+      @ValidateNested({ whitelist: false }) plugin: unknown = Object.assign(new Plugin(), { extra: 1 });
+      @IsString() title: unknown = 'a';
+    }
+
+    for (const Mapped of [
+      PickType(Settings, ['sizes', 'labels', 'plugin']),
+      OmitType(Settings, ['title']),
+      PartialType(Settings),
+      IntersectionType(Settings, Plugin),
+    ]) {
+      const settings = new Mapped() as { plugin?: unknown };
+      const errors = failures(validateSync(settings, { whitelist: true }));
+
+      expect(errors.filter(line => !line.startsWith('name'))).toEqual(['labels.it: isString', 'sizes.2: isInt']);
+      expect(settings.plugin).toEqual({ name: 'a', extra: 1 });
+    }
   });
 
   it('keep the message, the context, the validateIf option and always of the rules', () => {
@@ -384,13 +411,37 @@ describe('IntersectionType()', () => {
     expect(() => IntersectionType(CreateUser, OptionalName)).toThrow(
       new TypeError(
         'IntersectionType(CreateUser, OptionalName): name has rules in CreateUser and OptionalName, and only ' +
-          'OptionalName makes them conditional with @IsOptional() or @ValidateIf(): a condition of one class would ' +
+          'OptionalName makes them conditional, as @IsOptional() and @ValidateIf() do: a condition of one class would ' +
           'skip the rules of the other. Declare it in one class, or derive with PickType or OmitType first.',
       ),
     );
     expect(() => IntersectionType(OptionalName, WhenGiven, Audit)).toThrow(
       'IntersectionType(OptionalName, WhenGiven, Audit): name has rules in OptionalName, WhenGiven and Audit, and only ' +
         'OptionalName and WhenGiven make them conditional',
+    );
+  });
+
+  it('compares the conditions of the items with the rules of the items only', () => {
+    class Tags {
+      @IsArray() tags: unknown = [null, 1];
+    }
+    class OptionalItems {
+      @IsOptional({ each: true }) @IsString({ each: true }) tags: unknown;
+    }
+    class LongItems {
+      @MinLength(2, { each: true }) tags: unknown;
+    }
+    class OptionalValues {
+      @IsOptional({ each: 'record' }) @IsString({ each: 'record' }) tags: unknown;
+    }
+
+    const Merged = IntersectionType(OptionalItems, Tags);
+    expect(failures(validateSync(new Merged()))).toEqual(['tags.1: isString']);
+    expect(failures(validateSync(Object.assign(new Merged(), { tags: 'a' })))).toEqual(['tags: isArray']);
+    expect(() => IntersectionType(OptionalItems, OptionalValues)).not.toThrow();
+    expect(() => IntersectionType(OptionalItems, LongItems)).toThrow(
+      'IntersectionType(OptionalItems, LongItems): tags has rules in OptionalItems and LongItems, and only ' +
+        'OptionalItems makes them conditional',
     );
   });
 

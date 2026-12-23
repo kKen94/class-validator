@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -30,10 +29,7 @@ export function ArrayContains(values: readonly unknown[], validationOptions?: Va
       constraints: [values],
       validator: {
         validate: (value): boolean => arrayContains(value, values),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must contain $constraint1 values',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must contain $constraint1 values',
       },
     },
     validationOptions,

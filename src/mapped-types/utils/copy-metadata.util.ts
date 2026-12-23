@@ -69,6 +69,8 @@ function entryOf(rule: ValidationMetadata): StandardEntry {
       context: rule.context,
       validateIf: rule.validateIf,
     },
+    rules: rule.rules,
+    whitelist: rule.whitelist,
     properties: rule.properties,
     errorProperty: rule.errorProperty,
   };
@@ -82,9 +84,26 @@ function names(classes: readonly AnyClass[]): string {
 }
 
 /**
+ * The classes whose rules of a property a condition of another class would skip, and the classes with the conditions. A
+ * condition skips every rule of the property, and one with `each` the rules of the items with the same `each`.
+ */
+function conditionalClasses(
+  classes: ReadonlyMap<AnyClass, readonly ValidationMetadata[]>,
+  each: ValidationMetadata['each'],
+): { conditional: AnyClass[]; all: AnyClass[] } {
+  const concerned = [...classes].filter(([, rules]) => !each || rules.some(rule => rule.each === each));
+  const isConditional = (rule: ValidationMetadata): boolean =>
+    rule.type === ValidationTypes.CONDITIONAL_VALIDATION && rule.each === each;
+  return {
+    conditional: concerned.filter(([, rules]) => rules.some(isConditional)).map(([cls]) => cls),
+    all: concerned.map(([cls]) => cls),
+  };
+}
+
+/**
  * The rules of each property that the mapped type takes, by class: those of a class run in the order its validation
  * runs them, the inherited ones first. A property with rules in several classes must be conditional in all of them or
- * in none: a condition of one class would skip the rules of the others.
+ * in none, and so must its items: a condition of one class would skip the rules of the others.
  */
 function propertyRules(definition: MappedTypeDefinition): Map<string, Map<AnyClass, ValidationMetadata[]>> {
   const storage = getMetadataStorage();
@@ -100,16 +119,16 @@ function propertyRules(definition: MappedTypeDefinition): Map<string, Map<AnyCla
     }
   }
   for (const [property, classes] of byProperty) {
-    const conditional = [...classes]
-      .filter(([, rules]) => rules.some(rule => rule.type === ValidationTypes.CONDITIONAL_VALIDATION))
-      .map(([cls]) => cls);
-    if (conditional.length === 0 || conditional.length === classes.size) continue;
-    throw new TypeError(
-      `${definition.helper}: ${property} has rules in ${names([...classes.keys()])}, and only ${names(conditional)} ` +
-        `${conditional.length > 1 ? 'make' : 'makes'} them conditional with @IsOptional() or @ValidateIf(): a ` +
-        'condition of one class would skip the rules of the other. Declare it in one class, or derive with PickType ' +
-        'or OmitType first.',
-    );
+    for (const each of [false, true, 'record'] as const) {
+      const { conditional, all } = conditionalClasses(classes, each);
+      if (conditional.length === 0 || conditional.length === all.length) continue;
+      throw new TypeError(
+        `${definition.helper}: ${property} has rules in ${names(all)}, and only ${names(conditional)} ` +
+          `${conditional.length > 1 ? 'make' : 'makes'} them conditional, as @IsOptional() and @ValidateIf() do: a ` +
+          'condition of one class would skip the rules of the other. Declare it in one class, or derive with PickType ' +
+          'or OmitType first.',
+      );
+    }
   }
   return byProperty;
 }

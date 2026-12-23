@@ -6,20 +6,150 @@ The notable changes of each release, in the format of [Keep a Changelog][keep-a-
 - removing or renaming an export, a decorator or an option, or changing what one of them does as documented;
 - changing the public types so that code that compiled before, with a supported version of TypeScript and the same
   settings, fails to compile;
-- raising a floor: the oldest supported version of Node.js or of TypeScript, in the Requirements of the README, or of
-  libphonenumber-js, in the peer dependency of package.json. A peer floor that moves to the release that fixes a
-  security advisory is the exception: it comes in a minor version, and its entry under Security says so.
+- raising a floor: the oldest supported version of Node.js or of TypeScript, in the Requirements of the README, or of a
+  peer dependency, in package.json. A peer floor that moves to the release that fixes a security advisory is the
+  exception: it comes in a minor version, and its entry under Security says so.
 
 A fix that makes the library do what its documentation says comes in a patch version, even when code relied on the bug,
 and its entry under Fixed says so.
 
 ## [Unreleased]
 
+The items of a collection and the nested objects are now values of their own: a wrong item has an error of its own, a
+value of another shape fails instead of passing in silence, and so does a missing nested object. A validation can give
+its rules a context, name the properties as the client does, and check only some of them.
+
+### Breaking Changes
+
+#### Package
+
+- `@kken94/class-transformer` `^2.0.0` is an optional peer dependency: the JSON Schema generation and the mapped types
+  read its decorators. With an earlier release of it npm stops with an `ERESOLVE` error.
+- The rules, the container and the schemas of `@JSONSchema` are shared under keys that end in `.v2`, such as
+  `Symbol.for('@kken94/class-validator.metadata-storage.v2')`, since the rules have another shape. A copy of 1.x and one
+  of 2.x loaded in one process do not see each other's rules: when 1.x decorated a class or one of its ancestors, the
+  validation, the schemas and the mapped types throw a `TypeError` that names it, because without its rules anything
+  would pass where `forbidUnknownValues` is off. Use one version in a program, that of the libraries that depend on the
+  package included.
+
+#### Removed APIs
+
+- `buildMessage`. A custom rule gives its default message as `defaultMessage: () => '$property must be a slug'`: for a
+  rule with `each`, `$property` shows the item, as in `slugs[1]`.
+- The `each` member of `MessageArguments`. A message function tells an item by `key`, which is `undefined` for a
+  property.
+
+#### Changed APIs
+
+- `each` is `boolean | 'record'`, in the options of the decorators and in `ValidationMetadata`.
+- For a rule with `each`, `args.value` is the item, in the validators and in the messages, where it was the whole
+  collection, and `$value` shows it.
+- `ValidationArguments` has a `context` member: objects built by hand, such as in tests that call the `validate` of a
+  constraint class, need it. `ValidationArguments` and `MessageArguments` take its type as their second type parameter,
+  `unknown` by default.
+- `ValidationCondition` has a third parameter, the arguments of the rule: code that calls the `validateIf` of a
+  `ValidationMetadata` itself needs them.
+- In a string message, `$property{name}` is a token of its own, for another property of the object. Before, it was
+  `$property` followed by the text in braces.
+
+#### Validation
+
+- A rule with `each: true`, `@ValidateNested({ each: true })` included, needs an array, a Set or a Map: any other value
+  fails with the key `isArray`, as in `tags must be an array`. Before, it was checked as one value, so that `"abc"`
+  passed `@IsString({ each: true })`, and `{}` every rule with `each`. The values of a plain object take
+  `each: 'record'`, which refuses anything else with the key `isObject`, as in `votes must be an object`
+  (typestack/class-validator#1858, typestack/class-validator#1597).
+- `@ValidateNested()` without `each` takes one object. It refuses an array, a Set and a Map, whose items it used to
+  validate: `[]` no longer passes for an object. With `each`, it refuses an array inside the array. The message of
+  `nestedValidation` is `author must be an object`, or `tags[2] must be an object` for an item
+  (typestack/class-validator#2480, typestack/class-validator#1033, typestack/class-validator#306,
+  typestack/class-validator#1399, typestack/class-validator#2264).
+- `@ValidateNested()` requires its value, as the other rules do: a missing object fails with
+  `address must be an object`, unless `@IsOptional()`, another condition or a skip option lets it be missing, and with
+  `each` a missing collection fails with the key `isArray`. `@IsDefined()` next to it is no longer needed. In a
+  validation with groups, a `@ValidateNested()` without groups of its own does not require the object
+  (typestack/class-validator#717, typestack/class-validator#1082).
+- The conditions of a property, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()` and `@ValidateIf()`, come from the
+  nearest class that has a rule on it. A subclass that decorates an inherited optional property makes it required,
+  unless it repeats the condition, and so does a subclass of a `PartialType`: before, the condition of the parent held
+  even next to the `@IsDefined()` of the subclass. The other rules of the parent still apply
+  (typestack/class-validator#1267, typestack/class-validator#1201, typestack/class-validator#748,
+  typestack/class-validator#2641, typestack/class-validator#2609, typestack/class-validator#1492).
+- The failures of the items of a collection are no longer in the `constraints` of the property. Each item that fails has
+  an error among its `children`, with the position or the key of the item as `property`, as the errors of nested objects
+  always had, and `toString()` and the paths of `toStandardSchema()` name it. The default messages name the item,
+  `tags[1] must be a string`, instead of `each value in tags must be a string` (typestack/class-validator#567,
+  typestack/class-validator#2235, typestack/class-validator#1946).
+- After 1,000 failed values, the limit of the new `maxErrors` option, the validation looks at no more items, and reports
+  no more unknown properties. The rules of `@ValidateObject()` that read a value left unchecked do not run.
+- The rules about a value run before those with `each`, about its items, wherever they are written.
+- The skip options, such as `skipMissingProperties`, are about properties: an item of `@ValidateNested({ each: true })`
+  that is `null` or `undefined` fails. Before, they skipped it, and an `undefined` item always passed.
+- Every collection whose items have rules is a level of `maxDepth`: before, only those of `@ValidateNested()` were.
+- A condition that returns a promise makes the validation throw a `TypeError`. Before, any promise counted as `true`.
+
+#### JSON Schema
+
+- `required` follows validation: the properties with `@ValidateNested()` or with a rule that has `each` are in it,
+  unless a condition or the groups say otherwise. Without a `@Type`, the value of `@ValidateNested()`, or each of its
+  items, is described as an object, where it had no description.
+- A rule with `each: 'record'` describes a record, no longer the `collection: Object` of class-transformer's `@Type`:
+  with `each: true` such a property is described as an array.
+
+#### Mapped types
+
+- `IntersectionType` refuses classes that disagree on whether the items of a property that they share may be missing, as
+  it does for the property itself.
+
+### Added
+
+- The `context` option of the validation, for what the application knows during a call, such as the user of the request,
+  a transaction or a language: the validators, the messages and the conditions receive it as `args.context`, and the
+  errors never hold it (typestack/class-validator#677, typestack/class-validator#613, typestack/class-validator#76,
+  typestack/class-validator#1321, typestack/class-validator#2623, typestack/class-validator#631,
+  typestack/class-validator#685).
+- The conditions of `@ValidateIf()` and of the `validateIf` option receive the arguments of the rule as their third
+  parameter, with the `root` of the validation (typestack/class-validator#1469, typestack/class-validator#2415).
+- `ValidationArguments.key`, the position or the key of the item that a rule with `each` checks.
+- The `validationError.constraintValues` option, which adds the constraints of the failed rules to the errors, as
+  `ValidationError.constraintValues`, for clients that write texts of their own (typestack/class-validator#777,
+  typestack/class-validator#382, typestack/class-validator#2070).
+- The `propertyPath` option, which gives the keys that lead to a property for the client, such as those of the
+  `@Expose()` of class-transformer: the errors, the messages and the issues of `toStandardSchema()` follow the document
+  that the client sent. With it comes the `$property{name}` token, for the name of another property
+  (typestack/class-validator#220, typestack/class-validator#1273, typestack/class-transformer#1705).
+- The `maxErrors` option, which bounds the errors of a value sent to fail everywhere, and the work of the synchronous
+  rules on its items.
+- `@AllowIf()`, which says when a property may be there: when its condition returns `false`, the `whitelist` option
+  removes the property, or reports it with `forbidNonWhitelisted`, where `@ValidateIf()` leaves it in the object,
+  unchecked. With it comes the `ALLOW_IF` key (typestack/class-validator#1489, typestack/class-validator#2606,
+  typestack/class-validator#1424).
+- `@ValidateNested({ whitelist: false })`, which keeps the unknown properties of one nested object, and the
+  `ValidateNestedOptions` type (typestack/class-validator#1486, typestack/class-validator#1090).
+- The `properties` option, which runs the rules of some properties only, given as a list or as a function
+  (typestack/class-validator#336).
+
 ### Changed
 
 - Releases are published on npm straight from GitHub Actions, from a tag that the maintainer signs with an SSH key of
   their GitHub account, instead of waiting for the approval on npm that 1.0.0 went through. The release workflow refuses
   any other tag.
+- A name or a key longer than 100 characters is cut in the messages and in `toString()`: the client that sends a long
+  one could make every message of a list repeat it. `ValidationError.property` holds it whole.
+- The errors have the order of the properties and of the items, whatever settles first. Before, the error of a
+  `@ValidatePromise()` property came after those of the properties that wait for nothing.
+
+### Fixed
+
+- `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()` and `@ValidateIf()` with `each` are about the items, as the
+  option says: `@IsOptional({ each: true })` lets the `null` and `undefined` items of a list pass, those of
+  `@ValidateNested({ each: true })` included, and the schemas allow `null` in the list. Before, the option was ignored
+  and the condition was about the property (typestack/class-validator#1382, typestack/class-validator#2587,
+  typestack/class-validator#2474).
+- A Set, a Map or a plain object of another realm, such as those that `structuredClone` returns in a test of Jest, is
+  the collection that it is.
+- `@ValidatePromise()` waits for every thenable, such as the promise of another realm, and with `each` for each item of
+  a collection.
 
 ## [1.0.0][v1.0.0] - 2026-12-17
 

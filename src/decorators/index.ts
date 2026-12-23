@@ -7,6 +7,7 @@
 // -------------------------------------------------------------------------
 
 export * from './common/allow.decorator.js';
+export * from './common/allow-if.decorator.js';
 export * from './common/is-defined.decorator.js';
 export * from './common/is-optional.decorator.js';
 export * from './common/is-nullable.decorator.js';

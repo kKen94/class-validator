@@ -1,6 +1,7 @@
 import {
   Contains,
   IsDefined,
+  IsString,
   MinLength,
   Validate,
   ValidateNested,
@@ -15,7 +16,7 @@ import type { ValidatorConstraintInterface } from '../../src';
 const withTarget = { validationError: { target: true } };
 
 describe('promise validation', () => {
-  it('should not validate missing nested objects', () => {
+  it('should report a missing nested object, next to @IsDefined() too', () => {
     expect.assertions(4);
 
     class MySubClass {
@@ -40,7 +41,10 @@ describe('promise validation', () => {
       expect(errors[1]?.target).toEqual(model);
       expect(errors[1]?.value).toBeUndefined();
       expect(errors[1]?.property).toEqual('mySubClass');
-      expect(errors[1]?.constraints).toEqual({ isDefined: 'mySubClass should not be null or undefined' });
+      expect(errors[1]?.constraints).toEqual({
+        isDefined: 'mySubClass should not be null or undefined',
+        nestedValidation: 'mySubClass must be an object',
+      });
     });
   });
 
@@ -61,7 +65,7 @@ describe('promise validation', () => {
       mySubClass: Promise<MySubClass>;
 
       @ValidatePromise()
-      @ValidateNested()
+      @ValidateNested({ each: true })
       mySubClasses: Promise<MySubClass[]>;
     }
 
@@ -133,7 +137,7 @@ describe('promise validation', () => {
       expect(errors[0]?.property).toEqual('mySubClass');
       expect(errors[0]?.children?.length).toEqual(0);
       expect(errors[0]?.constraints).toEqual({
-        [ValidationTypes.NESTED_VALIDATION]: 'nested property mySubClass must be either object or array',
+        [ValidationTypes.NESTED_VALIDATION]: 'mySubClass must be an object',
       });
     });
   });
@@ -162,6 +166,49 @@ describe('promise validation', () => {
         expect(errors[0]?.value).toEqual(modelArrProperty);
       });
     });
+  });
+
+  it('should wait for each item of a collection of promises with each', async () => {
+    class MyClass {
+      @ValidatePromise({ each: true })
+      @MinLength(2, { each: true })
+      names: unknown = [Promise.resolve('a'), 'one', Promise.resolve('b')];
+    }
+
+    const [names] = await validate(new MyClass());
+
+    expect(names?.constraints).toBeUndefined();
+    expect(names?.children?.map(error => [error.property, error.value, error.constraints])).toEqual([
+      ['0', 'a', { minLength: 'names[0] must be longer than or equal to 2 characters' }],
+      ['2', 'b', { minLength: 'names[2] must be longer than or equal to 2 characters' }],
+    ]);
+  });
+
+  it('should give the errors in the order of the properties, whatever resolves first', async () => {
+    class Report {
+      @ValidatePromise() @IsString() title: unknown = new Promise(resolve => setTimeout(resolve, 10, 1));
+      @ValidatePromise() @IsString() author: unknown = Promise.resolve(1);
+      @IsString() note: unknown = 1;
+    }
+
+    expect((await validate(new Report())).map(error => error.property)).toEqual(['title', 'author', 'note']);
+  });
+
+  it('should wait for a value with a then method that is not a Promise of this realm', async () => {
+    class MyClass {
+      @ValidatePromise()
+      @MinLength(2)
+      name: unknown = {
+        then: (resolve: (value: string) => void): void => {
+          resolve('a');
+        },
+      };
+    }
+
+    const [name] = await validate(new MyClass());
+
+    expect(name?.value).toBe('a');
+    expect(name?.constraints).toEqual({ minLength: 'name must be longer than or equal to 2 characters' });
   });
 });
 

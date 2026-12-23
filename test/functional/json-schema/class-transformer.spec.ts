@@ -34,11 +34,10 @@ describe('class-transformer metadata', () => {
         type: 'object',
         properties: {
           name: { type: 'string' },
-          errorList: { type: 'array' },
-          anotherErrorList: { type: ['array', 'null'], minItems: 1 },
+          errorList: { type: 'array', items: { type: 'object' } },
+          anotherErrorList: { type: ['array', 'null'], items: { type: 'object' }, minItems: 1 },
         },
-        // Nested validation accepts a missing value.
-        required: ['name'],
+        required: ['name', 'errorList'],
       },
     });
   });
@@ -60,7 +59,7 @@ describe('class-transformer metadata', () => {
           errorList: { type: 'array', items: { $ref: '#/$defs/ValidationError' } },
           anotherErrorList: { type: ['array', 'null'], items: { $ref: '#/$defs/ValidationError' }, minItems: 1 },
         },
-        required: ['name'],
+        required: ['name', 'errorList'],
       },
       ValidationError: {
         type: 'object',
@@ -83,7 +82,7 @@ describe('class-transformer metadata', () => {
       @MinLength(2, { each: true })
       userStatus: Map<string, string>;
 
-      @ValidateNested()
+      @ValidateNested({ each: true })
       authors: Map<string, Author>;
 
       @ValidateNested({ each: true })
@@ -103,7 +102,7 @@ describe('class-transformer metadata', () => {
           authors: { type: 'object', additionalProperties: { $ref: '#/$defs/Author' } },
           editors: { type: 'array', uniqueItems: true, items: { $ref: '#/$defs/Author' } },
         },
-        required: ['userStatus'],
+        required: ['userStatus', 'authors', 'editors'],
       },
       Author: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
     });
@@ -323,6 +322,7 @@ describe('class-transformer metadata', () => {
           discriminator: { propertyName: 'kind' },
         },
       },
+      required: ['pet'],
     });
   });
 
@@ -345,7 +345,7 @@ describe('class-transformer metadata', () => {
 
     const schema = targetConstructorToSchema(Drawing, { classTransformerMetadataStorage: storage });
     expect(received).toEqual([{ newObject: undefined, object: {}, property: 'main' }]);
-    expect(schema.properties).toEqual({ main: { $ref: '#/$defs/Shape' }, broken: {} });
+    expect(schema.properties).toEqual({ main: { $ref: '#/$defs/Shape' }, broken: { type: 'object' } });
   });
 
   it('never constructs the declared type', () => {

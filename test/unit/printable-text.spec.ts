@@ -1,4 +1,4 @@
-import { escapeControlCharacters, isIdentifier, quoteName } from '../../src/utils/printable-text.util';
+import { escapeControlCharacters, placeInside, quoteName } from '../../src/utils/printable-text.util';
 
 /** The character of a code point, written by its number so that this file holds no invisible character. */
 const char = (code: number): string => String.fromCodePoint(code);
@@ -34,7 +34,6 @@ describe('quoteName', () => {
   it('keeps the names that are identifiers', () => {
     for (const name of ['name', '$id', '_private', '__proto__', `caf${char(0xe9)}`, `${char(0x540d)}${char(0x524d)}`]) {
       expect(quoteName(name)).toBe(name);
-      expect(isIdentifier(name)).toBe(true);
     }
   });
 
@@ -44,7 +43,6 @@ describe('quoteName', () => {
     expect(quoteName('0')).toBe('"0"');
     expect(quoteName('')).toBe('""');
     expect(quoteName('say "hi"')).toBe('"say \\"hi\\""');
-    expect(isIdentifier('first name')).toBe(false);
   });
 
   it('escapes the control characters of a quoted name, so that it stays on one line', () => {
@@ -52,5 +50,26 @@ describe('quoteName', () => {
     expect(quoteName(`${char(0x1b)}[2J`)).toBe('"\\u001b[2J"');
     expect(quoteName(`x${char(0x2028)}y`)).toBe('"x\\u2028y"');
     expect(quoteName(`${char(0x202e)}gpj.exe`)).toBe('"\\u202egpj.exe"');
+  });
+
+  it('cuts a name longer than 100 characters', () => {
+    expect(quoteName('k'.repeat(100))).toBe('k'.repeat(100));
+    expect(quoteName('k'.repeat(101))).toBe(`"${'k'.repeat(100)}..."`);
+  });
+});
+
+describe('placeInside', () => {
+  it('writes a position in brackets, an identifier after a dot and any other key quoted in brackets', () => {
+    expect(placeInside('tags', 1)).toBe('tags[1]');
+    expect(placeInside('notes', 'en')).toBe('notes.en');
+    expect(placeInside('notes', 'a b')).toBe('notes["a b"]');
+    expect(placeInside('notes', '1')).toBe('notes["1"]');
+    expect(placeInside('notes', '')).toBe('notes[""]');
+  });
+
+  it('writes the other keys of a Map as text', () => {
+    expect(placeInside('prices', new Date(0))).toBe(`prices["${String(new Date(0))}"]`);
+    expect(placeInside('prices', null)).toBe('prices.null');
+    expect(placeInside('prices', Symbol('net'))).toBe('prices["Symbol(net)"]');
   });
 });

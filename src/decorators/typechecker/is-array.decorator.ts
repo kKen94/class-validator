@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -25,7 +24,7 @@ export function IsArray(validationOptions?: ValidationOptions): MemberDecorator 
       name: IS_ARRAY,
       validator: {
         validate: (value): boolean => isArray(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an array', validationOptions),
+        defaultMessage: () => '$property must be an array',
       },
     },
     validationOptions,

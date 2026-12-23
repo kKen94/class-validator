@@ -5,18 +5,19 @@ import type { ConstraintMetadata } from './constraint-metadata.js';
 import type { ValidationMetadata } from './validation-metadata.js';
 
 /**
- * The validation rules that every copy of class-validator 1.x loaded in one process shares, such as its ESM and its
- * CommonJS builds: plain data under `Symbol.for('@kken94/class-validator.metadata-storage.v1')` of the global object.
+ * The validation rules that every copy of class-validator 2.x loaded in one process shares, such as its ESM and its
+ * CommonJS builds: plain data under `Symbol.for('@kken94/class-validator.metadata-storage.v2')` of the global object.
  * Each copy reads and changes it with code of its own, its `MetadataStorage`, so that a copy never calls a method that
  * the copy that created the data lacks. The first copy to load creates it, and the others use it, whatever their
  * release.
  *
- * Within 1.x the shape only gains fields, and a copy that finds the data without a field it needs adds it: the copies
- * that do not know the field leave it alone. Changing or removing a field takes a new major version and a new key.
+ * Within 2.x the shape only gains fields. The release that adds one must also add it to the data of an earlier 2.x,
+ * which lacks it, instead of refusing that data; the copies that do not know the field leave it alone. Changing or
+ * removing a field takes a new major version and a new key.
  */
 export interface SharedData {
-  /** The version of this shape: 1 in every 1.x release. */
-  readonly version: 1;
+  /** The version of this shape: 2 in every 2.x release. */
+  readonly version: 2;
 
   /**
    * The rules of each class itself, without those of its ancestors, in the order they run: what the decorators applied
@@ -46,50 +47,30 @@ export interface SharedData {
 
 /**
  * The key of the shared data on the global object. It is this fork's own, so that upstream class-validator, loaded next
- * to it, keeps its rules apart, and the `.v1` names the shape of the data, which every 1.x release keeps.
+ * to it, keeps its rules apart, and the `.v2` names the shape of the data, which every 2.x release keeps.
  */
-const SHARED_DATA_KEY = Symbol.for('@kken94/class-validator.metadata-storage.v1');
+const SHARED_DATA_KEY = Symbol.for('@kken94/class-validator.metadata-storage.v2');
 
-/** The version and the fields that hold the rules: data without them is not of this shape. */
-function hasRequiredFields(value: object): boolean {
+/**
+ * Tells data of this shape, which another copy may have created. Map, WeakMap and WeakSet are the same classes for
+ * every copy in the process.
+ */
+function isSharedData(value: unknown): value is SharedData {
   return (
-    Reflect.get(value, 'version') === 1 &&
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, 'version') === 2 &&
     Reflect.get(value, 'validations') instanceof Map &&
-    Reflect.get(value, 'constraints') instanceof Map
+    Reflect.get(value, 'constraints') instanceof Map &&
+    Reflect.get(value, 'imported') instanceof WeakSet &&
+    Reflect.get(value, 'places') instanceof WeakMap &&
+    typeof Reflect.get(value, 'lastPlace') === 'number'
   );
-}
-
-/**
- * The fields that a copy adds when it finds the data without them, as data laid out with the rules only lacks them:
- * the check of the value of each, and its empty value.
- */
-const ADDED_FIELDS = [
-  { name: 'imported', is: (value: unknown) => value instanceof WeakSet, create: () => new WeakSet() },
-  { name: 'places', is: (value: unknown) => value instanceof WeakMap, create: () => new WeakMap() },
-  { name: 'lastPlace', is: (value: unknown) => typeof value === 'number', create: () => 0 },
-] as const;
-
-/**
- * Tells data of this shape, which the copies can use once this one has added the fields it lacks. Data of another
- * shape, such as the data of another major version, is left as it is. Map, WeakMap and WeakSet are the same classes
- * for every copy in the process.
- */
-function completeSharedData(value: object): value is SharedData {
-  if (!hasRequiredFields(value)) return false;
-  const missing = ADDED_FIELDS.filter(field => Reflect.get(value, field.name) === undefined);
-  if (!ADDED_FIELDS.every(field => missing.includes(field) || field.is(Reflect.get(value, field.name)))) return false;
-  for (const field of missing) Reflect.set(value, field.name, field.create());
-  return true;
-}
-
-/** The shared data that another copy left on the global object, or undefined when it has another shape. */
-function readSharedData(value: unknown): SharedData | undefined {
-  return typeof value === 'object' && value !== null && completeSharedData(value) ? value : undefined;
 }
 
 function createSharedData(): SharedData {
   return {
-    version: 1,
+    version: 2,
     validations: new Map(),
     constraints: new Map(),
     imported: new WeakSet(),
@@ -108,7 +89,7 @@ let last: SharedData | undefined;
 export function getSharedData(): SharedData {
   // The global object usually holds the data this copy read last, which then needs no checks.
   if (last === undefined || Reflect.get(globalThis, SHARED_DATA_KEY) !== last) {
-    last = getGlobalSlot(SHARED_DATA_KEY, readSharedData, createSharedData);
+    last = getGlobalSlot(SHARED_DATA_KEY, isSharedData, createSharedData);
   }
   return last;
 }

@@ -31,6 +31,7 @@ strings come from [validator.js](https://github.com/validatorjs/validator.js).
   - [Options](#options)
   - [Order of the rules](#order-of-the-rules)
 - [Validation errors](#validation-errors)
+- [Names of the client](#names-of-the-client)
 - [Standard Schema](#standard-schema)
 - [Validation messages](#validation-messages)
   - [Messages for every rule](#messages-for-every-rule)
@@ -43,6 +44,7 @@ strings come from [validator.js](https://github.com/validatorjs/validator.js).
 - [Object rules](#object-rules)
 - [Whitelisting](#whitelisting)
 - [Passing context to decorators](#passing-context-to-decorators)
+- [A context for the rules](#a-context-for-the-rules)
 - [Skipping missing properties](#skipping-missing-properties)
 - [Validation groups](#validation-groups)
 - [Custom validation classes](#custom-validation-classes)
@@ -145,8 +147,13 @@ The package has an ESM build for `import` and a CommonJS build for `require`. Bo
 `globalThis`, which every copy of this major version shares, so classes decorated through one build are validated by the
 other, and `instanceof` recognizes the errors of either build: see [The metadata storage](#the-metadata-storage).
 
-validator.js, with its types, is the only dependency. libphonenumber-js is an optional peer dependency, needed only by
-[`@kken94/class-validator/phone`](#phone-numbers).
+validator.js, with its types, is the only dependency. Two packages are optional peer dependencies, which npm installs
+only when your application asks for them: libphonenumber-js, needed by
+[`@kken94/class-validator/phone`](#phone-numbers), and
+[`@kken94/class-transformer`](https://github.com/kKen94/class-transformer) 2.0 or later, whose decorators the
+[JSON Schema](#json-schema-and-openapi) generation and the [mapped types](#mapped-types) read. With an earlier release
+of class-transformer npm stops with an `ERESOLVE` error: the schemas could not read its decorators, and would fail only
+when they are made.
 
 ### Standard decorators and experimentalDecorators
 
@@ -231,6 +238,30 @@ export function useValidation(app: INestApplication): void {
 body that is a string or an array passes the validation of a class: the pipe marks such a body with an own `constructor`
 key, and class-validator takes the class of a value from its prototype, not from that key.
 
+The pipe writes the names of the parents before the messages of the children, so that the message of an item,
+`tags[1] must be a string`, becomes `tags.tags[1] must be a string`. An `exceptionFactory` that collects the messages
+leaves them as they are:
+
+```typescript
+import { BadRequestException, ValidationPipe, type ValidationError } from '@nestjs/common';
+import { instanceToPlain, plainToInstance } from '@kken94/class-transformer';
+import { validate } from '@kken94/class-validator';
+
+function messagesOf(errors: ValidationError[]): string[] {
+  return errors.flatMap(({ constraints = {}, children = [] }) => [
+    ...Object.values(constraints),
+    ...messagesOf(children),
+  ]);
+}
+
+export const validationPipe = new ValidationPipe({
+  validatorPackage: { validate },
+  transformerPackage: { plainToInstance, classToPlain: instanceToPlain },
+  forbidUnknownValues: true,
+  exceptionFactory: errors => new BadRequestException(messagesOf(errors)),
+});
+```
+
 The `PartialType`, `PickType`, `OmitType` and `IntersectionType` of `@nestjs/mapped-types` copy no rules of this
 package: use those of [`@kken94/class-validator/mapped-types`](#mapped-types).
 
@@ -270,38 +301,58 @@ object, since no rule names them. To validate a plain object, such as a parsed r
 class first, for example with `plainToInstance` of
 [`@kken94/class-transformer`](https://github.com/kKen94/class-transformer).
 
+The `properties` option validates a part of an object, such as the field of a form that was just filled:
+
+```typescript
+import { validate } from '@kken94/class-validator';
+
+const errors = await validate(post, { properties: ['title'] }); // only the rules of title run
+```
+
+A list is about the object given to the validation: the objects nested in the properties it names are validated whole. A
+function, `(property, target, object) => boolean`, is asked for the properties of every object instead, those of nested
+objects included. The names are those of the class, so the keys of a request body, `Object.keys(body)`, miss a property
+that `@Expose()` of class-transformer renames, and a name without rules checks nothing. The [whitelist](#whitelisting)
+treats the properties without rules as always, whatever the option says: an unknown property of the body is still
+removed or reported.
+
 ### Options
 
 The validation functions take these options:
 
-| Option                    | Default | Description                                                                                                                      |
-| ------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `skipMissingProperties`   | `false` | Skips the rules of properties that are `null` or `undefined`, except `@IsDefined`.                                               |
-| `skipUndefinedProperties` | `false` | Skips the rules of properties that are `undefined`, except `@IsDefined`.                                                         |
-| `skipNullProperties`      | `false` | Skips the rules of properties that are `null`, except `@IsDefined`.                                                              |
-| `whitelist`               | `false` | Removes the properties without decorators from the object; see [Whitelisting](#whitelisting).                                    |
-| `forbidNonWhitelisted`    | `false` | With `whitelist`, reports the properties without decorators as errors instead of removing them.                                  |
-| `groups`                  | none    | The groups of the validation; see [Validation groups](#validation-groups).                                                       |
-| `always`                  | `false` | With `groups`, also applies the rules without groups; a decorator's `always` wins. See [Validation groups](#validation-groups).  |
-| `strictGroups`            | `false` | Without `groups`, ignores the decorators that have groups.                                                                       |
-| `dismissDefaultMessages`  | `false` | Leaves the messages empty, except those given with the `message` option or the `messages` option.                                |
-| `messages`                | none    | Gives the message of each failure whose decorator gives none; see [Messages for every rule](#messages-for-every-rule).           |
-| `validationError.target`  | `false` | Adds the validated object to each error, as `target`.                                                                            |
-| `validationError.value`   | `true`  | Adds the validated value to each error, as `value`.                                                                              |
-| `forbidUnknownValues`     | `true`  | Fails for values with no rules: `null`, `undefined`, primitives, and objects whose class and its ancestors have no rules at all. |
-| `stopAtFirstError`        | `false` | Stops at the first failed rule of each property; see [Order of the rules](#order-of-the-rules).                                  |
-| `maxDepth`                | `64`    | The deepest nesting that validation walks; see [Nested objects](#nested-objects).                                                |
+| Option                             | Default | Description                                                                                                                      |
+| ---------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `skipMissingProperties`            | `false` | Skips the rules of properties that are `null` or `undefined`, except `@IsDefined`.                                               |
+| `skipUndefinedProperties`          | `false` | Skips the rules of properties that are `undefined`, except `@IsDefined`.                                                         |
+| `skipNullProperties`               | `false` | Skips the rules of properties that are `null`, except `@IsDefined`.                                                              |
+| `properties`                       | all     | The properties whose rules run, as a list or a function; see [above](#validate-validatesync-and-validateorreject).               |
+| `whitelist`                        | `false` | Removes the properties without decorators from the object; see [Whitelisting](#whitelisting).                                    |
+| `forbidNonWhitelisted`             | `false` | With `whitelist`, reports the properties without decorators as errors instead of removing them.                                  |
+| `groups`                           | none    | The groups of the validation; see [Validation groups](#validation-groups).                                                       |
+| `always`                           | `false` | With `groups`, also applies the rules without groups; a decorator's `always` wins. See [Validation groups](#validation-groups).  |
+| `strictGroups`                     | `false` | Without `groups`, ignores the decorators that have groups.                                                                       |
+| `context`                          | none    | What the application gives to its rules, messages and conditions; see [A context for the rules](#a-context-for-the-rules).       |
+| `propertyPath`                     | none    | Gives the keys of the client that lead to a property; see [Names of the client](#names-of-the-client).                           |
+| `dismissDefaultMessages`           | `false` | Leaves the messages empty, except those given with the `message` option or the `messages` option.                                |
+| `messages`                         | none    | Gives the message of each failure whose decorator gives none; see [Messages for every rule](#messages-for-every-rule).           |
+| `validationError.target`           | `false` | Adds the validated object to each error, as `target`.                                                                            |
+| `validationError.value`            | `true`  | Adds the validated value to each error, as `value`.                                                                              |
+| `validationError.constraintValues` | `false` | Adds the constraints of the failed rules to each error; see [Validation errors](#validation-errors).                             |
+| `forbidUnknownValues`              | `true`  | Fails for values with no rules: `null`, `undefined`, primitives, and objects whose class and its ancestors have no rules at all. |
+| `stopAtFirstError`                 | `false` | Stops at the first failed rule of each property and of each item; see [Order of the rules](#order-of-the-rules).                 |
+| `maxErrors`                        | `1000`  | After how many failed values the validation looks at no more [items](#arrays-sets-maps-and-records) of collections.              |
+| `maxDepth`                         | `64`    | The deepest nesting that validation walks; see [Nested objects](#nested-objects).                                                |
 
 Every decorator takes validation options as its last argument:
 
-| Option       | Description                                                                                              |
-| ------------ | -------------------------------------------------------------------------------------------------------- |
-| `message`    | The error message, as a string or a function; see [Validation messages](#validation-messages).           |
-| `each`       | Applies the rule to each element of an array or a Set, or each value of a Map or a record.               |
-| `groups`     | The groups the rule belongs to.                                                                          |
-| `always`     | Applies the rule whatever the groups of the validation.                                                  |
-| `context`    | Data held by the error of the rule; see [Passing context to decorators](#passing-context-to-decorators). |
-| `validateIf` | A function of the object and the value: the rule applies only when it returns `true`.                    |
+| Option       | Description                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `message`    | The error message, as a string or a function; see [Validation messages](#validation-messages).                                  |
+| `each`       | Checks the [items](#arrays-sets-maps-and-records) of an array, a Set or a Map with `true`, and of a record with `'record'`.     |
+| `groups`     | The groups the rule belongs to.                                                                                                 |
+| `always`     | Applies the rule whatever the groups of the validation.                                                                         |
+| `context`    | Data held by the error of the rule; see [Passing context to decorators](#passing-context-to-decorators).                        |
+| `validateIf` | A function of the object, the value and the [arguments](#conditional-validation): the rule applies only when it returns `true`. |
 
 ### Order of the rules
 
@@ -322,14 +373,17 @@ validateSync(new Signup()); // constraints: { isString: ..., minLength: ... }
 validateSync(new Signup(), { stopAtFirstError: true }); // constraints: { isString: 'username must be a string' }
 ```
 
-The conditions of `@IsOptional`, `@IsNullable`, `@IsUndefinable` and `@ValidateIf` apply before any rule, `@IsDefined`
-runs first, and the values that `@ValidateNested` validates come last. Of the rules on a property of a subclass, those
-of its ancestors run first, from the root of the hierarchy down.
+The conditions of `@IsOptional`, `@IsNullable`, `@IsUndefinable`, `@ValidateIf` and `@AllowIf` apply before any rule.
+Then come the rules about the value itself, `@IsDefined` first; the rules with `each`, about its items; and last the
+rules of the object that `@ValidateNested` validates. So `@IsString({ each: true }) @ArrayMaxSize(10)` checks the size
+of the list before its items. Of the rules on a property of a subclass, those of its ancestors run first, from the root
+of the hierarchy down.
 
 With `stopAtFirstError`, the first rule that fails ends the validation of its property, and an asynchronous rule is
 awaited before the next one starts: a costly check, such as a lookup in a database, never runs for a value that an
-earlier rule rejected, and the nested values wait for the rules of their property. Without it, the asynchronous rules of
-an object run together.
+earlier rule rejected, and the items and the nested object wait for the rules of their property. Each item is a value of
+its own, which reports its first failure. Without the option, the asynchronous rules of an object run together, and its
+errors have the order of its properties whatever settles first.
 
 The rules that `registerDecorator` adds run after those of the decorators of their property, in the order of the calls.
 So do the rules of the custom decorators of `experimentalDecorators` that call `registerDecorator`: build them on
@@ -346,17 +400,25 @@ it.
 ```typescript
 {
   target?: object; // the validated object, only with the validationError.target option
-  property: string; // the property that failed
+  property: string; // the property that failed, or the position or the key of an item
   value?: unknown; // the value that failed, unless validationError.value is false
   constraints?: Record<string, string>; // the failed rules, with their messages
-  children?: ValidationError[]; // the errors of nested objects
+  constraintValues?: Record<string, unknown[]>; // their constraints, only with validationError.constraintValues
+  children?: ValidationError[]; // the errors of the items, or of the properties of a nested object
   contexts?: Record<string, unknown>; // the context of each failed rule that has one
 }
 ```
 
 The keys of `constraints` name the rules, such as `isLength` for `@Length`. The package exports each key as a constant,
-such as `IS_LENGTH`. The `target` is left out by default because it repeats the whole object, secrets included, in every
-error; turn it on with the `validationError: { target: true }` option.
+such as `IS_LENGTH`. An error without `constraints` has no failed rule of its own: only its `children` do. The `target`
+is left out by default because it repeats the whole object, secrets included, in every error; turn it on with the
+`validationError: { target: true }` option.
+
+`validationError: { constraintValues: true }` adds the constraints of each failed rule that has some, under the key of
+the rule, for the clients that write texts of their own: `{ isLength: [10, 20] }` for `@Length(10, 20)`, whose message
+shows them as `$constraint1` and `$constraint2`. They are left out by default because they are the values of the rule
+itself, which can be a class, a function or a list of a thousand names: turn them on when your clients read them and
+your rules hold plain values.
 
 `toString()` describes the errors, nested ones included:
 
@@ -374,12 +436,63 @@ An error whose `property` is `''` is about the object itself: a failed rule of [
 a value without rules under `forbidUnknownValues`. Nested, it is a child of the error of the property that holds the
 object.
 
-It names the class when the error has a `target`. A property whose rules failed and whose nested values failed too gets
-a line for its constraints, followed by the lines of the nested values. An error about the object itself gets the line
-` - the object has failed the following constraints: ...` at the root, and the path of the object below it. A path
-writes the position of an item as `[1]` and a name that is not an identifier in quotes, as `["first name"]`, and the
-control characters of names and messages are escaped, as in the messages. The `decorate` option makes the property names
-and the constraints bold with ANSI codes, for terminals.
+`toString()` names the class when the error has a `target`. A property whose rules failed and whose nested values failed
+too gets a line for its constraints, followed by the lines of the nested values. An error about the object itself gets
+the line ` - the object has failed the following constraints: ...` at the root, and the path of the object below it. A
+path writes the position of an item as `[1]` and a name that is not an identifier in quotes, as `["first name"]`, cuts a
+name after 100 characters, and escapes the control characters, as the messages do. The `decorate` option makes the
+property names and the constraints bold with ANSI codes, for terminals.
+
+## Names of the client
+
+An error names a property as its class does. Where the client knows it by another name, because `@Expose()` of
+class-transformer renames it or takes it from a nested object, the `propertyPath` option gives the keys that lead to it,
+the outermost first. The errors, their messages and the issues of [`toStandardSchema()`](#standard-schema) then follow
+the document that the client sent:
+
+```typescript
+import { Expose, TransformationType, defaultMetadataStorage, plainToInstance } from '@kken94/class-transformer';
+import { IsInt, IsString, validate } from '@kken94/class-validator';
+
+export class NewUser {
+  @IsString()
+  @Expose({ name: 'first_name' })
+  firstName!: string;
+
+  @IsString()
+  @Expose({ path: ['address', 'street'] })
+  street!: string;
+
+  @IsInt()
+  @Expose({ path: ['address', 'number'] })
+  houseNumber!: number;
+}
+
+const user = plainToInstance(NewUser, { first_name: 1, address: { street: 2 } });
+
+const errors = await validate(user, {
+  propertyPath: (property, target) =>
+    defaultMetadataStorage.findPlainPlace(target, property, TransformationType.PLAIN_TO_CLASS)?.path ?? [],
+});
+// first_name: 'first_name must be a string'
+// address, with two children:
+//   street: 'address.street must be a string'
+//   number: 'address.number must be an integer number'
+```
+
+When the transformation has options, such as groups or a naming policy, give them to `findPlainPlace` too.
+
+- The `property` of an error is the last key, and a longer path gives it a parent for each key. Properties that share a
+  key share its error, so that `address` above comes once. Two properties read from the same key give one error with the
+  failures of both.
+- The function is asked for each property that fails, in nested objects and items too, and for the unknown ones that the
+  whitelist reports, whose names the client chose. An empty list, or a result that is not an array, leaves the property
+  its own name. What the function throws rejects the validation.
+- The rules keep the names of the class: `property` in their arguments, the `properties` option, and the options of
+  [`@ValidateObject()`](#object-rules).
+
+The `ValidationPipe` of [NestJS](#nestjs) has no such option: give it a `validate` that adds it, as in
+`validatorPackage: { validate: (object: object, options) => validate(object, { ...options, propertyPath }) }`.
 
 ## Standard Schema
 
@@ -407,11 +520,13 @@ export const createUserSchema = toStandardSchema(CreateUserDto, {
 
 The validator answers at once when the transform and the rules are synchronous, and with a promise otherwise. When the
 input passes, the result holds the instance as `value`. Otherwise it holds an issue for each failed constraint, with its
-message and the path of its property: numbers for the items of arrays and Sets, the keys of Maps, and the names of the
-other properties, as in `{ message: 'name should not be empty', path: ['members', 1, 'name'] }`. An input that is not an
-object, or is an array, fails with one issue without a path, and never reaches `transform`. Without `transform`, only
-instances of the class pass. A `transform` that returns anything but an instance of the class throws a `TypeError`, as
-does an error thrown by a validator; the promise rejects instead when the validation is asynchronous.
+message and the path of its value: the names of the properties, the positions of the items of arrays and Sets, as
+numbers, and the keys of Maps and records, as in
+`{ message: 'name should not be empty', path: ['members', 1, 'name'] }`. With `propertyPath` among the options of
+`validator`, the names are [those of the client](#names-of-the-client). An input that is not an object, or is an array,
+fails with one issue without a path, and never reaches `transform`. Without `transform`, only instances of the class
+pass. A `transform` that returns anything but an instance of the class throws a `TypeError`, as does an error thrown by
+a validator; the promise rejects instead when the validation is asynchronous.
 
 The types of the specification are copied in this package, as the specification asks, and exported as
 `StandardSchemaV1`: `StandardSchemaV1.InferOutput<typeof createUserSchema>` is `CreateUserDto`.
@@ -440,14 +555,22 @@ export class Post {
 A string message can contain these tokens:
 
 - `$value`: the validated value, when it is a string, a number or a boolean, and the token as written otherwise;
-- `$property`: the name of the property, in double quotes when it is not an identifier, as in `"first name"`;
+- `$property`: where the value is, from the object that holds the property: `title`, and for an item also its position
+  or its key, as in `tags[1]` and `notes.en`. A name that is not an identifier is in double quotes, as in `"first name"`
+  and `notes["a b"]`, and one longer than 100 characters is cut;
+- `$property{password}`: the name of another property of the same object, `password`, written in the same way;
 - `$target`: the name of the class of the validated object;
 - `$constraint1`, `$constraint2`, ... `$constraintN`: the constraints of the rule, usually the arguments of the
   decorator. A `Date` prints in ISO 8601 and UTC, and an array as its elements separated by commas.
 
-A function receives the `ValidationArguments`: `value`, `constraints`, `targetName`, `object`, `property` and `root`,
-the object given to the validation. For `@EqualsProperty()`, `$constraint1` is the name of the other property, never its
-value.
+With the [`propertyPath`](#names-of-the-client) option, `$property` and `$property{password}` show the names of the
+client.
+
+A function receives the `ValidationArguments`: `value`, which is the item for a rule with `each`; `constraints`;
+`targetName`; `object`; `property`, the name in the class; `key`, the position or the key of an item, `undefined` for a
+property; `root`, the object given to the validation; and `context`, its [`context` option](#a-context-for-the-rules).
+What it returns is a template as well, which can contain the tokens. For `@EqualsProperty()`, `$constraint1` is the name
+of the other property, never its value.
 
 The control characters of a message, whether they come from the template, the value or the name of a property, are
 written as escapes, such as `\n` for a line break and `\u001b` for the start of an ANSI code, and so are the characters
@@ -460,8 +583,7 @@ returns; in a string message, `$constraint1` prints the source of the function, 
 ### Messages for every rule
 
 The `messages` option gives the message of every failure whose decorator gives none. It receives the failure, with its
-`rule` key, its default message, its `each` option and the usual arguments, and returns a template, or `undefined` for
-the default:
+`rule` key, its default message and the usual arguments, and returns a template, or `undefined` for the default:
 
 ```typescript
 import { validate } from '@kken94/class-validator';
@@ -473,46 +595,124 @@ export async function validateInItalian(user: object) {
 }
 ```
 
-The function runs when a failure is recorded, so it can read the language of the current request, for example from an
-`AsyncLocalStorage` that a middleware fills. It also names the failures that the validation reports itself:
-`whitelistValidation`, `unknownValue`, `nestedValidation`, and the rules of [`@ValidateObject()`](#object-rules). What
-it throws rejects the validation. The keys of `constraints` are the same rule names, which lets a client translate the
-errors itself instead. `dismissDefaultMessages` leaves empty only the messages that neither the decorator nor `messages`
-gives.
+The function runs when a failure is recorded, so it can read the language of the current request from the
+[`context`](#a-context-for-the-rules) of the validation. It also names the failures that the validation reports itself:
+`whitelistValidation`, `unknownValue`, `nestedValidation`, `isArray` and `isObject` for a value that is not the
+collection that a rule with `each` needs, and the rules of [`@ValidateObject()`](#object-rules). What it throws rejects
+the validation. The keys of `constraints` are the same rule names, which lets a client translate the errors itself
+instead. `dismissDefaultMessages` leaves empty only the messages that neither the decorator nor `messages` gives.
+
+The default message is a template too, so the function can show the labels of a form in place of the names:
+
+```typescript
+import { validate } from '@kken94/class-validator';
+
+const labels = new Map([
+  ['email', 'Email address'],
+  ['password', 'Password'],
+  ['passwordConfirmation', 'Confirm password'],
+]);
+
+export async function validateForm(form: object) {
+  return validate(form, {
+    messages: ({ property, defaultMessage }) =>
+      defaultMessage.replaceAll(
+        /\$property(?:\{([^}]*)\})?/g,
+        (token, other: string = property) => labels.get(other) ?? token,
+      ),
+  });
+}
+// 'Email address must be an email', and with @EqualsProperty('password') 'Confirm password must match Password'
+```
+
+The expression finds both tokens that name a property, `$property` and `$property{password}`. The label of a list takes
+the place of `tags[1]` whole: the `key` that the function receives has the position. The labels are in a `Map` because
+the client chooses the names of the unknown properties: an object literal would find a function under `constructor`.
 
 ## Arrays, Sets, Maps and records
 
-The `each` option applies a rule to each element of an array or a Set, or to each value of a Map or a record:
+The `each` option makes a rule about the items of a value. With `each: true` the value must be an array, a Set or a Map,
+and with `each: 'record'` a record, which is a plain object such as one that `JSON.parse` returns:
 
 ```typescript
-import { IsString, MaxLength } from '@kken94/class-validator';
+import { ArrayMaxSize, IsInt, IsString, MaxLength } from '@kken94/class-validator';
 
 export class Post {
-  @MaxLength(20, { each: true })
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(5, { each: true })
   tags!: string[];
 
   @IsString({ each: true })
   labels!: Set<string>;
 
-  @MaxLength(5, { each: true })
+  @MaxLength(20, { each: true })
   notes!: Map<string, string>;
+
+  @IsInt({ each: 'record' })
+  votes!: Record<string, number>;
 }
 ```
 
-The message of such a rule starts with `each value in`, as in
-`each value in tags must be shorter than or equal to 20 characters`.
+Each item that fails has an error of its own, among the `children` of the error of the property. Its `property` is the
+position of the item in an array or a Set, or its key in a Map or a record. For the tags `['ok', 5, 'too long']`:
 
-A plain object, whose prototype is `Object.prototype` or `null`, such as one that `JSON.parse` returns, is a record: a
-rule with `each` checks each of its values, which errors name by key, as for a Map. Keys such as `__proto__` and
-`constructor` are keys like the others. An instance of a class is never a record: `each` checks it as one value. With
-class-transformer, `@Type(() => Photo, { collection: Object })` builds a record of instances, and tells the
-[JSON Schema](#json-schema-and-openapi) generation to describe it. Where a property must hold an array, say so with
-`@IsArray()`: `each` alone accepts a record too.
+<!-- not compiled: the shape of an error, not a module -->
+
+```typescript
+{
+  property: 'tags',
+  value: ['ok', 5, 'too long'],
+  children: [
+    { property: '1', value: 5, children: [], constraints: {
+      isString: 'tags[1] must be a string',
+      maxLength: 'tags[1] must be shorter than or equal to 5 characters',
+    } },
+    { property: '2', value: 'too long', children: [], constraints: {
+      maxLength: 'tags[2] must be shorter than or equal to 5 characters',
+    } },
+  ],
+}
+```
+
+A value of another shape fails, and so does a missing one: with the key `isArray` and the message
+`tags must be an array` for `each: true`, and with the key `isObject` and the message `votes must be an object` for
+`each: 'record'`. These are the keys of `@IsArray()` and `@IsObject()`, which such a property does not need: when it has
+one, the message of the decorator stays. The `message` option of a rule with `each` is about the items only. An empty
+collection passes, unless `@ArrayNotEmpty()` refuses it, and a hole of an array is an item that is `undefined`.
+
+The rules without `each`, such as `@ArrayMaxSize()` above, are about the collection itself. The same holds for the
+conditions: `@IsOptional()` accepts a missing list, and `@IsOptional({ each: true })` accepts the items that are `null`
+or `undefined`. A list may need both:
+
+```typescript
+import { IsInt, IsOptional } from '@kken94/class-validator';
+
+export class Grades {
+  @IsOptional({ each: true })
+  @IsInt({ each: true })
+  grades!: (number | null)[]; // [2, null, 'x'] fails with 'grades[2] must be an integer number'
+}
+```
+
+The prototype of a record is `Object.prototype` or `null`: an instance of a class is not a record. Keys such as
+`__proto__` and `constructor` are keys like the others. With class-transformer,
+`@Type(() => Photo, { collection: Object })` builds a record of instances, whose rules
+`@ValidateNested({ each: 'record' })` runs.
+
+After 1,000 failed values the validation looks at no more items, so that a body of half a million wrong ones costs
+little work and gets a short answer. The rules of the other properties still run, but not the
+[object rules](#object-rules) that read a value whose items were left unchecked. The `maxErrors` option sets another
+limit: a positive integer, or `Infinity` for none; any other value throws a `RangeError`.
+
+The asynchronous rules of the items all start before one of them can fail: the errors are still those of the first
+1,000, but every check runs. Give a list with such rules an `@ArrayMaxSize()`, and validate with `stopAtFirstError`,
+which looks at no item of a list that is too long.
 
 ## Nested objects
 
-`@ValidateNested()` validates an object with the rules of its class, and each element of an array or a Set, and each
-value of a Map, or with `each` of a record:
+`@ValidateNested()` validates one object with the rules of its class. With `each: true` it validates each object of an
+array, a Set or a Map, and with `each: 'record'` each one of a record:
 
 ```typescript
 import { IsString, MinLength, ValidateNested } from '@kken94/class-validator';
@@ -532,8 +732,8 @@ export class Post {
 }
 ```
 
-The errors of the nested object are the `children` of the error of the property. An element of an array is a child whose
-property is its index:
+The errors of the nested object are the `children` of the error of the property. With `each`, the error of each object
+is a child whose property is its position or its key:
 
 <!-- not compiled: the shape of an error, not a module -->
 
@@ -553,19 +753,40 @@ and `toString()` writes its path as `tags[1].name`.
 
 The nested values must be instances of their classes: a plain object has no rules, and gives an `unknownValue` child
 error. Create the instances with `plainToInstance` of
-[`@kken94/class-transformer`](https://github.com/kKen94/class-transformer) and its `@Type` decorator. A nested value
-that is `undefined` is skipped, so a nested object is optional unless `@IsDefined()` requires it. Any other value that
-is not an object, `null` included, gives the constraint `nestedValidation`, with the message
-`nested property author must be either object or array`.
+[`@kken94/class-transformer`](https://github.com/kKen94/class-transformer) and its `@Type` decorator.
+
+`@ValidateNested()` requires its object, as the other rules require their value. `undefined`, `null`, a string, or an
+array, a Set or a Map without `each`, gives the constraint `nestedValidation` with the message
+`author must be an object`, and so does an item, with `tags[2] must be an object`. `@IsOptional()` makes the object
+optional:
+
+```typescript
+import { IsOptional, IsString, ValidateNested } from '@kken94/class-validator';
+
+export class Address {
+  @IsString()
+  street!: string;
+}
+
+export class Order {
+  @ValidateNested()
+  shipping!: Address; // required
+
+  @IsOptional()
+  @ValidateNested()
+  billing?: Address;
+}
+```
 
 An object that refers back to an object of the path being validated, such as a child that points to its parent, is not
 validated again, so cycles end.
 
-Validation walks 64 levels of nesting at most: the object given to it is the first level, and each nested object and
-each array, Set or Map that `@ValidateNested()` walks is one more, as in JSON. A deeper value makes `validate` reject,
-and `validateSync` throw, a `ValidationDepthExceededError`, a `RangeError` whose message names the limit only, instead
-of overflowing the stack on a hostile body such as thousands of nested arrays. Answer it as a bad request. The
-`maxDepth` option sets another limit: a positive integer, or `Infinity` for none; any other value throws a `RangeError`.
+Validation walks 64 levels of nesting at most: the object given to it is the first level, and each nested object, and
+each collection whose items have rules, is one more, as in JSON. A list of strings with `@IsString({ each: true })` in
+the object given is at the second level. A deeper value makes `validate` reject, and `validateSync` throw, a
+`ValidationDepthExceededError`, a `RangeError` whose message names the limit only, instead of overflowing the stack on a
+hostile body such as thousands of nested arrays. Answer it as a bad request. The `maxDepth` option sets another limit: a
+positive integer, or `Infinity` for none; any other value throws a `RangeError`.
 
 ```typescript
 import { ValidationDepthExceededError, validate } from '@kken94/class-validator';
@@ -592,9 +813,10 @@ export class Order {
 ```
 
 `validate` waits for the promise; `validateSync` skips such properties. With `@ValidateNested()`, the resolved object is
-validated with the rules of its class. `@IsOptional()`, `@IsNullable()` and `@IsUndefinable()` look at the resolved
-value too, as does the condition of `@ValidateIf()` through its second argument: with `@IsOptional()`, a promise of
-`null` or `undefined` skips the other rules of the property.
+validated with the rules of its class, and with `@ValidatePromise({ each: true })` each promise of a collection is
+awaited. `@IsOptional()`, `@IsNullable()` and `@IsUndefinable()` look at the resolved value too, as does the condition
+of `@ValidateIf()` through its second argument: with `@IsOptional()`, a promise of `null` or `undefined` skips the other
+rules of the property.
 
 ## Inheritance
 
@@ -638,6 +860,29 @@ parent, and the parent's `@IsString()` still applies. The replacement holds in t
 the same decorator, the one of the nearest class applies. The errors of a class's own properties come first, and on each
 property the rules of the ancestors run before those of the subclass, from the root of the hierarchy down.
 
+The conditions of a property, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()` and `@ValidateIf()`, come from the
+nearest class that has a rule on it. So a subclass that decorates an inherited property decides whether it is optional,
+and repeats the condition to keep it:
+
+```typescript
+import { IsNotEmpty, IsOptional, IsString } from '@kken94/class-validator';
+
+export class Draft {
+  @IsOptional()
+  @IsString()
+  title?: string;
+}
+
+export class Article extends Draft {
+  @IsNotEmpty()
+  override title = ''; // required now, and still a string
+}
+```
+
+Only the rules that apply count: a rule of the subclass whose groups the validation does not select leaves the inherited
+conditions in place. [`@AllowIf()`](#conditional-validation) is always inherited, since it restricts who may send a
+property: only another `@AllowIf()` on the property replaces it.
+
 The ancestors are those on the prototype chain of the class, as `extends` and `util.inherits` set it.
 
 ## Mapped types
@@ -671,8 +916,10 @@ each class that can be built without arguments; an `accessor` field becomes a da
 `PartialType` makes every property optional with `@IsOptional()`, or with `@IsUndefinable()` given
 `{ skipNullProperties: false }`, as in `PartialType(CreateUserDto, { skipNullProperties: false })`, so that `null` is
 still validated. `IntersectionType` gives a property declared by several classes all their rules; it refuses classes
-that disagree on whether such a property is optional, or on how class-transformer treats their properties by default. A
-subclass adds rules of its own, with either implementation of decorators.
+that disagree on whether such a property, or its items, may be missing, or on how class-transformer treats their
+properties by default. A subclass adds rules of its own, with either implementation of decorators. A rule that it adds
+to a property takes the inherited conditions away, as in [Inheritance](#inheritance): a subclass of a `PartialType`
+repeats `@IsOptional()` on the properties that it decorates, unless they are required.
 
 The class-transformer decorators of a property are those that class-transformer applies to it, those of the ancestors
 included: a property that a class excludes in one direction and an ancestor in the other is excluded in both. The new
@@ -698,9 +945,9 @@ libraries, so the two packages must come from releases of the same major version
 
 ## Conditional validation
 
-`@ValidateIf()` takes a function of the object and the value. When the function returns `false`, the other rules of the
-property are skipped. The function receives an `object` and an `unknown` value: declare the class of the object, as
-below, to read its properties.
+`@ValidateIf()` takes a function of the object, the value and the arguments of the rule. When the function returns
+`false`, the other rules of the property are skipped. The function receives an `object` and an `unknown` value: declare
+the class of the object, as below, to read its properties.
 
 ```typescript
 import { IsNotEmpty, ValidateIf } from '@kken94/class-validator';
@@ -728,6 +975,30 @@ export class Range {
 }
 ```
 
+The third argument holds what the validators receive too: `root`, the object given to the validation, `property`, `key`
+and the [`context`](#a-context-for-the-rules) of the validation. So a line can look at the order that holds it:
+
+```typescript
+import { IsNumber, ValidateIf, ValidateNested } from '@kken94/class-validator';
+
+export class Line {
+  @ValidateIf((_line, _value, { root }) => (root as Order).kind === 'physical')
+  @IsNumber()
+  weight?: number;
+}
+
+export class Order {
+  kind!: 'physical' | 'digital';
+
+  @ValidateNested({ each: true })
+  lines!: Line[];
+}
+```
+
+A condition with `each` is asked for each item, which is then its value, while the `validateIf` option of a rule with
+`each` is asked once, about the collection. A condition answers at once: one that returns a promise makes the validation
+throw a `TypeError`, since any promise would count as `true`.
+
 `@IsOptional()` skips every rule of the property when its value is `null` or `undefined`. `@IsNullable()` skips them for
 `null` only, so the property must still be there, and `@IsUndefinable()` for `undefined` only, so a missing property
 passes and `null` is checked:
@@ -746,8 +1017,36 @@ export class Contact {
 }
 ```
 
-These three decorators, and `@ValidateIf()`, `@ValidateNested()`, `@ValidatePromise()` and `@Allow()`, apply whatever
-the groups of the validation, unless they have groups of their own: see [Validation groups](#validation-groups).
+`@AllowIf()` says when a property may be there at all. When its condition returns `false`, the rules of the property are
+skipped, and with the [`whitelist`](#whitelisting) option the property is removed, or reported with
+`forbidNonWhitelisted`, as one that the class does not know. With `@ValidateIf()` it stays in the object, unchecked.
+
+```typescript
+import { AllowIf, IsArray, IsIn, IsString, validate } from '@kken94/class-validator';
+
+export class Account {
+  @IsIn(['user', 'admin'])
+  role!: string;
+
+  @AllowIf((account: Account) => account.role === 'admin')
+  @IsArray()
+  @IsString({ each: true })
+  permissions?: string[];
+}
+
+const account = Object.assign(new Account(), { role: 'user', permissions: ['delete'] });
+
+await validate(account, { whitelist: true }); // [], and account no longer has permissions
+```
+
+The condition reads an object that the client sent, so what it reads needs a rule too, such as `@IsIn()` above. When it
+returns `true`, the rules of the property run as those of any other, which makes the property required unless it has
+`@IsOptional()` too. Several `@AllowIf()` on one property must all allow it. The conditions are asked before anything is
+removed, whatever the order of the properties, and must have no effects. The decorator takes the `groups` and `always`
+options.
+
+All these decorators, and `@ValidateNested()`, `@ValidatePromise()` and `@Allow()`, apply whatever the groups of the
+validation, unless they have groups of their own: see [Validation groups](#validation-groups).
 
 ## Object rules
 
@@ -779,6 +1078,10 @@ query can then check several properties. The rules of a class apply to its subcl
 an inherited one of the same name; `groups` and `always` select them as they select the rules of properties. JSON Schema
 cannot express these rules: the generated schemas leave them out.
 
+With the [`properties` option](#validate-validatesync-and-validateorreject) of the validation, a rule that lists its
+`properties` runs when all of them are validated. One that lists none reads the whole object: it does not run with a
+list of names, which leaves the rest of the object unchecked, and runs with a function.
+
 ## Whitelisting
 
 Validation can also remove the properties that have no decorators, so that only what the class declares is kept:
@@ -802,13 +1105,42 @@ await validate(post, { whitelist: true }); // [], and post no longer has nonWhit
 
 With `forbidNonWhitelisted: true` as well, such properties are kept and reported instead, with the constraint
 `whitelistValidation` and the message `property nonWhitelistedProperty should not exist`; a name that is not an
-identifier is quoted, as in `property "first name" should not exist`.
+identifier is quoted, as in `property "first name" should not exist`. After [`maxErrors`](#options) failed values it
+reports no more of them.
 
 `@Allow()` marks a property as known without checking it. With `groups`, the properties whose decorators all belong to
 other groups are removed or reported too; `@Allow()`, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()`,
-`@ValidateIf()`, `@ValidateNested()` and `@ValidatePromise()` without groups of their own belong to every group, so they
-keep their property. So are all the properties of an object whose class has no rules removed or reported, such as a
-plain object under `@ValidateNested()`, when `forbidUnknownValues: false` lets it pass.
+`@ValidateIf()`, `@AllowIf()`, `@ValidateNested()` and `@ValidatePromise()` without groups of their own belong to every
+group, so they keep their property. So are all the properties of an object whose class has no rules removed or reported,
+such as a plain object under `@ValidateNested()`, when `forbidUnknownValues: false` lets it pass.
+
+[`@AllowIf()`](#conditional-validation) removes or reports a property that the class knows, when its condition says that
+the object may not have it.
+
+`@ValidateNested({ whitelist: false })` lets one object keep what its class does not know, while the rest of the body is
+strict:
+
+```typescript
+import { IsString, ValidateNested, validate } from '@kken94/class-validator';
+
+export class Event {
+  @IsString()
+  type!: string;
+}
+
+export class Webhook {
+  @ValidateNested({ whitelist: false })
+  event!: Event;
+}
+
+const event = Object.assign(new Event(), { type: 'paid', amount: 12 });
+
+await validate(Object.assign(new Webhook(), { event }), { whitelist: true }); // [], and event still has amount
+```
+
+The properties that the class knows are validated as always, and `@AllowIf()` removes none of them. The option is about
+that object, or about each item with `each`: an object nested deeper is strict again, unless its own `@ValidateNested()`
+says otherwise.
 
 ## Passing context to decorators
 
@@ -833,11 +1165,84 @@ Only the rules that fail add their context. It can be any value but `undefined`,
 holds it as it is. When two rules with one key fail, such as two `@Validate()` of one constraint class, their contexts
 merge if both are plain objects, the later rule winning, and otherwise the later one replaces the earlier.
 
+## A context for the rules
+
+The `context` option of the validation is another thing: what the application knows during a call, such as the user of
+the request, a transaction or a language. Every validator, message and condition receives it as `args.context`:
+
+```typescript
+import {
+  Validate,
+  ValidatorConstraint,
+  validate,
+  type ValidationArguments,
+  type ValidatorConstraintInterface,
+} from '@kken94/class-validator';
+
+interface RequestContext {
+  tenant: string;
+  exists(tenant: string, userId: string): Promise<boolean>;
+}
+
+@ValidatorConstraint({ name: 'isUserOfTenant', async: true })
+export class IsUserOfTenant implements ValidatorConstraintInterface {
+  async validate(id: unknown, { context }: ValidationArguments<object, RequestContext>): Promise<boolean> {
+    return typeof id === 'string' && (await context.exists(context.tenant, id));
+  }
+}
+
+export class Task {
+  @Validate(IsUserOfTenant)
+  assignee!: string;
+}
+
+export async function validateTask(task: Task, context: RequestContext) {
+  return validate(task, { context });
+}
+```
+
+|                     | `context` of a decorator                   | `context` of the validation                                       |
+| ------------------- | ------------------------------------------ | ----------------------------------------------------------------- |
+| Given               | when the class is written                  | at each call                                                      |
+| Read by             | whoever receives the errors, as `contexts` | the rules, their messages and their conditions, as `args.context` |
+| Found in the errors | yes, of the rules that fail                | never                                                             |
+
+The value is passed on as it is: the validation neither copies nor reads it. It is `undefined` when the option is not
+given. The type parameter of `ValidationArguments` states its type, as a cast does.
+
+One arguments object serves the check and the message of a failure. A `WeakMap` with it as the key hands what the check
+found to the message:
+
+```typescript
+import {
+  ValidatorConstraint,
+  type ValidationArguments,
+  type ValidatorConstraintInterface,
+} from '@kken94/class-validator';
+
+const reserved = ['admin', 'root'];
+const found = new WeakMap<ValidationArguments, string>();
+
+@ValidatorConstraint({ name: 'hasNoReservedWord' })
+export class HasNoReservedWord implements ValidatorConstraintInterface {
+  validate(text: unknown, args: ValidationArguments): boolean {
+    const word = reserved.find(name => typeof text === 'string' && text.includes(name));
+    if (word !== undefined) found.set(args, word);
+    return word === undefined;
+  }
+
+  defaultMessage(args: ValidationArguments): string {
+    return `$property contains the reserved word ${found.get(args)}`;
+  }
+}
+```
+
 ## Skipping missing properties
 
 To validate a partial object, such as the body of a `PATCH` request, the `skipMissingProperties: true` option skips the
 rules of the properties that are `null` or `undefined`. `@IsDefined()` still applies, so it marks the properties that
-are always required. `skipUndefinedProperties` and `skipNullProperties` skip only one of the two.
+are always required. `skipUndefinedProperties` and `skipNullProperties` skip only one of the two. The three are about
+properties: a `null` item of a list still fails.
 
 For one property, `@IsOptional()` does the same whatever the options and the groups; `@IsUndefinable()` and
 `@IsNullable()` do it for `undefined` or for `null` only.
@@ -871,9 +1276,12 @@ groups when groups are given, as if they had `always: true`: a rule with groups 
 it has `always: true` of its own, and a rule with `always: false` stays out.
 
 The rules that shape the validation rather than check a value, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()`,
-`@ValidateIf()`, `@ValidateNested()`, `@ValidatePromise()` and `@Allow()`, apply whatever the groups when they have none
-of their own: an optional property stays optional in every group, and nested values are validated with the groups of the
-validation. Give them groups to limit them.
+`@ValidateIf()`, `@AllowIf()`, `@ValidateNested()`, `@ValidatePromise()` and `@Allow()`, apply whatever the groups when
+they have none of their own: an optional property stays optional in every group, and nested values are validated with
+the groups of the validation. Give them groups to limit them.
+
+In a validation with groups, a `@ValidateNested()` without groups validates the object that is there, but does not
+require one. To require it, give the decorator one of those groups, or `always: true`.
 
 ## Custom validation classes
 
@@ -910,9 +1318,10 @@ export class Post {
 ```
 
 The second argument of `@Validate` gives the constraints, which the class reads as `args.constraints` and the messages
-as `$constraint1` and so on. `args.root` is the object the validation started from, which the rules of nested objects
-may need: `args.object` is the object that holds the property. The `name` of `@ValidatorConstraint` is the key of the
-error, and the class name when it is not given.
+as `$constraint1` and so on. `args.object` is the object that holds the property, whose name is `args.property`, and
+`args.root` the object the validation started from, which the rules of nested objects may need. With `each`, the value
+is the item, and `args.key` its position or its key. `args.context` is the [context](#a-context-for-the-rules) of the
+validation. The `name` of `@ValidatorConstraint` is the key of the error, and the class name when it is not given.
 
 `@ValidatorConstraint` checks that the class implements `ValidatorConstraintInterface`, and throws a `TypeError` when it
 decorates anything but a class. `@Validate` throws a `TypeError` when the class has no `@ValidatorConstraint`, or is
@@ -946,7 +1355,6 @@ export class UserNameFree implements ValidatorConstraintInterface {
 ```typescript
 import {
   ValidateBy,
-  buildMessage,
   type MemberDecorator,
   type ValidationArguments,
   type ValidationOptions,
@@ -962,10 +1370,7 @@ export function IsLongerThan(property: string, validationOptions?: ValidationOpt
           const related: unknown = (args.object as Record<string, unknown>)[property];
           return typeof value === 'string' && typeof related === 'string' && value.length > related.length;
         },
-        defaultMessage: buildMessage(
-          eachPrefix => `${eachPrefix}$property must be longer than $constraint1`,
-          validationOptions,
-        ),
+        defaultMessage: () => `$property must be longer than $property{${property}}`,
       },
     },
     validationOptions,
@@ -980,8 +1385,8 @@ export class Post {
 }
 ```
 
-`buildMessage` puts `each value in` before the message when the decorator has the `each` option. A validator that
-returns a promise needs `async: true` next to its `name`.
+The decorator needs nothing for `each`: the validator then receives each item, and `$property` shows it, as in
+`tags[1]`. A validator that returns a promise needs `async: true` next to its `name`.
 
 The `validator` can also be a constraint class, such as `UserNameFree` above, which is how a decorator gets services
 from a [container](#using-a-service-container):
@@ -1213,10 +1618,11 @@ export const document = {
 }
 ```
 
-A property is required when one of its rules fails for `undefined`, as validation does. A custom rule counts as one that
-fails, since the generator cannot run its check. `@IsOptional()` and the `skipMissingProperties` option make the
-property optional and allow `null`; `@IsUndefinable()` makes it optional, and `@IsNullable()` allows `null` and keeps it
-required.
+A property is required when one of its rules fails for `undefined`, as validation does: `@ValidateNested()` and the
+rules with `each` are among them. A custom rule counts as one that fails, since the generator cannot run its check.
+`@IsOptional()` and the `skipMissingProperties` option make the property optional and allow `null`; `@IsUndefinable()`
+makes it optional, and `@IsNullable()` allows `null` and keeps it required. With `each`, the conditions are about the
+items: `@IsOptional({ each: true })` allows `null` in the list.
 
 A `Date` property, and `@IsDate()`, `@MinDate()` and `@MaxDate()`, are described as a string in the `date-time` format:
 the RFC 3339 date-time with an offset that `@Type(() => Date)` of class-transformer turns into a `Date`. The rules of
@@ -1233,8 +1639,8 @@ that receives the schema and the options and returns the new one. On a class, it
 subclasses.
 
 The class of a nested property comes from the `@Type` of class-transformer, through its `defaultMetadataStorage`.
-Without it, `tags` above would be an array with no `items`. A property whose `@Type` has `collection: Object` holds a
-record, described as an object whose `additionalProperties` are its values. A property that `@Expose({ path })` of
+Without it, the items of `tags` above would be described as objects, and nothing more. A rule with `each: 'record'`
+describes an object whose `additionalProperties` are its values. A property that `@Expose({ path })` of
 class-transformer reads from a nested object is described at that place, inside objects that are required when a
 property under them is; two properties that take one place throw the `TypeError` of class-transformer. With
 `experimentalDecorators`, `emitDecoratorMetadata` and a `Reflect.getMetadata` polyfill such as reflect-metadata loaded
@@ -1312,8 +1718,9 @@ The schemas describe validation as far as JSON Schema can, and differ from it in
 a validator in front of your API, must accept what validation accepts, replace the schema of such a property with a
 `@JSONSchema` function.
 
-- The conditions of `@ValidateIf` and of the `validateIf` option cannot be written in a schema: those properties are not
-  required, and their rules are described as if they always applied.
+- The conditions of `@ValidateIf`, `@AllowIf` and the `validateIf` option cannot be written in a schema: those
+  properties are not required, unless the condition is about their items, and their rules are described as if they
+  always applied.
 - A custom rule makes its property required, even when its check accepts `undefined`. `@IsOptional()`, or a
   `@JSONSchema` function on the class that edits `required`, lifts that.
 - Formats are annotations, which some validators check. They follow their standards, not validator.js:
@@ -1328,9 +1735,6 @@ a validator in front of your API, must accept what validation accepts, replace t
     `@IsFQDN()` that accept more than the format, such as `allow_display_name`, leave the format out.
   - The `date` and `date-time` formats check that the day exists in its month: `@IsRFC3339()` does not, nor do
     `@IsDateString()` and `@IsISO8601()` without `strict`.
-- A rule with `each` is described as applying to the items of an array, or of the declared collection, but validation
-  applies it to a single value too. Likewise `@ValidateNested()` validates the items of an array given in place of an
-  object, and with `each` an object given in place of a collection: the schema follows the declared shape.
 - `@ArrayUnique()` compares the items by identity, or by what its identifier returns, and `uniqueItems` by value: an
   array of two equal objects passes validation and fails the schema.
 - `@IsInstance(Child)` refers to the schema of `Child`, whose rules validation checks only with `@ValidateNested()`.
@@ -1351,134 +1755,135 @@ a validator in front of your API, must accept what validation accepts, replace t
 Every decorator takes [validation options](#options) as its last argument. The functions of the same checks are listed
 in [Validation functions](#validation-functions).
 
-| Decorator                                             | Checks that the value                                                                                                                                              |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Common**                                            |                                                                                                                                                                    |
-| `@IsDefined()`                                        | is not `undefined` or `null`. It applies whatever the skip options say.                                                                                            |
-| `@IsOptional()`                                       | may be `undefined` or `null`, which skips the other rules of the property.                                                                                         |
-| `@IsNullable()`                                       | may be `null`, which skips the other rules of the property; `undefined` is still checked.                                                                          |
-| `@IsUndefinable()`                                    | may be `undefined`, which skips the other rules of the property; `null` is still checked.                                                                          |
-| `@Equals(comparison)`                                 | is `===` to `comparison`.                                                                                                                                          |
-| `@NotEquals(comparison)`                              | is `!==` to `comparison`.                                                                                                                                          |
-| `@EqualsProperty(property: string)`                   | is `===` to the value of another property of the object, such as a password confirmation.                                                                          |
-| `@IsEmpty()`                                          | is `''`, `null` or `undefined`.                                                                                                                                    |
-| `@IsNotEmpty()`                                       | is not `''`, `null` or `undefined`.                                                                                                                                |
-| `@IsIn(values: readonly unknown[])`                   | is one of `values`.                                                                                                                                                |
-| `@IsNotIn(values: readonly unknown[])`                | is none of `values`.                                                                                                                                               |
-| **Type**                                              |                                                                                                                                                                    |
-| `@IsBoolean()`                                        | is a `boolean`; a `Boolean` object is not.                                                                                                                         |
-| `@IsDate()`                                           | is a `Date` that holds a time, not an invalid date.                                                                                                                |
-| `@IsString()`                                         | is a `string`; a `String` object is not.                                                                                                                           |
-| `@IsNumber(options?: IsNumberOptions)`                | is a `number`: `NaN` only with `allowNaN`, infinities only with `allowInfinity`, and at most `maxDecimalPlaces` decimals.                                          |
-| `@IsInt()`                                            | is an integer `number`.                                                                                                                                            |
-| `@IsArray()`                                          | is an array.                                                                                                                                                       |
-| `@IsEnum(entity: object)`                             | is one of the values of the enum or object. The names of a numeric enum are not values.                                                                            |
-| `@IsObject()`                                         | is an object or a function, and not `null` or an array.                                                                                                            |
-| **Number**                                            |                                                                                                                                                                    |
-| `@IsDivisibleBy(num: number)`                         | is a number divisible by `num`, which must be an integer other than zero.                                                                                          |
-| `@IsPositive()`                                       | is a number greater than zero.                                                                                                                                     |
-| `@IsNegative()`                                       | is a number less than zero.                                                                                                                                        |
-| `@Min(minValue: number)`                              | is a number greater than or equal to `minValue`.                                                                                                                   |
-| `@Max(maxValue: number)`                              | is a number less than or equal to `maxValue`.                                                                                                                      |
-| **Date**                                              |                                                                                                                                                                    |
-| `@MinDate(date: Date \| (() => Date))`                | is a `Date` on or after `date`. A function is called at each validation.                                                                                           |
-| `@MaxDate(date: Date \| (() => Date))`                | is a `Date` on or before `date`. A function is called at each validation.                                                                                          |
-| **Strings of other types**                            |                                                                                                                                                                    |
-| `@IsBooleanString()`                                  | is `'true'`, `'false'`, `'1'` or `'0'`.                                                                                                                            |
-| `@IsDateString(options?)`                             | is an ISO 8601 date, as with `@IsISO8601()`.                                                                                                                       |
-| `@IsNumberString(options?)`                           | is a number written as a string.                                                                                                                                   |
-| **Strings**                                           |                                                                                                                                                                    |
-| `@Contains(seed: string)`                             | contains `seed`.                                                                                                                                                   |
-| `@NotContains(seed: string)`                          | does not contain `seed`.                                                                                                                                           |
-| `@IsAlpha(locale?)`                                   | has only letters, of the locale or of `en-US`.                                                                                                                     |
-| `@IsAlphanumeric(locale?)`                            | has only letters and digits, of the locale or of `en-US`.                                                                                                          |
-| `@IsDecimal(options?)`                                | is a decimal number. The options default to `force_decimal: false`, `decimal_digits: '1,'` and `locale: 'en-US'`.                                                  |
-| `@IsAscii()`                                          | has only ASCII characters.                                                                                                                                         |
-| `@IsBase32()`                                         | is base32 encoded.                                                                                                                                                 |
-| `@IsBase58()`                                         | is base58 encoded.                                                                                                                                                 |
-| `@IsBase64(options?)`                                 | is base64 encoded.                                                                                                                                                 |
-| `@IsIBAN(options?)`                                   | is an IBAN (International Bank Account Number).                                                                                                                    |
-| `@IsBIC()`                                            | is a BIC (Bank Identification Code) or SWIFT code.                                                                                                                 |
-| `@IsByteLength(min: number, max?: number)`            | has a length in bytes between `min` and `max`.                                                                                                                     |
-| `@IsCreditCard()`                                     | is a credit card number.                                                                                                                                           |
-| `@IsCurrency(options?)`                               | is an amount of money.                                                                                                                                             |
-| `@IsISO4217CurrencyCode()`                            | is an ISO 4217 currency code.                                                                                                                                      |
-| `@IsEthereumAddress()`                                | is an Ethereum address, without checking its checksum.                                                                                                             |
-| `@IsBtcAddress()`                                     | is a Bitcoin address.                                                                                                                                              |
-| `@IsDataURI()`                                        | is a data URI.                                                                                                                                                     |
-| `@IsEmail(options?)`                                  | is an email address.                                                                                                                                               |
-| `@IsFQDN(options?)`                                   | is a fully qualified domain name, such as `example.com`.                                                                                                           |
-| `@IsFullWidth()`                                      | contains full-width characters.                                                                                                                                    |
-| `@IsHalfWidth()`                                      | contains half-width characters.                                                                                                                                    |
-| `@IsVariableWidth()`                                  | contains both full-width and half-width characters.                                                                                                                |
-| `@IsHexColor()`                                       | is a hexadecimal color.                                                                                                                                            |
-| `@IsHSL()`                                            | is an HSL color, as in [CSS Colors Level 4](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value).                                                         |
-| `@IsRgbColor(includePercentValues?: boolean)`         | is an `rgb()` or `rgba()` color; with `includePercentValues`, also with percentages.                                                                               |
-| `@IsIdentityCard(locale?)`                            | is an identity card number of the locale, or of any supported locale.                                                                                              |
-| `@IsPassportNumber(countryCode: string)`              | is a passport number of the country.                                                                                                                               |
-| `@IsPostalCode(locale?)`                              | is a postal code of the locale, or of any supported locale.                                                                                                        |
-| `@IsHexadecimal()`                                    | is a hexadecimal number.                                                                                                                                           |
-| `@IsOctal()`                                          | is an octal number.                                                                                                                                                |
-| `@IsMACAddress(options?)`                             | is a MAC address.                                                                                                                                                  |
-| `@IsIP(version?: 4 \| 6 \| '4' \| '6')`               | is an IP address, of the version or of either.                                                                                                                     |
-| `@IsPort()`                                           | is a port number.                                                                                                                                                  |
-| `@IsISBN(version?: 10 \| 13 \| '10' \| '13')`         | is an ISBN, of the version or of either.                                                                                                                           |
-| `@IsEAN()`                                            | is an EAN (European Article Number).                                                                                                                               |
-| `@IsISIN()`                                           | is an ISIN (security identifier).                                                                                                                                  |
-| `@IsISO8601(options?)`                                | is an ISO 8601 date; with `strict: true`, also a date that exists.                                                                                                 |
-| `@IsJSON()`                                           | is valid JSON.                                                                                                                                                     |
-| `@IsJWT()`                                            | is a JSON Web Token.                                                                                                                                               |
-| `@IsLowercase()`                                      | is lowercase.                                                                                                                                                      |
-| `@IsUppercase()`                                      | is uppercase.                                                                                                                                                      |
-| `@IsLatLong()`                                        | is a `'latitude,longitude'` pair.                                                                                                                                  |
-| `@IsLatitude()`                                       | is a latitude: a finite number from -90 to 90, or a string of one in decimal degrees, such as `'-45.5'`.                                                           |
-| `@IsLongitude()`                                      | is a longitude: a finite number from -180 to 180, or a string of one in decimal degrees, such as `'120.25'`.                                                       |
-| `@IsMobilePhone(locale?, options?)`                   | is a mobile phone number, of the locale or of any.                                                                                                                 |
-| `@IsISO31661Alpha2()`                                 | is an ISO 3166-1 alpha-2 country code.                                                                                                                             |
-| `@IsISO31661Alpha3()`                                 | is an ISO 3166-1 alpha-3 country code.                                                                                                                             |
-| `@IsISO31661Numeric()`                                | is an ISO 3166-1 numeric country code.                                                                                                                             |
-| `@IsISO6391()`                                        | is an ISO 639-1 language code.                                                                                                                                     |
-| `@IsLocale()`                                         | is a locale, such as `en-US`.                                                                                                                                      |
-| `@IsMongoId()`                                        | is a MongoDB ObjectId in hexadecimal.                                                                                                                              |
-| `@IsMultibyte()`                                      | contains multibyte characters.                                                                                                                                     |
-| `@IsSurrogatePair()`                                  | contains surrogate pairs.                                                                                                                                          |
-| `@IsTaxId(locale?: string)`                           | is a tax ID of the locale, or of `en-US`.                                                                                                                          |
-| `@IsUrl(options?)`                                    | is a URL.                                                                                                                                                          |
-| `@IsMagnetURI()`                                      | is a [magnet URI](https://en.wikipedia.org/wiki/Magnet_URI_scheme).                                                                                                |
-| `@IsUUID(version?)`                                   | is a UUID, of the version or one of the versions: 1 to 8, `'nil'`, `'max'`, `'loose'` or `'all'`.                                                                  |
-| `@IsFirebasePushId()`                                 | is a Firebase push ID.                                                                                                                                             |
-| `@Length(min: number, max?: number)`                  | has a length between `min` and `max`. The message names the bound that the value, or with `each` the first failing item, breaks.                                   |
-| `@MinLength(min: number)`                             | has a length of at least `min`.                                                                                                                                    |
-| `@MaxLength(max: number)`                             | has a length of at most `max`.                                                                                                                                     |
-| `@Matches(pattern: RegExp)`                           | matches the regular expression.                                                                                                                                    |
-| `@Matches(pattern: string, modifiers?: string)`       | matches the pattern, compiled with the flags in `modifiers`; an invalid pattern throws when the class is defined.                                                  |
-| `@IsMilitaryTime()`                                   | is a time of the day on 24 hours as `HH:MM` or `HHMM`, from `00:00` to `23:59`.                                                                                    |
-| `@IsTimeZone()`                                       | is the name of an IANA time zone, such as `'Europe/Rome'`, in any case, or an alias such as `'UTC'`; not an offset such as `'+01:00'`.                             |
-| `@IsHash(algorithm: string)`                          | is a hash of the algorithm: `md4`, `md5`, `sha1`, `sha256`, `sha384`, `sha512`, `ripemd128`, `ripemd160`, `tiger128`, `tiger160`, `tiger192`, `crc32` or `crc32b`. |
-| `@IsMimeType()`                                       | is a [MIME type](https://en.wikipedia.org/wiki/Media_type).                                                                                                        |
-| `@IsSemVer()`                                         | is a [semantic version](https://semver.org).                                                                                                                       |
-| `@IsISSN(options?)`                                   | is an ISSN.                                                                                                                                                        |
-| `@IsISRC()`                                           | is an [ISRC](https://en.wikipedia.org/wiki/International_Standard_Recording_Code).                                                                                 |
-| `@IsRFC3339()`                                        | is an [RFC 3339](https://tools.ietf.org/html/rfc3339) date.                                                                                                        |
-| `@IsStrongPassword(options?)`                         | is a strong password: by default 8 characters, with a lowercase and an uppercase letter, a digit and a symbol.                                                     |
-| **Arrays**                                            |                                                                                                                                                                    |
-| `@ArrayContains(values: readonly unknown[])`          | is an array that contains every one of `values`.                                                                                                                   |
-| `@ArrayNotContains(values: readonly unknown[])`       | is an array that contains none of `values`.                                                                                                                        |
-| `@ArrayNotEmpty()`                                    | is an array with at least one element.                                                                                                                             |
-| `@ArrayMinSize(min: number)`                          | is an array with at least `min` elements.                                                                                                                          |
-| `@ArrayMaxSize(max: number)`                          | is an array with at most `max` elements.                                                                                                                           |
-| `@ArrayUnique(identifier?: (item) => unknown)`        | is an array without repeated elements, compared as they are or by what `identifier` returns.                                                                       |
-| **Objects**                                           |                                                                                                                                                                    |
-| `@IsNotEmptyObject(options?: { nullable?: boolean })` | is an object with at least one key; with `nullable: false`, one whose value is not `null` or `undefined`.                                                          |
-| `@IsInstance(targetType: AnyClass)`                   | is an instance of `targetType`.                                                                                                                                    |
-| **Others**                                            |                                                                                                                                                                    |
-| `@Allow()`                                            | is anything: it keeps the property under [whitelisting](#whitelisting).                                                                                            |
-| `@ValidateNested()`                                   | is valid by the rules of its class; see [Nested objects](#nested-objects).                                                                                         |
-| `@ValidatePromise()`                                  | is a promise whose value the other rules check; see [Promises](#promises).                                                                                         |
-| `@ValidateIf(condition: (object, value) => boolean)`  | is checked by the other rules of the property only when `condition` returns `true`.                                                                                |
-| `@Validate(constraintClass, constraints?: unknown[])` | is valid by the constraint class; see [Custom validation classes](#custom-validation-classes).                                                                     |
-| `ValidateBy(options: ValidateByOptions)`              | is valid by the validator of `options`; see [Custom decorators](#custom-decorators).                                                                               |
-| `@ValidateObject(validator, options?)`                | on a class: is an object valid by `validator`; see [Object rules](#object-rules).                                                                                  |
+| Decorator                                                  | Checks that the value                                                                                                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Common**                                                 |                                                                                                                                                                    |
+| `@IsDefined()`                                             | is not `undefined` or `null`. It applies whatever the skip options say, but a condition on the same property, such as `@IsOptional()`, wins over it.               |
+| `@IsOptional()`                                            | may be `undefined` or `null`, which skips the other rules of the property.                                                                                         |
+| `@IsNullable()`                                            | may be `null`, which skips the other rules of the property; `undefined` is still checked.                                                                          |
+| `@IsUndefinable()`                                         | may be `undefined`, which skips the other rules of the property; `null` is still checked.                                                                          |
+| `@Equals(comparison)`                                      | is `===` to `comparison`.                                                                                                                                          |
+| `@NotEquals(comparison)`                                   | is `!==` to `comparison`.                                                                                                                                          |
+| `@EqualsProperty(property: string)`                        | is `===` to the value of another property of the object, such as a password confirmation.                                                                          |
+| `@IsEmpty()`                                               | is `''`, `null` or `undefined`.                                                                                                                                    |
+| `@IsNotEmpty()`                                            | is not `''`, `null` or `undefined`.                                                                                                                                |
+| `@IsIn(values: readonly unknown[])`                        | is one of `values`.                                                                                                                                                |
+| `@IsNotIn(values: readonly unknown[])`                     | is none of `values`.                                                                                                                                               |
+| **Type**                                                   |                                                                                                                                                                    |
+| `@IsBoolean()`                                             | is a `boolean`; a `Boolean` object is not.                                                                                                                         |
+| `@IsDate()`                                                | is a `Date` that holds a time, not an invalid date.                                                                                                                |
+| `@IsString()`                                              | is a `string`; a `String` object is not.                                                                                                                           |
+| `@IsNumber(options?: IsNumberOptions)`                     | is a `number`: `NaN` only with `allowNaN`, infinities only with `allowInfinity`, and at most `maxDecimalPlaces` decimals.                                          |
+| `@IsInt()`                                                 | is an integer `number`.                                                                                                                                            |
+| `@IsArray()`                                               | is an array.                                                                                                                                                       |
+| `@IsEnum(entity: object)`                                  | is one of the values of the enum or object. The names of a numeric enum are not values.                                                                            |
+| `@IsObject()`                                              | is an object or a function, and not `null` or an array.                                                                                                            |
+| **Number**                                                 |                                                                                                                                                                    |
+| `@IsDivisibleBy(num: number)`                              | is a number divisible by `num`, which must be an integer other than zero.                                                                                          |
+| `@IsPositive()`                                            | is a number greater than zero.                                                                                                                                     |
+| `@IsNegative()`                                            | is a number less than zero.                                                                                                                                        |
+| `@Min(minValue: number)`                                   | is a number greater than or equal to `minValue`.                                                                                                                   |
+| `@Max(maxValue: number)`                                   | is a number less than or equal to `maxValue`.                                                                                                                      |
+| **Date**                                                   |                                                                                                                                                                    |
+| `@MinDate(date: Date \| (() => Date))`                     | is a `Date` on or after `date`. A function is called at each validation.                                                                                           |
+| `@MaxDate(date: Date \| (() => Date))`                     | is a `Date` on or before `date`. A function is called at each validation.                                                                                          |
+| **Strings of other types**                                 |                                                                                                                                                                    |
+| `@IsBooleanString()`                                       | is `'true'`, `'false'`, `'1'` or `'0'`.                                                                                                                            |
+| `@IsDateString(options?)`                                  | is an ISO 8601 date, as with `@IsISO8601()`.                                                                                                                       |
+| `@IsNumberString(options?)`                                | is a number written as a string.                                                                                                                                   |
+| **Strings**                                                |                                                                                                                                                                    |
+| `@Contains(seed: string)`                                  | contains `seed`.                                                                                                                                                   |
+| `@NotContains(seed: string)`                               | does not contain `seed`.                                                                                                                                           |
+| `@IsAlpha(locale?)`                                        | has only letters, of the locale or of `en-US`.                                                                                                                     |
+| `@IsAlphanumeric(locale?)`                                 | has only letters and digits, of the locale or of `en-US`.                                                                                                          |
+| `@IsDecimal(options?)`                                     | is a decimal number. The options default to `force_decimal: false`, `decimal_digits: '1,'` and `locale: 'en-US'`.                                                  |
+| `@IsAscii()`                                               | has only ASCII characters.                                                                                                                                         |
+| `@IsBase32()`                                              | is base32 encoded.                                                                                                                                                 |
+| `@IsBase58()`                                              | is base58 encoded.                                                                                                                                                 |
+| `@IsBase64(options?)`                                      | is base64 encoded.                                                                                                                                                 |
+| `@IsIBAN(options?)`                                        | is an IBAN (International Bank Account Number).                                                                                                                    |
+| `@IsBIC()`                                                 | is a BIC (Bank Identification Code) or SWIFT code.                                                                                                                 |
+| `@IsByteLength(min: number, max?: number)`                 | has a length in bytes between `min` and `max`.                                                                                                                     |
+| `@IsCreditCard()`                                          | is a credit card number.                                                                                                                                           |
+| `@IsCurrency(options?)`                                    | is an amount of money.                                                                                                                                             |
+| `@IsISO4217CurrencyCode()`                                 | is an ISO 4217 currency code.                                                                                                                                      |
+| `@IsEthereumAddress()`                                     | is an Ethereum address, without checking its checksum.                                                                                                             |
+| `@IsBtcAddress()`                                          | is a Bitcoin address.                                                                                                                                              |
+| `@IsDataURI()`                                             | is a data URI.                                                                                                                                                     |
+| `@IsEmail(options?)`                                       | is an email address.                                                                                                                                               |
+| `@IsFQDN(options?)`                                        | is a fully qualified domain name, such as `example.com`.                                                                                                           |
+| `@IsFullWidth()`                                           | contains full-width characters.                                                                                                                                    |
+| `@IsHalfWidth()`                                           | contains half-width characters.                                                                                                                                    |
+| `@IsVariableWidth()`                                       | contains both full-width and half-width characters.                                                                                                                |
+| `@IsHexColor()`                                            | is a hexadecimal color.                                                                                                                                            |
+| `@IsHSL()`                                                 | is an HSL color, as in [CSS Colors Level 4](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value).                                                         |
+| `@IsRgbColor(includePercentValues?: boolean)`              | is an `rgb()` or `rgba()` color; with `includePercentValues`, also with percentages.                                                                               |
+| `@IsIdentityCard(locale?)`                                 | is an identity card number of the locale, or of any supported locale.                                                                                              |
+| `@IsPassportNumber(countryCode: string)`                   | is a passport number of the country.                                                                                                                               |
+| `@IsPostalCode(locale?)`                                   | is a postal code of the locale, or of any supported locale.                                                                                                        |
+| `@IsHexadecimal()`                                         | is a hexadecimal number.                                                                                                                                           |
+| `@IsOctal()`                                               | is an octal number.                                                                                                                                                |
+| `@IsMACAddress(options?)`                                  | is a MAC address.                                                                                                                                                  |
+| `@IsIP(version?: 4 \| 6 \| '4' \| '6')`                    | is an IP address, of the version or of either.                                                                                                                     |
+| `@IsPort()`                                                | is a port number.                                                                                                                                                  |
+| `@IsISBN(version?: 10 \| 13 \| '10' \| '13')`              | is an ISBN, of the version or of either.                                                                                                                           |
+| `@IsEAN()`                                                 | is an EAN (European Article Number).                                                                                                                               |
+| `@IsISIN()`                                                | is an ISIN (security identifier).                                                                                                                                  |
+| `@IsISO8601(options?)`                                     | is an ISO 8601 date; with `strict: true`, also a date that exists.                                                                                                 |
+| `@IsJSON()`                                                | is valid JSON.                                                                                                                                                     |
+| `@IsJWT()`                                                 | is a JSON Web Token.                                                                                                                                               |
+| `@IsLowercase()`                                           | is lowercase.                                                                                                                                                      |
+| `@IsUppercase()`                                           | is uppercase.                                                                                                                                                      |
+| `@IsLatLong()`                                             | is a `'latitude,longitude'` pair.                                                                                                                                  |
+| `@IsLatitude()`                                            | is a latitude: a finite number from -90 to 90, or a string of one in decimal degrees, such as `'-45.5'`.                                                           |
+| `@IsLongitude()`                                           | is a longitude: a finite number from -180 to 180, or a string of one in decimal degrees, such as `'120.25'`.                                                       |
+| `@IsMobilePhone(locale?, options?)`                        | is a mobile phone number, of the locale or of any.                                                                                                                 |
+| `@IsISO31661Alpha2()`                                      | is an ISO 3166-1 alpha-2 country code.                                                                                                                             |
+| `@IsISO31661Alpha3()`                                      | is an ISO 3166-1 alpha-3 country code.                                                                                                                             |
+| `@IsISO31661Numeric()`                                     | is an ISO 3166-1 numeric country code.                                                                                                                             |
+| `@IsISO6391()`                                             | is an ISO 639-1 language code.                                                                                                                                     |
+| `@IsLocale()`                                              | is a locale, such as `en-US`.                                                                                                                                      |
+| `@IsMongoId()`                                             | is a MongoDB ObjectId in hexadecimal.                                                                                                                              |
+| `@IsMultibyte()`                                           | contains multibyte characters.                                                                                                                                     |
+| `@IsSurrogatePair()`                                       | contains surrogate pairs.                                                                                                                                          |
+| `@IsTaxId(locale?: string)`                                | is a tax ID of the locale, or of `en-US`.                                                                                                                          |
+| `@IsUrl(options?)`                                         | is a URL.                                                                                                                                                          |
+| `@IsMagnetURI()`                                           | is a [magnet URI](https://en.wikipedia.org/wiki/Magnet_URI_scheme).                                                                                                |
+| `@IsUUID(version?)`                                        | is a UUID, of the version or one of the versions: 1 to 8, `'nil'`, `'max'`, `'loose'` or `'all'`.                                                                  |
+| `@IsFirebasePushId()`                                      | is a Firebase push ID.                                                                                                                                             |
+| `@Length(min: number, max?: number)`                       | has a length between `min` and `max`. The message names the bound that the value breaks.                                                                           |
+| `@MinLength(min: number)`                                  | has a length of at least `min`.                                                                                                                                    |
+| `@MaxLength(max: number)`                                  | has a length of at most `max`.                                                                                                                                     |
+| `@Matches(pattern: RegExp)`                                | matches the regular expression.                                                                                                                                    |
+| `@Matches(pattern: string, modifiers?: string)`            | matches the pattern, compiled with the flags in `modifiers`; an invalid pattern throws when the class is defined.                                                  |
+| `@IsMilitaryTime()`                                        | is a time of the day on 24 hours as `HH:MM` or `HHMM`, from `00:00` to `23:59`.                                                                                    |
+| `@IsTimeZone()`                                            | is the name of an IANA time zone, such as `'Europe/Rome'`, in any case, or an alias such as `'UTC'`; not an offset such as `'+01:00'`.                             |
+| `@IsHash(algorithm: string)`                               | is a hash of the algorithm: `md4`, `md5`, `sha1`, `sha256`, `sha384`, `sha512`, `ripemd128`, `ripemd160`, `tiger128`, `tiger160`, `tiger192`, `crc32` or `crc32b`. |
+| `@IsMimeType()`                                            | is a [MIME type](https://en.wikipedia.org/wiki/Media_type).                                                                                                        |
+| `@IsSemVer()`                                              | is a [semantic version](https://semver.org).                                                                                                                       |
+| `@IsISSN(options?)`                                        | is an ISSN.                                                                                                                                                        |
+| `@IsISRC()`                                                | is an [ISRC](https://en.wikipedia.org/wiki/International_Standard_Recording_Code).                                                                                 |
+| `@IsRFC3339()`                                             | is an [RFC 3339](https://tools.ietf.org/html/rfc3339) date.                                                                                                        |
+| `@IsStrongPassword(options?)`                              | is a strong password: by default 8 characters, with a lowercase and an uppercase letter, a digit and a symbol.                                                     |
+| **Arrays**                                                 |                                                                                                                                                                    |
+| `@ArrayContains(values: readonly unknown[])`               | is an array that contains every one of `values`.                                                                                                                   |
+| `@ArrayNotContains(values: readonly unknown[])`            | is an array that contains none of `values`.                                                                                                                        |
+| `@ArrayNotEmpty()`                                         | is an array with at least one element.                                                                                                                             |
+| `@ArrayMinSize(min: number)`                               | is an array with at least `min` elements.                                                                                                                          |
+| `@ArrayMaxSize(max: number)`                               | is an array with at most `max` elements.                                                                                                                           |
+| `@ArrayUnique(identifier?: (item) => unknown)`             | is an array without repeated elements, compared as they are or by what `identifier` returns.                                                                       |
+| **Objects**                                                |                                                                                                                                                                    |
+| `@IsNotEmptyObject(options?: { nullable?: boolean })`      | is an object with at least one key; with `nullable: false`, one whose value is not `null` or `undefined`.                                                          |
+| `@IsInstance(targetType: AnyClass)`                        | is an instance of `targetType`.                                                                                                                                    |
+| **Others**                                                 |                                                                                                                                                                    |
+| `@Allow()`                                                 | is anything: it keeps the property under [whitelisting](#whitelisting).                                                                                            |
+| `@ValidateNested()`                                        | is an object, valid by the rules of its class; see [Nested objects](#nested-objects).                                                                              |
+| `@ValidatePromise()`                                       | is a promise whose value the other rules check; see [Promises](#promises).                                                                                         |
+| `@ValidateIf(condition: (object, value, args) => boolean)` | is checked by the other rules of the property only when `condition` returns `true`; see [Conditional validation](#conditional-validation).                         |
+| `@AllowIf(condition: (object, value, args) => boolean)`    | may be there only when `condition` returns `true`, or else [whitelisting](#whitelisting) removes it; see [Conditional validation](#conditional-validation).        |
+| `@Validate(constraintClass, constraints?: unknown[])`      | is valid by the constraint class; see [Custom validation classes](#custom-validation-classes).                                                                     |
+| `ValidateBy(options: ValidateByOptions)`                   | is valid by the validator of `options`; see [Custom decorators](#custom-decorators).                                                                               |
+| `@ValidateObject(validator, options?)`                     | on a class: is an object valid by `validator`; see [Object rules](#object-rules).                                                                                  |
 
 `@IsPhoneNumber(region?)` is in [`@kken94/class-validator/phone`](#phone-numbers), and `@ValidatorConstraint` marks the
 classes of [custom validation classes](#custom-validation-classes).
@@ -1504,16 +1909,20 @@ Each rule is a plain object, a `ValidationMetadata`, with the `propertyName`, th
 `constraints`, its `groups` and its options. The rules of [`@ValidateObject()`](#object-rules) are listed apart, by
 `getTargetObjectValidationMetadatas`, which takes the same arguments.
 
-The rules are plain data on `globalThis`, under `Symbol.for('@kken94/class-validator.metadata-storage.v1')`, which every
-copy of this major version loaded in one process shares, such as the ESM and the CommonJS build, or two installs of 1.x.
-Standard decorators leave their rules on the class, under `Symbol.for('@kken94/class-validator.decorator-entries.v1')`
+The rules are plain data on `globalThis`, under `Symbol.for('@kken94/class-validator.metadata-storage.v2')`, which every
+copy of this major version loaded in one process shares, such as the ESM and the CommonJS build, or two installs of 2.x.
+Standard decorators leave their rules on the class, under `Symbol.for('@kken94/class-validator.decorator-entries.v2')`
 of its decorator metadata, and the first storage that looks the class up adds them to the shared rules. Each copy has a
 storage of its own, with the methods of its release, and every storage reads and changes the same rules, whichever copy
-loaded first. The container of `useContainer`, under `Symbol.for('@kken94/class-validator.container.v1')`, and the
+loaded first. The container of `useContainer`, under `Symbol.for('@kken94/class-validator.container.v2')`, and the
 schemas that `@JSONSchema` gives with `experimentalDecorators`, under
-`Symbol.for('@kken94/class-validator.json-schema.v1')`, are shared the same way. Within 1.x this data only gains fields:
-a value of another shape under one of these keys, such as the data of another major version, makes the library throw a
-`TypeError` instead of replacing it.
+`Symbol.for('@kken94/class-validator.json-schema.v2')`, are shared the same way. Within 2.x this data only gains fields:
+a value of another shape under one of these keys makes the library throw a `TypeError` instead of replacing it.
+
+The rules of class-validator 1.x have another shape, under keys of their own, which this version cannot read. When 1.x
+decorated a class or one of its ancestors, the validation, the schemas and the mapped types throw a `TypeError` that
+names it: without its rules, anything would pass where `forbidUnknownValues` is off. Use one version of the package in a
+program, that of the libraries that depend on it included.
 
 ## Development
 
@@ -1541,13 +1950,13 @@ with standard decorators and with `experimentalDecorators`; `test/standard-decor
 types.
 
 CI runs the same checks and, besides them, the dependency audit, the tests on Node.js 22.12.0 and on the newest 22, 24
-and 26, the type checks, the tests and the audit of the oldest libphonenumber-js that the peer dependency allows, a
-clean install of the packed package that checks the README examples and every entry with TypeScript 5.2.2, 6.0 and 7 and
-loads it on Node.js 22.12.0, Bun and Deno, and actionlint and zizmor on `.github/workflows`. `npm run test:mutation`
-runs the mutation tests of Stryker, which CI also runs once a month; they only report. `npm run bench` measures
-`validate` and `validateSync` on the build and on the previous release, which it fetches from npm into a temporary
-folder: `npm run bench -- <spec>` compares with another release, or with a tarball of `npm pack`. The git hooks, the
-release steps and what each check expects are in [CONTRIBUTING.md](CONTRIBUTING.md).
+and 26, the type checks, the tests and the audit of the oldest versions that the peer dependencies allow, a clean
+install of the packed package that checks the README examples and every entry with TypeScript 5.2.2, 6.0 and 7 and loads
+it on Node.js 22.12.0, Bun and Deno, and actionlint and zizmor on `.github/workflows`. `npm run test:mutation` runs the
+mutation tests of Stryker, which CI also runs once a month; they only report. `npm run bench` measures `validate` and
+`validateSync` on the build and on the previous release, which it fetches from npm into a temporary folder:
+`npm run bench -- <spec>` compares with another release, or with a tarball of `npm pack`. The git hooks, the release
+steps and what each check expects are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ESLint caps a file at 400 lines and a function at 50, blank lines and comments aside; the tests are exempt. The specs
 directly in `test/` check the project itself: the names and folders of the files (`naming.spec.ts`, with the settings of

@@ -43,10 +43,10 @@ describe('the rules of standard decorators', () => {
   });
 
   it('are refused when the decorator metadata of the class holds them in another shape', () => {
-    const entries = Symbol.for('@kken94/class-validator.decorator-entries.v1');
+    const entries = Symbol.for('@kken94/class-validator.decorator-entries.v2');
     const refusal = (name: string): TypeError =>
       new TypeError(
-        `The decorator metadata of ${name} holds a value under Symbol(@kken94/class-validator.decorator-entries.v1) ` +
+        `The decorator metadata of ${name} holds a value under Symbol(@kken94/class-validator.decorator-entries.v2) ` +
           'that this copy of class-validator cannot read: load copies of one major version only.',
       );
     const Named = class Odd {};

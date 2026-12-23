@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -32,10 +31,7 @@ export function IsDivisibleBy(num: number, validationOptions?: ValidationOptions
       constraints: [num],
       validator: {
         validate: (value): boolean => isDivisibleBy(value, num),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be divisible by $constraint1',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be divisible by $constraint1',
       },
     },
     validationOptions,

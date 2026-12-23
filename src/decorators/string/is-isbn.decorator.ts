@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isIsbnValidatorModule from 'validator/lib/isISBN.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -38,7 +37,7 @@ export function IsISBN(version?: IsISBNVersion, validationOptions?: ValidationOp
       constraints: [version],
       validator: {
         validate: (value): boolean => isISBN(value, version),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an ISBN', validationOptions),
+        defaultMessage: () => '$property must be an ISBN',
       },
     },
     validationOptions,

@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import { constraintToString } from '../../utils/validation.util.js';
 
@@ -28,10 +27,10 @@ export function MinDate(date: Date | (() => Date), validationOptions?: Validatio
       validator: {
         validate: (value): boolean => minDate(value, date),
         // The message names the date itself, the one a function returns now, rather than the source of the function.
-        defaultMessage: buildMessage(eachPrefix => {
+        defaultMessage: () => {
           const shown = constraintToString(date instanceof Date ? date : date());
-          return 'minimal allowed date for ' + eachPrefix + '$property is ' + shown;
-        }, validationOptions),
+          return `minimal allowed date for $property is ${shown}`;
+        },
       },
     },
     validationOptions,

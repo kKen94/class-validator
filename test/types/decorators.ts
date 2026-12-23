@@ -1,5 +1,6 @@
 // The types of the decorators, with the strict settings of the library and either implementation of decorators.
 import {
+  AllowIf,
   ArrayUnique,
   EqualsProperty,
   IsDate,
@@ -12,6 +13,7 @@ import {
   Validate,
   ValidateBy,
   ValidateIf,
+  ValidateNested,
   ValidateObject,
   ValidatorConstraint,
 } from '../../src/index.js';
@@ -87,6 +89,51 @@ class Post {
 @ValidatorConstraint()
 class NotAConstraint {}
 
+// A rule may type the object that holds the property, and the context of the validation.
+interface RequestContext {
+  readonly tenant: string;
+}
+class IsOfTenant implements ValidatorConstraintInterface {
+  validate(value: unknown, { object, context }: ValidationArguments<Document, RequestContext>): boolean {
+    return value === `${context.tenant}/${object.title}`;
+  }
+
+  defaultMessage({ context }: ValidationArguments<Document, RequestContext>): string {
+    return `$property must be a path of ${context.tenant}`;
+  }
+}
+class Document {
+  title = '';
+
+  @Validate(IsOfTenant)
+  @ValidateBy({
+    validator: {
+      validate: (value, args: ValidationArguments<Document, RequestContext>) => value !== args.context.tenant,
+    },
+  })
+  path = '';
+}
+
+// A rule is about the value, about the items of a collection or about the values of a record.
+class Listing {
+  @IsString({ each: true })
+  tags: string[] = [];
+
+  @IsInt({ each: 'record' })
+  votes: Record<string, number> = {};
+
+  // @ts-expect-error: there is no other kind of collection.
+  @IsInt({ each: 'map' })
+  scores = new Map<string, number>();
+
+  @ValidateNested({ each: true, whitelist: false, message: '$property is not a document' })
+  documents: Document[] = [];
+
+  // @ts-expect-error: only @ValidateNested() has a whitelist.
+  @IsString({ whitelist: false })
+  title = '';
+}
+
 // A property that takes null, or undefined, besides the values its other rules accept.
 class Contact {
   @IsNullable()
@@ -101,8 +148,11 @@ expectType<MemberDecorator>(IsNullable());
 expectType<MemberDecorator>(IsUndefinable());
 
 // A condition receives the object and the value as an object and an unknown value, and may declare their types, as the
-// README does.
-export const conditionParameters: Equal<Parameters<ValidationCondition>, [object: object, value: unknown]> = true;
+// README does. The arguments of its rule come third.
+export const conditionParameters: Equal<
+  Parameters<ValidationCondition>,
+  [object: object, value: unknown, args: ValidationArguments]
+> = true;
 class Range {
   mode: 'min' | 'max' = 'min';
 
@@ -118,7 +168,21 @@ class Range {
   // @ts-expect-error: the object being validated is an object.
   @ValidateIf((mode: string) => mode === 'min')
   ceiling = 0;
+
+  @ValidateIf((_range: Range, _value, args) => args.root === args.object && args.key === undefined)
+  @AllowIf((_range: Range, _value, args: ValidationArguments<Range, RequestContext>) => args.context.tenant !== '')
+  @AllowIf((range: Range) => range.mode === 'min', { groups: ['update'], always: true })
+  step = 0;
+
+  // @ts-expect-error: a condition answers at once.
+  @ValidateIf(() => Promise.resolve(true))
+  origin = 0;
+
+  // @ts-expect-error: @AllowIf() is about the property, never about its items.
+  @AllowIf(() => true, { each: true })
+  marks: number[] = [];
 }
+expectType<MemberDecorator>(AllowIf(() => true));
 
 // The identifier of @ArrayUnique() receives each item, and may declare its type.
 export const identifierParameters: Equal<Parameters<ArrayUniqueIdentifier>, [item: unknown]> = true;
@@ -157,4 +221,4 @@ class Ledger {
 }
 
 // The classes only need to compile.
-void [Profile, Order, Post, NotAConstraint, Contact, Range, Gallery, Booking, Ledger];
+void [Profile, Order, Post, NotAConstraint, Document, Listing, Contact, Range, Gallery, Booking, Ledger];

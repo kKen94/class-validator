@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isDataURIValidatorModule from 'validator/lib/isDataURI.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsDataURI(validationOptions?: ValidationOptions): MemberDecorato
       name: IS_DATA_URI,
       validator: {
         validate: (value): boolean => isDataURI(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a data uri format',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a data uri format',
       },
     },
     validationOptions,

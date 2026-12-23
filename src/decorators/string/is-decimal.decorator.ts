@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isDecimalValidatorModule from 'validator/lib/isDecimal.js';
 import type * as ValidatorJS from 'validator';
@@ -36,10 +35,7 @@ export function IsDecimal(
       constraints: [options],
       validator: {
         validate: (value): boolean => isDecimal(value, options),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property is not a valid decimal number.',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property is not a valid decimal number.',
       },
     },
     validationOptions,

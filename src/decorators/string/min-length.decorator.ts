@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isLengthValidatorModule from 'validator/lib/isLength.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -32,10 +31,7 @@ export function MinLength(min: number, validationOptions?: ValidationOptions): M
       constraints: [min],
       validator: {
         validate: (value): boolean => minLength(value, min),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be longer than or equal to $constraint1 characters',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be longer than or equal to $constraint1 characters',
       },
     },
     validationOptions,

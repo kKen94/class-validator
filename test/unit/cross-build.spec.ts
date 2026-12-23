@@ -1,4 +1,5 @@
 import {
+  AllowIf,
   IsInt,
   IsString,
   ValidationDepthExceededError,
@@ -7,6 +8,7 @@ import {
   validateSync,
 } from '../../src';
 import { PickType } from '../../src/mapped-types';
+import { errorsOf, failuresOf } from '../fixtures/failures';
 
 // An application can load both builds of the package, such as an ESM application whose framework requires the
 // CommonJS one. Each build has its own classes: the errors that one build makes must pass instanceof with the classes
@@ -68,6 +70,55 @@ describe('the errors of another build', () => {
     expect(error.name).toBe('ValidationDepthExceededError');
     expect(Object.keys(error)).toEqual(['maxDepth']);
     expect(error.message).toBe('The value is nested more than 8 levels deep, the limit of the maxDepth option.');
+  });
+});
+
+describe('the rules of another build', () => {
+  const theirs = {} as typeof import('../../src');
+
+  beforeAll(async () => {
+    await jest.isolateModulesAsync(async () => {
+      Object.assign(theirs, await import('../../src'));
+    });
+  });
+
+  it('are those of this build, on a class that both decorate', async () => {
+    class Line {
+      @IsString() code: unknown = 1;
+    }
+    class Base {
+      @theirs.IsOptional() @IsString() inherited: unknown;
+    }
+    class Order extends Base {
+      @theirs.IsInt() override inherited: unknown = undefined;
+      @theirs.IsOptional({ each: true }) @IsString({ each: true }) tags: unknown = ['a', null, 1];
+      @theirs.IsInt({ each: 'record' }) votes: unknown = { ada: 'x' };
+      @IsInt({ each: true }) @theirs.IsArray() counts: unknown = 'x';
+      @theirs.ValidateNested({ each: true, whitelist: false }) lines = [Object.assign(new Line(), { extra: 1 })];
+      @theirs.AllowIf(() => false) @IsString() secret: unknown = 1;
+      @AllowIf(() => false) @theirs.IsString() hidden: unknown = 1;
+      @theirs.ValidateNested() missing: unknown;
+    }
+    const options = { whitelist: true, forbidNonWhitelisted: true };
+    const expected = [
+      'secret: whitelistValidation',
+      'hidden: whitelistValidation',
+      'inherited: isString',
+      'inherited: isInt',
+      'tags.2: isString',
+      'votes.ada: isInt',
+      'counts: isArray',
+      'lines.0.code: isString',
+      'missing: nestedValidation',
+    ];
+
+    expect(theirs.IsString).not.toBe(IsString);
+    const errors = await errorsOf(() => new Order(), options);
+    expect(failuresOf(errors).sort()).toEqual([...expected].sort());
+    const other = theirs.validateSync(new Order(), options);
+    expect(other).toEqual(errors);
+    expect(await theirs.validate(new Order(), options)).toEqual(errors);
+    expect(other[0]).toBeInstanceOf(ValidationError);
   });
 });
 

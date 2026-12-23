@@ -4569,25 +4569,23 @@ describe('Length', () => {
     return checkReturnedError(new NoLowerBound(), [undefined, null], 'isLength', message);
   });
 
-  it('names the bound that the first failing item breaks with each, whatever the size of the collection', () => {
+  it('names the bound that each failing item breaks with each, whatever the size of the collection', () => {
     class Tags {
       @Length(2, 3, { each: true })
       tags: unknown;
     }
-    const constraintsOf = (tags: unknown): unknown => validateSync(Object.assign(new Tags(), { tags }))[0]?.constraints;
+    const messagesOf = (tags: unknown): unknown =>
+      validateSync(Object.assign(new Tags(), { tags }))[0]?.children?.map(item => item.constraints?.isLength);
 
-    expect(constraintsOf(['ab', 'abcdef'])).toEqual({
-      isLength: 'each value in tags must be shorter than or equal to 3 characters',
-    });
-    expect(constraintsOf(['abc', 'abc', 'abc', 'abc', 'a'])).toEqual({
-      isLength: 'each value in tags must be longer than or equal to 2 characters',
-    });
-    expect(constraintsOf(new Set(['abcd']))).toEqual({
-      isLength: 'each value in tags must be shorter than or equal to 3 characters',
-    });
-    expect(constraintsOf(new Map([['long', 'a']]))).toEqual({
-      isLength: 'each value in tags must be longer than or equal to 2 characters',
-    });
+    expect(messagesOf(['ab', 'abcdef', 'a'])).toEqual([
+      'tags[1] must be shorter than or equal to 3 characters',
+      'tags[2] must be longer than or equal to 2 characters',
+    ]);
+    expect(messagesOf(['abc', 'abc', 'abc', 'abc', 'a'])).toEqual([
+      'tags[4] must be longer than or equal to 2 characters',
+    ]);
+    expect(messagesOf(new Set(['abcd']))).toEqual(['tags[0] must be shorter than or equal to 3 characters']);
+    expect(messagesOf(new Map([['long', 'a']]))).toEqual(['tags.long must be longer than or equal to 2 characters']);
   });
 
   it('names both bounds for a value that is not a string, whatever its size', () => {

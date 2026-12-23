@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isBtcAddressValidatorModule from 'validator/lib/isBtcAddress.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,7 +30,7 @@ export function IsBtcAddress(validationOptions?: ValidationOptions): MemberDecor
       name: IS_BTC_ADDRESS,
       validator: {
         validate: (value): boolean => isBtcAddress(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a BTC address', validationOptions),
+        defaultMessage: () => '$property must be a BTC address',
       },
     },
     validationOptions,

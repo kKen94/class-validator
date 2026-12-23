@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isHashValidatorModule from 'validator/lib/isHash.js';
 import type * as ValidatorJS from 'validator';
@@ -37,10 +36,7 @@ export function IsHash(algorithm: string, validationOptions?: ValidationOptions)
         // The decorator takes any string, as in 0.15. validator.js does not check it: an algorithm it does not know gives
         // a pattern that no hash matches.
         validate: (value): boolean => isHash(value, algorithm as ValidatorJS.HashAlgorithm),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a hash of type $constraint1',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a hash of type $constraint1',
       },
     },
     validationOptions,

@@ -542,8 +542,8 @@ describe('inherited rules', () => {
 
   const PERSON_PROPERTIES = {
     email: { not: { type: 'null' }, type: 'string', format: 'email', default: 'some@email.com' },
-    // The @IsOptional() of the parent still applies: the password may be missing or null.
-    password: { type: ['string', 'null'], minLength: 20, description: 'Password field - required!' },
+    // The class decorates the password, so the @IsOptional() of the parent no longer applies: @IsString() still does.
+    password: { type: 'string', not: { type: 'null' }, minLength: 20, description: 'Password field - required!' },
     phone: { type: ['string', 'null'], title: 'Mobile phone number' },
     name: { type: 'string', minLength: 10, maxLength: 20 },
     welcome: { type: 'string', pattern: 'hello' },
@@ -568,7 +568,7 @@ describe('inherited rules', () => {
       type: 'object',
       title: 'User object',
       properties: PERSON_PROPERTIES,
-      required: ['email', 'name', 'welcome'],
+      required: ['email', 'password', 'name', 'welcome'],
     });
     expect(Object.keys(schemas.Person?.properties ?? {})).toEqual(['email', 'password', 'phone', 'name', 'welcome']);
   });
@@ -577,7 +577,7 @@ describe('inherited rules', () => {
     const schemas = validationMetadatasToSchemas({ classes: [BaseContent, Person], skipMissingProperties: true });
 
     expect(schemas.BaseContent?.required).toEqual(['email', 'phone']);
-    expect(schemas.Person?.required).toEqual(['email']);
+    expect(schemas.Person?.required).toEqual(['email', 'password']);
   });
 
   it('lists the properties from the root of the hierarchy down', () => {
@@ -599,7 +599,7 @@ describe('inherited rules', () => {
       $schema: DIALECT,
       type: 'object',
       properties: PERSON_PROPERTIES,
-      required: ['email', 'name', 'welcome'],
+      required: ['email', 'password', 'name', 'welcome'],
     });
   });
 });

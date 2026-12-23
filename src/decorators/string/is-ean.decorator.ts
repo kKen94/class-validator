@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isEANValidatorModule from 'validator/lib/isEAN.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsEAN(validationOptions?: ValidationOptions): MemberDecorator {
       name: IS_EAN,
       validator: {
         validate: (value): boolean => isEAN(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be an EAN (European Article Number)',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be an EAN (European Article Number)',
       },
     },
     validationOptions,

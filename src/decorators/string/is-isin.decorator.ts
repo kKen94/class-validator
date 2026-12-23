@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isIsinValidatorModule from 'validator/lib/isISIN.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsISIN(validationOptions?: ValidationOptions): MemberDecorator {
       name: IS_ISIN,
       validator: {
         validate: (value): boolean => isISIN(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be an ISIN (stock/security identifier)',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be an ISIN (stock/security identifier)',
       },
     },
     validationOptions,

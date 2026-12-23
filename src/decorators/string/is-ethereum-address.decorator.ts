@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isEthereumAddressValidatorModule from 'validator/lib/isEthereumAddress.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsEthereumAddress(validationOptions?: ValidationOptions): Member
       name: IS_ETHEREUM_ADDRESS,
       validator: {
         validate: (value): boolean => isEthereumAddress(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be an Ethereum address',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be an Ethereum address',
       },
     },
     validationOptions,

@@ -7,7 +7,7 @@ import type { ValidationError } from '../../src';
 const withTarget = { validationError: { target: true } };
 
 describe('nested validation', () => {
-  it('should not validate missing nested objects', () => {
+  it('should report a missing nested object, next to @IsDefined() too', () => {
     expect.assertions(4);
 
     class MySubClass {
@@ -31,12 +31,15 @@ describe('nested validation', () => {
       expect(errors[1]?.target).toEqual(model);
       expect(errors[1]?.value).toBeUndefined();
       expect(errors[1]?.property).toEqual('mySubClass');
-      expect(errors[1]?.constraints).toEqual({ isDefined: 'mySubClass should not be null or undefined' });
+      expect(errors[1]?.constraints).toEqual({
+        isDefined: 'mySubClass should not be null or undefined',
+        nestedValidation: 'mySubClass must be an object',
+      });
     });
   });
 
   it('should validate nested objects', () => {
-    expect.assertions(55);
+    expect.assertions(24);
 
     class MySubClass {
       @MinLength(5)
@@ -50,14 +53,8 @@ describe('nested validation', () => {
       @ValidateNested()
       mySubClass: MySubClass;
 
-      @ValidateNested()
+      @ValidateNested({ each: true })
       mySubClasses: MySubClass[];
-
-      @ValidateNested()
-      mySubSubClasses: MySubClass[][];
-
-      @ValidateNested()
-      mySubSubSubClasses: MySubClass[][][];
     }
 
     const model = new MyClass();
@@ -66,11 +63,9 @@ describe('nested validation', () => {
     model.mySubClass.name = 'my';
     const subClass = (name: string): MySubClass => Object.assign(new MySubClass(), { name });
     model.mySubClasses = [subClass('my'), subClass('not-short')];
-    model.mySubSubClasses = [[subClass('sub')]];
-    model.mySubSubSubClasses = [[[subClass('sub')]]];
 
     return validate(model, withTarget).then(errors => {
-      expect(errors.length).toEqual(5);
+      expect(errors.length).toEqual(3);
 
       expect(errors[0]?.target).toEqual(model);
       expect(errors[0]?.property).toEqual('title');
@@ -100,48 +95,6 @@ describe('nested validation', () => {
       expect(subSubError?.property).toEqual('name');
       expect(subSubError?.constraints).toEqual({ minLength: 'name must be longer than or equal to 5 characters' });
       expect(subSubError?.value).toEqual('my');
-
-      expect(errors[3]?.target).toEqual(model);
-      expect(errors[3]?.property).toEqual('mySubSubClasses');
-      expect(errors[3]?.value).toEqual(model.mySubSubClasses);
-      expect(errors[3]?.constraints).toBeUndefined();
-      const subError3 = errors[3]?.children?.[0];
-      expect(subError3?.target).toEqual(model.mySubSubClasses);
-      expect(subError3?.value).toEqual(model.mySubSubClasses[0]);
-      expect(subError3?.property).toEqual('0');
-      const subSubError3 = subError3?.children?.[0];
-      expect(subSubError3?.target).toEqual(model.mySubSubClasses[0]);
-      expect(subSubError3?.value).toEqual(model.mySubSubClasses[0]?.[0]);
-      expect(subSubError3?.property).toEqual('0');
-      const subSubSubError3 = subSubError3?.children?.[0];
-      expect(subSubSubError3?.target).toEqual(model.mySubSubClasses[0]?.[0]);
-      expect(subSubSubError3?.property).toEqual('name');
-      expect(subSubSubError3?.constraints).toEqual({ minLength: 'name must be longer than or equal to 5 characters' });
-      expect(subSubSubError3?.value).toEqual('sub');
-
-      expect(errors[4]?.target).toEqual(model);
-      expect(errors[4]?.property).toEqual('mySubSubSubClasses');
-      expect(errors[4]?.value).toEqual(model.mySubSubSubClasses);
-      expect(errors[4]?.constraints).toBeUndefined();
-      const subError4 = errors[4]?.children?.[0];
-      expect(subError4?.target).toEqual(model.mySubSubSubClasses);
-      expect(subError4?.value).toEqual(model.mySubSubSubClasses[0]);
-      expect(subError4?.property).toEqual('0');
-      const subSubError4 = subError4?.children?.[0];
-      expect(subSubError4?.target).toEqual(model.mySubSubSubClasses[0]);
-      expect(subSubError4?.value).toEqual(model.mySubSubSubClasses[0]?.[0]);
-      expect(subSubError4?.property).toEqual('0');
-      const subSubSubError4 = subSubError4?.children?.[0];
-      expect(subSubSubError4?.target).toEqual(model.mySubSubSubClasses[0]?.[0]);
-      expect(subSubSubError4?.value).toEqual(model.mySubSubSubClasses[0]?.[0]?.[0]);
-      expect(subSubSubError4?.property).toEqual('0');
-      const subSubSubSubError4 = subSubSubError4?.children?.[0];
-      expect(subSubSubSubError4?.target).toEqual(model.mySubSubSubClasses[0]?.[0]?.[0]);
-      expect(subSubSubSubError4?.property).toEqual('name');
-      expect(subSubSubSubError4?.constraints).toEqual({
-        minLength: 'name must be longer than or equal to 5 characters',
-      });
-      expect(subSubSubSubError4?.value).toEqual('sub');
     });
   });
 
@@ -166,7 +119,7 @@ describe('nested validation', () => {
       expect(errors[0]?.property).toEqual('mySubClass');
       expect(errors[0]?.children?.length).toEqual(0);
       expect(errors[0]?.constraints).toEqual({
-        [ValidationTypes.NESTED_VALIDATION]: 'nested property mySubClass must be either object or array',
+        [ValidationTypes.NESTED_VALIDATION]: 'mySubClass must be an object',
       });
     });
   });
@@ -186,7 +139,7 @@ describe('nested validation', () => {
       @ValidateNested()
       mySubClass: MySubClass;
 
-      @ValidateNested()
+      @ValidateNested({ each: true })
       mySubClasses: Set<MySubClass>;
     }
 
@@ -253,7 +206,7 @@ describe('nested validation', () => {
       @ValidateNested()
       mySubClass: MySubClass;
 
-      @ValidateNested()
+      @ValidateNested({ each: true })
       mySubClasses: Map<string, MySubClass>;
     }
 
@@ -373,7 +326,26 @@ describe('nested graphs', () => {
     expect(failures(validateSync(root))).toEqual(['name:minLength', 'children.0.name:minLength']);
   });
 
-  it('stops at an array that holds itself', () => {
+  it('validates once a collection that one of its items holds', () => {
+    class Member {
+      @MinLength(3)
+      name = 'x';
+
+      @ValidateNested({ each: true })
+      team: unknown[] = [];
+    }
+
+    const member = new Member();
+    member.team.push(member, new Member());
+
+    expect(failures(validateSync(member))).toEqual(['name:minLength', 'team.1.name:minLength']);
+
+    const guest = new Member();
+    guest.team = member.team;
+    expect(failures(validateSync(guest))).toEqual(['name:minLength', 'team.0.name:minLength', 'team.1.name:minLength']);
+  });
+
+  it('refuses an array that holds itself, as any array inside an array', () => {
     class Bag {
       @ValidateNested({ each: true })
       items: unknown[] = [];
@@ -382,7 +354,7 @@ describe('nested graphs', () => {
     const bag = new Bag();
     bag.items.push(bag.items);
 
-    expect(validateSync(bag)).toEqual([]);
+    expect(failures(validateSync(bag))).toEqual(['items.0:nestedValidation']);
   });
 
   it('validates an object shared by two properties at both places', () => {
@@ -412,7 +384,7 @@ describe('nested graphs', () => {
     }
 
     class Parent {
-      @ValidateNested()
+      @ValidateNested({ each: true })
       children = new Map<unknown, Child>([
         [null, new Child()],
         [1, new Child()],
@@ -453,6 +425,7 @@ describe('nested graphs', () => {
       items: unknown[] = ['not-an-object'];
 
       @ValidateNested({
+        each: true,
         message: args => {
           object = args.object;
           return 'invalid';
@@ -465,14 +438,14 @@ describe('nested graphs', () => {
     const [items] = validateSync(order, withTarget);
 
     expect(items?.children?.map(error => error.constraints)).toEqual([
-      { nestedValidation: 'Order.items must hold objects' },
+      { nestedValidation: 'Order.items[0] must hold objects' },
     ]);
     // The error of an item still points to the collection that holds it.
     expect(items?.children?.[0]?.target).toBe(order.items);
     expect(object).toBe(order);
   });
 
-  it('skips the missing items of a nested collection as the options skip missing properties', () => {
+  it('refuses the missing items of a nested collection, which the options for missing properties do not skip', () => {
     class Line {
       @MinLength(2)
       name = 'ok';
@@ -483,12 +456,13 @@ describe('nested graphs', () => {
       lines: unknown[] = [new Line(), null, undefined];
     }
 
-    const [lines] = validateSync(new Order());
-    expect(lines?.children?.map(error => [error.property, error.constraints])).toEqual([
-      ['1', { nestedValidation: 'each value in nested property lines must be either object or array' }],
-    ]);
-    expect(validateSync(new Order(), { skipNullProperties: true })).toEqual([]);
-    expect(validateSync(new Order(), { skipMissingProperties: true })).toEqual([]);
+    for (const options of [{}, { skipNullProperties: true }, { skipMissingProperties: true }]) {
+      const [lines] = validateSync(new Order(), options);
+      expect(lines?.children?.map(error => [error.property, error.constraints])).toEqual([
+        ['1', { nestedValidation: 'lines[1] must be an object' }],
+        ['2', { nestedValidation: 'lines[2] must be an object' }],
+      ]);
+    }
   });
 
   it('applies @ValidateNested only when its validateIf option returns true', () => {

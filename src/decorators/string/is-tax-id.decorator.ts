@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isTaxIDValidatorModule from 'validator/lib/isTaxID.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -41,10 +40,7 @@ export function IsTaxId(locale?: string, validationOptions?: ValidationOptions):
       constraints: [locale],
       validator: {
         validate: (value): boolean => isTaxId(value, locale),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a Tax Identification Number',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a Tax Identification Number',
       },
     },
     validationOptions,

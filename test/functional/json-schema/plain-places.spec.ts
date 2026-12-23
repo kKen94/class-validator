@@ -5,25 +5,28 @@ import { FakeTransformerStorage } from './fake-class-transformer';
 const snakeCase = { toPlain: (name: string): string => name.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`) };
 
 describe('the places of the properties in plain objects', () => {
-  it('describes a record of class-transformer, collection: Object, by the schema of its values', () => {
+  it('describes a record of class-transformer, collection: Object, by the each of the rules', () => {
     class Photo {
       @IsString() title: string;
     }
     class Album {
-      @ValidateNested({ each: true }) photos: Record<string, Photo>;
-      @IsInt({ each: true }) counts: Record<string, number>;
-      @IsOptional() @IsString({ each: true }) labels?: Record<string, string>;
+      @ValidateNested({ each: 'record' }) photos: Record<string, Photo>;
+      @IsInt({ each: 'record' }) counts: Record<string, number>;
+      @IsOptional() @IsString({ each: 'record' }) labels?: Record<string, string>;
+      @IsInt({ each: true }) list: Record<string, number>;
     }
     const storage = new FakeTransformerStorage()
       .type(Album, 'photos', () => Photo, { collection: Object }, Object)
-      .type(Album, 'counts', () => Number, { collection: Object }, Object);
+      .type(Album, 'counts', () => Number, { collection: Object }, Object)
+      .type(Album, 'list', () => Number, { collection: Object }, Object);
     const schema = targetConstructorToSchema(Album, { classTransformerMetadataStorage: storage });
 
     expect(schema.properties).toEqual({
       photos: { type: 'object', additionalProperties: { $ref: '#/$defs/Photo' } },
       counts: { type: 'object', additionalProperties: { type: 'integer' } },
-      // Without collection: Object, the declared type Object says nothing: a rule with each describes an array.
-      labels: { type: ['array', 'null'], items: { type: 'string' } },
+      labels: { type: ['object', 'null'], additionalProperties: { type: 'string' } },
+      // The validation refuses a record here, whatever class-transformer makes of it.
+      list: { type: 'array', items: { type: 'integer' } },
     });
   });
 

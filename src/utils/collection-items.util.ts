@@ -1,33 +1,75 @@
 /**
- * Tells whether a value is a record: a plain object, whose prototype is `Object.prototype` or null, such as one that
- * `JSON.parse` made. A rule with `each` checks its values as those of a Map; an instance of a class is one value.
+ * Tells whether a value is a record: a plain object, such as one that `JSON.parse` made, whose prototype is null or
+ * `Object.prototype`. Each realm has an `Object.prototype` of its own, and under Jest the functions of Node.js, such as
+ * `structuredClone`, give objects of another realm: it is the prototype that owns `isPrototypeOf`.
  */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return false;
   const prototype = Object.getPrototypeOf(value) as object | null;
-  return prototype === Object.prototype || prototype === null;
+  return prototype === null || prototype === Object.prototype || Object.hasOwn(prototype, 'isPrototypeOf');
 }
 
 /**
- * The items that a rule with `each` checks in a value: those of an array or a Set, the values of a Map, and the values
- * of the own enumerable string keys of a record. Undefined for any other value, which the rule checks as one.
+ * Tells whether an object is a Set, or a Map, of this realm or of another, whose objects are no instances of the classes
+ * of this one.
  */
-export function itemsOf(value: unknown): unknown[] | undefined {
-  if (Array.isArray(value)) return value as unknown[];
-  if (value instanceof Set) return [...(value as Set<unknown>)];
-  if (value instanceof Map) return [...(value as Map<unknown, unknown>).values()];
-  return isRecord(value) ? Object.keys(value).map(key => value[key]) : undefined;
+function isInstanceOfAnyRealm(value: object, cls: SetConstructor | MapConstructor): boolean {
+  if (!(value instanceof cls) && Reflect.get(value, Symbol.toStringTag) !== cls.name) return false;
+  try {
+    // The getter reads the size of the collections of every realm, and throws for an object that only takes their name
+    // or their prototype.
+    Reflect.get(cls.prototype, 'size', value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isSet(value: object): value is ReadonlySet<unknown> {
+  return isInstanceOfAnyRealm(value, Set);
+}
+
+function isMap(value: object): value is ReadonlyMap<unknown, unknown> {
+  return isInstanceOfAnyRealm(value, Map);
+}
+
+/** A value whose items a rule with `each: true` checks. */
+export type Collection = readonly unknown[] | ReadonlySet<unknown> | ReadonlyMap<unknown, unknown>;
+
+/**
+ * Tells whether a value is an array, a Set or a Map.
+ */
+export function isCollection(value: unknown): value is Collection {
+  return Array.isArray(value) || (typeof value === 'object' && value !== null && (isSet(value) || isMap(value)));
+}
+
+/** A value that holds items: a collection, or a record, whose items a rule with `each: 'record'` checks. */
+type ItemHolder = Collection | Readonly<Record<string, unknown>>;
+
+/**
+ * Tells whether a value holds the items that rules with `each` check: whether it is a record, for `each: 'record'`, or a
+ * collection.
+ */
+export function hasItems(value: unknown, inRecord: boolean): value is ItemHolder {
+  return inRecord ? isRecord(value) : isCollection(value);
 }
 
 /**
- * The keys and items of a collection, which name the errors of the items: the positions of an array or a Set, and the
- * keys of a Map. With `records`, also the own enumerable string keys of a record and their values. Undefined for any
- * other value.
+ * Visits the items of a collection or of a record, in their order, until the visitor returns false. The items of an
+ * array and of a Set come with their position, those of a Map and of a record with their key. A hole of an array is an
+ * item that is undefined.
  */
-export function entriesOf(value: object, records: boolean): Iterable<readonly [unknown, unknown]> | undefined {
-  if (Array.isArray(value)) return (value as unknown[]).entries();
-  if (value instanceof Set) return [...(value as Set<unknown>)].entries();
-  if (value instanceof Map) return (value as Map<unknown, unknown>).entries();
-  if (!records || !isRecord(value)) return undefined;
-  return Object.keys(value).map(key => [key, value[key]] as const);
+export function visitItems(value: ItemHolder, visit: (key: unknown, item: unknown) => boolean): void {
+  if (Array.isArray(value)) {
+    const items: readonly unknown[] = value;
+    for (let index = 0; index < items.length; index++) if (!visit(index, items[index])) return;
+  } else if (isSet(value)) {
+    let index = 0;
+    for (const item of value) if (!visit(index++, item)) return;
+  } else if (isMap(value)) {
+    for (const [key, item] of value) if (!visit(key, item)) return;
+  } else {
+    const record = value as Readonly<Record<string, unknown>>;
+    for (const key of Object.keys(record)) if (!visit(key, record[key])) return;
+  }
 }

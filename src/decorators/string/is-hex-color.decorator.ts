@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isHexColorValidatorModule from 'validator/lib/isHexColor.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsHexColor(validationOptions?: ValidationOptions): MemberDecorat
       name: IS_HEX_COLOR,
       validator: {
         validate: (value): boolean => isHexColor(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a hexadecimal color',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a hexadecimal color',
       },
     },
     validationOptions,

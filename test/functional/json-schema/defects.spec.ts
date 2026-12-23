@@ -156,7 +156,7 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
     class List {
       @ValidateNested({ each: true }) items: Item[];
     }
-    expect(targetConstructorToSchema(List).properties?.items).toEqual({ type: 'array' });
+    expect(targetConstructorToSchema(List).properties?.items).toEqual({ type: 'array', items: { type: 'object' } });
   });
 
   it('a custom validator on an array property gives no reference to Array', () => {
@@ -289,7 +289,7 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
     class Deferred {
       @ValidatePromise() @ValidateNested() later: Promise<object>;
     }
-    expect(targetConstructorToSchema(Deferred).properties?.later).toEqual({});
+    expect(targetConstructorToSchema(Deferred).properties?.later).toEqual({ type: 'object' });
   });
 
   it('IsNotEmpty no longer forces the type string, also on numbers', () => {
@@ -513,7 +513,7 @@ describe('issues of class-validator-jsonschema 5.2.0', () => {
     class Stored {
       name: string;
     }
-    const key = Symbol.for('@kken94/class-validator.metadata-storage.v1');
+    const key = Symbol.for('@kken94/class-validator.metadata-storage.v2');
     const original: unknown = Reflect.get(globalThis, key);
     try {
       // Other rules replace those on the global object between two calls, as in a test that starts from none.

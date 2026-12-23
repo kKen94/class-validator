@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isByteLengthValidatorModule from 'validator/lib/isByteLength.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -32,10 +31,7 @@ export function IsByteLength(min: number, max?: number, validationOptions?: Vali
       constraints: [min, max],
       validator: {
         validate: (value): boolean => isByteLength(value, min, max),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + "$property's byte length must fall into ($constraint1, $constraint2) range",
-          validationOptions,
-        ),
+        defaultMessage: () => "$property's byte length must fall into ($constraint1, $constraint2) range",
       },
     },
     validationOptions,

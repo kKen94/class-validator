@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isIso8601ValidatorModule from 'validator/lib/isISO8601.js';
 import type * as ValidatorJS from 'validator';
@@ -38,10 +37,7 @@ export function IsISO8601(
       constraints: [options],
       validator: {
         validate: (value): boolean => isISO8601(value, options),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a valid ISO 8601 date string',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a valid ISO 8601 date string',
       },
     },
     validationOptions,

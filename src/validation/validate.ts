@@ -1,6 +1,5 @@
 import type { ValidationError } from './validation-error.js';
 import { ValidationExecutor } from './validation-executor.js';
-import { stripEmptyErrors } from './validation-path.js';
 import { ValidationFailedError } from './validation-failed-error.js';
 import type { ValidatorOptions } from '../interfaces/validator-options.interface.js';
 
@@ -14,19 +13,18 @@ export function validateEagerly(
   validatorOptions?: ValidatorOptions,
 ): ValidationError[] | Promise<ValidationError[]> {
   const executor = new ValidationExecutor(validatorOptions, false);
-  let errors: ValidationError[];
   try {
-    errors = executor.execute(object);
+    executor.execute(object);
   } catch (error) {
     if (!executor.hasPending()) throw error;
     return rejectWhenSettled(executor, error);
   }
-  return executor.hasPending() ? errorsWhenSettled(executor, errors) : stripEmptyErrors(errors);
+  return executor.hasPending() ? errorsWhenSettled(executor) : executor.errors();
 }
 
-async function errorsWhenSettled(executor: ValidationExecutor, errors: ValidationError[]): Promise<ValidationError[]> {
+async function errorsWhenSettled(executor: ValidationExecutor): Promise<ValidationError[]> {
   await executor.settled();
-  return stripEmptyErrors(errors);
+  return executor.errors();
 }
 
 async function rejectWhenSettled(executor: ValidationExecutor, error: unknown): Promise<never> {
@@ -57,5 +55,7 @@ export async function validateOrReject(object: object, validatorOptions?: Valida
  * async.
  */
 export function validateSync(object: object, validatorOptions?: ValidatorOptions): ValidationError[] {
-  return stripEmptyErrors(new ValidationExecutor(validatorOptions, true).execute(object));
+  const executor = new ValidationExecutor(validatorOptions, true);
+  executor.execute(object);
+  return executor.errors();
 }

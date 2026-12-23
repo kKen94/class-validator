@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from './validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -26,10 +25,7 @@ export function IsNotIn(values: readonly unknown[], validationOptions?: Validati
       constraints: [values],
       validator: {
         validate: (value): boolean => isNotIn(value, values),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property should not be one of the following values: $constraint1',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property should not be one of the following values: $constraint1',
       },
     },
     validationOptions,

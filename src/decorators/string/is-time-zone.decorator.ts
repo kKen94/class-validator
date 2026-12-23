@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -46,10 +45,7 @@ export function IsTimeZone(validationOptions?: ValidationOptions): MemberDecorat
       name: IS_TIMEZONE,
       validator: {
         validate: (value): boolean => isTimeZone(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a valid IANA time-zone',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a valid IANA time-zone',
       },
     },
     validationOptions,

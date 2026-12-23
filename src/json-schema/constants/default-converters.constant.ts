@@ -2,13 +2,7 @@
 
 import type { ValidationMetadata } from '../../metadata/validation-metadata.js';
 import { ValidationTypes } from '../../constants/validation-types.constant.js';
-import {
-  collectionSchema,
-  getDeclaredType,
-  getDesignType,
-  getTypeMetadata,
-  propertyKind,
-} from '../utils/declared-type.util.js';
+import { getDeclaredType, getDesignType, getTypeMetadata, propertyKind } from '../utils/declared-type.util.js';
 import { intersect, typeValue } from '../utils/merge.util.js';
 import type {
   ClassTransformerTypeMetadata,
@@ -194,21 +188,19 @@ function typeSchema(
 }
 
 /**
- * `@ValidateNested()`: the class of the value from `@Type`, else from the declared type. Nested validation goes
- * through arrays, Sets and Maps, and through the records of class-transformer's `collection: Object`, so a declared
- * collection describes its items. With `each`, the rule describes one item, as every rule with `each` does.
+ * `@ValidateNested()`: one object, of the class that `@Type` gives, else the declared type. The declared type of a
+ * collection says nothing about its items, and an object whose class is not known is still an object.
  */
 const nestedValidation: SchemaConverter = (metadata, options, context) => {
-  const typeMetadata = getTypeMetadata(options, context.target, metadata.propertyName);
-  const declared = getDeclaredType(options, context.target, metadata.propertyName);
-  const kind = propertyKind(options, context.target, metadata.propertyName);
-  const item = typeMetadata
-    ? typeSchema(typeMetadata, metadata.propertyName, context)
-    : kind === 'value'
-      ? context.schemaOf(declared)
-      : {};
-  if (metadata.each || kind === undefined || kind === 'value') return item;
-  return collectionSchema(kind, item);
+  const { propertyName } = metadata;
+  const typeMetadata = getTypeMetadata(options, context.target, propertyName);
+  let schema: JsonSchema = {};
+  if (typeMetadata) {
+    schema = typeSchema(typeMetadata, propertyName, context);
+  } else if (propertyKind(options, context.target, propertyName) === 'value') {
+    schema = context.schemaOf(getDeclaredType(options, context.target, propertyName));
+  }
+  return Object.keys(schema).length > 0 ? schema : { type: 'object' };
 };
 
 /**
@@ -237,6 +229,8 @@ const converters: SchemaConverters = {
   [ValidationTypes.OBJECT_VALIDATION]: empty,
 
   // Common
+  // A condition is a function, which no schema can state: the property is left out of the required ones.
+  allowIf: empty,
   isOptional: empty,
   isNullable: empty,
   isUndefinable: empty,

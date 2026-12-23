@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isHexadecimalValidatorModule from 'validator/lib/isHexadecimal.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsHexadecimal(validationOptions?: ValidationOptions): MemberDeco
       name: IS_HEXADECIMAL,
       validator: {
         validate: (value): boolean => isHexadecimal(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a hexadecimal number',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a hexadecimal number',
       },
     },
     validationOptions,

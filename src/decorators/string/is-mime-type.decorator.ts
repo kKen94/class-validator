@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isMimeTypeValidatorModule from 'validator/lib/isMimeType.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsMimeType(validationOptions?: ValidationOptions): MemberDecorat
       name: IS_MIME_TYPE,
       validator: {
         validate: (value): boolean => isMimeType(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be MIME type format',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be MIME type format',
       },
     },
     validationOptions,

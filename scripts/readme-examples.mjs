@@ -26,6 +26,14 @@ declare const errors: import('@kken94/class-validator').ValidationError[];
 declare const app: import('@nestjs/common').INestApplication;
 declare function userExists(userName: string): Promise<boolean>;
 declare module '@nestjs/common' {
+  export interface ValidationError {
+    property: string;
+    constraints?: Record<string, string>;
+    children?: ValidationError[];
+  }
+  export class BadRequestException {
+    constructor(response?: string | string[] | object);
+  }
   export interface INestApplicationContext {
     select(module: abstract new (...args: any[]) => unknown): INestApplicationContext;
     get<TInput = any, TResult = TInput>(typeOrToken: (new (...args: any[]) => TInput) | Function | string | symbol): TResult;
@@ -38,14 +46,27 @@ declare module '@nestjs/common' {
       validatorPackage?: object;
       transformerPackage?: object;
       forbidUnknownValues?: boolean;
+      exceptionFactory?: (errors: ValidationError[]) => unknown;
     });
   }
 }
 declare module '@kken94/class-transformer' {
+  export enum TransformationType {
+    PLAIN_TO_CLASS,
+    CLASS_TO_PLAIN,
+    CLASS_TO_CLASS,
+  }
   export function plainToInstance<T>(cls: abstract new (...args: never[]) => T, plain: object): T;
   export function instanceToPlain(object: unknown): Record<string, unknown>;
+  export function Expose(options?: { name?: string; path?: string[] }): (target: any, context: any) => void;
   export function Type(typeFunction: () => abstract new (...args: any[]) => unknown): (target: any, context: any) => void;
-  export const defaultMetadataStorage: import('@kken94/class-validator/json-schema').ClassTransformerMetadataStorage;
+  export const defaultMetadataStorage: import('@kken94/class-validator/json-schema').ClassTransformerMetadataStorage & {
+    findPlainPlace(
+      target: abstract new (...args: never[]) => unknown,
+      propertyName: string,
+      transformationType: TransformationType,
+    ): { readonly path: readonly string[] } | undefined;
+  };
 }
 declare module 'typedi' {
   export const Container: { get<T>(type: new (...args: any[]) => T): T };

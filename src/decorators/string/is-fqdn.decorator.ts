@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isFqdnValidatorModule from 'validator/lib/isFQDN.js';
 import type * as ValidatorJS from 'validator';
@@ -33,10 +32,7 @@ export function IsFQDN(options?: ValidatorJS.IsFQDNOptions, validationOptions?: 
       constraints: [options],
       validator: {
         validate: (value): boolean => isFQDN(value, options),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a valid domain name',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a valid domain name',
       },
     },
     validationOptions,

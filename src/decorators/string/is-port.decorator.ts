@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isPortValidatorModule from 'validator/lib/isPort.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -29,7 +28,7 @@ export function IsPort(validationOptions?: ValidationOptions): MemberDecorator {
       name: IS_PORT,
       validator: {
         validate: (value): boolean => isPort(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a port', validationOptions),
+        defaultMessage: () => '$property must be a port',
       },
     },
     validationOptions,

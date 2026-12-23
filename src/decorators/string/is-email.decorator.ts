@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isEmailValidatorModule from 'validator/lib/isEmail.js';
 import type * as ValidatorJS from 'validator';
@@ -33,7 +32,7 @@ export function IsEmail(options?: ValidatorJS.IsEmailOptions, validationOptions?
       constraints: [options],
       validator: {
         validate: (value): boolean => isEmail(value, options),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an email', validationOptions),
+        defaultMessage: () => '$property must be an email',
       },
     },
     validationOptions,

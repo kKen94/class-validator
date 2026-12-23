@@ -47,7 +47,7 @@ describe('standard decorators', () => {
     expect(symbolMetadata).toBe(Symbol.for('Symbol.metadata'));
     const metadata = (Post as unknown as Record<symbol, object>)[symbolMetadata];
     expect(Object.getOwnPropertySymbols(metadata)).toEqual([
-      Symbol.for('@kken94/class-validator.decorator-entries.v1'),
+      Symbol.for('@kken94/class-validator.decorator-entries.v2'),
     ]);
   });
 

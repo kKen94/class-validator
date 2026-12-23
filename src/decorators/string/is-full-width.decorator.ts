@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isFullWidthValidatorModule from 'validator/lib/isFullWidth.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsFullWidth(validationOptions?: ValidationOptions): MemberDecora
       name: IS_FULL_WIDTH,
       validator: {
         validate: (value): boolean => isFullWidth(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must contain a full-width characters',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must contain a full-width characters',
       },
     },
     validationOptions,

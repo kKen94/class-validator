@@ -1,5 +1,6 @@
 import { Allow, IsDefined, IsOptional, IsString, Min, ValidateNested } from '../../src/decorators/index';
 import { ValidationError, ValidationTypes, validate, validateSync } from '../../src';
+import { errorsOf, failuresOf } from '../fixtures/failures';
 
 // Input copied onto an instance, as Object.assign(new Profile(), body) does, can carry these keys as own properties.
 const OBJECT_PROTOTYPE_KEYS = ['__proto__', 'constructor', 'hasOwnProperty', 'toString'];
@@ -150,6 +151,101 @@ describe('whitelist validation', () => {
 
     expect(validateSync(article, { whitelist: true, groups: ['update'] })).toEqual([]);
     expect(Object.keys(article)).toEqual([]);
+  });
+
+  describe('with @ValidateNested({ whitelist: false })', () => {
+    class Detail {
+      @IsString() code: unknown = 'a';
+    }
+    class Event {
+      @IsString() type: unknown = 'a';
+      @IsOptional() @ValidateNested() detail: unknown = Object.assign(new Detail(), { deep: 1 });
+    }
+    class Webhook {
+      @ValidateNested({ whitelist: false }) event: unknown = Object.assign(new Event(), { extra: 1 });
+      @ValidateNested({ whitelist: false, each: true }) events: unknown = [Object.assign(new Event(), { extra: 2 })];
+      @ValidateNested() strict: unknown = Object.assign(new Event(), { extra: 3 });
+    }
+    const strict = { whitelist: true, forbidNonWhitelisted: true };
+
+    it('keeps the unknown properties of that object, or of each item, and of no other one', async () => {
+      for (const run of [validateSync, validate]) {
+        const webhook = new Webhook();
+
+        expect(await run(webhook, { whitelist: true })).toEqual([]);
+        expect(webhook).toEqual({
+          event: { type: 'a', extra: 1, detail: { code: 'a' } },
+          events: [{ type: 'a', extra: 2, detail: { code: 'a' } }],
+          strict: { type: 'a', detail: { code: 'a' } },
+        });
+      }
+    });
+
+    it('reports none of them, and still those of the objects nested deeper', async () => {
+      expect(failuresOf(await errorsOf(() => new Webhook(), strict))).toEqual([
+        'event.detail.deep: whitelistValidation',
+        'events.0.detail.deep: whitelistValidation',
+        'strict.extra: whitelistValidation',
+        'strict.detail.deep: whitelistValidation',
+      ]);
+    });
+
+    it('validates the properties that the class knows as always', async () => {
+      const make = (): Webhook => Object.assign(new Webhook(), { event: Object.assign(new Event(), { type: 1 }) });
+
+      expect(failuresOf(await errorsOf(make, { whitelist: true }))).toEqual(['event.type: isString']);
+    });
+
+    it('is no way to turn the whitelist on', () => {
+      class Holder {
+        @ValidateNested({ whitelist: true }) event: unknown = Object.assign(new Event(), { extra: 1 });
+      }
+      const holder = new Holder();
+
+      expect(validateSync(holder)).toEqual([]);
+      expect(holder.event).toHaveProperty('extra', 1);
+      expect(validateSync(holder, { whitelist: true })).toEqual([]);
+      expect(holder.event).not.toHaveProperty('extra');
+    });
+
+    it('holds when one of the rules that apply says so', () => {
+      class Holder {
+        @ValidateNested({ groups: ['strict', 'both'] })
+        @ValidateNested({ groups: ['open', 'both'], whitelist: false })
+        event: unknown = Object.assign(new Event(), { extra: 1 });
+      }
+      const extraWith = (group: string): boolean => {
+        const holder = new Holder();
+        validateSync(holder, { whitelist: true, groups: [group] });
+        return 'extra' in (holder.event as object);
+      };
+
+      expect(extraWith('strict')).toBe(false);
+      expect(extraWith('open')).toBe(true);
+      expect(extraWith('both')).toBe(true);
+    });
+
+    it('is replaced with the decorator, by that of a subclass', () => {
+      class StrictWebhook extends Webhook {
+        @ValidateNested() override event: unknown = Object.assign(new Event(), { extra: 1 });
+      }
+      const webhook = new StrictWebhook();
+      validateSync(webhook, { whitelist: true });
+
+      expect(webhook.event).not.toHaveProperty('extra');
+      expect(webhook.events).toEqual([expect.objectContaining({ extra: 2 })]);
+    });
+
+    it('keeps everything of an object whose class has no rules, with forbidUnknownValues: false', () => {
+      class Holder {
+        @ValidateNested({ whitelist: false }) meta: unknown = { any: 1 };
+        @ValidateNested() strict: unknown = { any: 1 };
+      }
+      const holder = new Holder();
+
+      expect(validateSync(holder, { whitelist: true, forbidUnknownValues: false })).toEqual([]);
+      expect(holder).toEqual({ meta: { any: 1 }, strict: {} });
+    });
   });
 
   describe('with forbidUnknownValues: false', () => {

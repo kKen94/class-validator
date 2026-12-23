@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 
 /**
@@ -28,10 +27,7 @@ export function IsFirebasePushId(validationOptions?: ValidationOptions): MemberD
       name: IS_FIREBASE_PUSH_ID,
       validator: {
         validate: (value): boolean => isFirebasePushId(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a Firebase Push Id',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a Firebase Push Id',
       },
     },
     validationOptions,

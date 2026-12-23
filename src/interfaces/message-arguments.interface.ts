@@ -4,10 +4,11 @@ import type { ValidationArguments } from './validation-arguments.interface.js';
  * What a function of the `messages` option receives about a failure: the arguments of its rule, and what names the
  * rule and its default message.
  */
-export interface MessageArguments extends ValidationArguments {
+export interface MessageArguments<T extends object = object, C = unknown> extends ValidationArguments<T, C> {
   /**
-   * The key of the failure in `constraints`: the name of the rule, such as `isEmail`, `whitelistValidation`,
-   * `unknownValue`, `nestedValidation` or the name of a rule of `@ValidateObject()`.
+   * The key of the failure in `constraints`: the name of the rule, such as `isEmail` or the name of a rule of
+   * `@ValidateObject()`, or `whitelistValidation`, `unknownValue`, `nestedValidation`, `isArray` or `isObject` for a
+   * failure that the validation reports itself.
    */
   readonly rule: string;
 
@@ -16,9 +17,4 @@ export interface MessageArguments extends ValidationArguments {
    * the rule has none.
    */
   readonly defaultMessage: string;
-
-  /**
-   * Whether the rule checks each item of a collection, with the `each` option.
-   */
-  readonly each: boolean;
 }

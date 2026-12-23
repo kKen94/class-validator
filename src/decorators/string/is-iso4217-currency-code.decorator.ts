@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isISO4217ValidatorModule from 'validator/lib/isISO4217.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -29,10 +28,7 @@ export function IsISO4217CurrencyCode(validationOptions?: ValidationOptions): Me
       name: IS_ISO4217_CURRENCY_CODE,
       validator: {
         validate: (value): boolean => isISO4217CurrencyCode(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a valid ISO4217 currency code',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a valid ISO4217 currency code',
       },
     },
     validationOptions,

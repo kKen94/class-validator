@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isBase32ValidatorModule from 'validator/lib/isBase32.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,7 +30,7 @@ export function IsBase32(validationOptions?: ValidationOptions): MemberDecorator
       name: IS_BASE32,
       validator: {
         validate: (value): boolean => isBase32(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be base32 encoded', validationOptions),
+        defaultMessage: () => '$property must be base32 encoded',
       },
     },
     validationOptions,

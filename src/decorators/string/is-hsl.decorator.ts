@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isHSLValidatorModule from 'validator/lib/isHSL.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -33,7 +32,7 @@ export function IsHSL(validationOptions?: ValidationOptions): MemberDecorator {
       name: IS_HSL,
       validator: {
         validate: (value): boolean => isHSL(value),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be a HSL color', validationOptions),
+        defaultMessage: () => '$property must be a HSL color',
       },
     },
     validationOptions,

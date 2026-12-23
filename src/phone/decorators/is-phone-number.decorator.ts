@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../../decorators/common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import type { CountryCode } from 'libphonenumber-js/max';
 // The max metadata is the full metadata of Google's libphonenumber. The min metadata accepts many numbers that the
@@ -57,10 +56,7 @@ export function IsPhoneNumber(region?: CountryCode, validationOptions?: Validati
       constraints: [region],
       validator: {
         validate: (value): boolean => isPhoneNumber(value, region),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a valid phone number',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a valid phone number',
       },
     },
     validationOptions,

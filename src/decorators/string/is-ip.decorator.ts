@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isIPValidatorModule from 'validator/lib/isIP.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -38,7 +37,7 @@ export function IsIP(version?: IsIpVersion, validationOptions?: ValidationOption
       constraints: [version],
       validator: {
         validate: (value): boolean => isIP(value, version),
-        defaultMessage: buildMessage(eachPrefix => eachPrefix + '$property must be an ip address', validationOptions),
+        defaultMessage: () => '$property must be an ip address',
       },
     },
     validationOptions,

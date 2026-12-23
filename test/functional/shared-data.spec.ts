@@ -18,8 +18,8 @@ import type { SharedData } from '../../src/metadata/shared-data';
 // The rules that class-validator shares with its other copies in one process, such as its ESM and its CommonJS build
 // or a second install, as the README documents them: plain data under a registered symbol of the global object, which
 // each copy reads and changes with code of its own.
-const KEY = Symbol.for('@kken94/class-validator.metadata-storage.v1');
-const CONTAINER_KEY = Symbol.for('@kken94/class-validator.container.v1');
+const KEY = Symbol.for('@kken94/class-validator.metadata-storage.v2');
+const CONTAINER_KEY = Symbol.for('@kken94/class-validator.container.v2');
 
 type Api = typeof api;
 
@@ -55,12 +55,12 @@ function constraintsOf(errors: ValidationError[]): unknown[] {
 }
 
 describe('shared data', () => {
-  it('is a plain object of version 1 on the global object, which holds the rules, not the storage', () => {
+  it('is a plain object of version 2 on the global object, which holds the rules, not the storage', () => {
     const data = sharedData();
 
     expect(Object.getPrototypeOf(data)).toBe(Object.prototype);
     expect(data).not.toBe(getMetadataStorage());
-    expect(data.version).toBe(1);
+    expect(data.version).toBe(2);
     expect(data.validations).toBeInstanceOf(Map);
     expect(data.constraints).toBeInstanceOf(Map);
     expect(data.imported).toBeInstanceOf(WeakSet);
@@ -151,7 +151,7 @@ describe('shared data', () => {
     expect(sharedData().validations.has(Draft)).toBe(false);
   });
 
-  it('uses the rules that another copy left, laid out with its rules only, and adds to them', async () => {
+  it('uses the rules that another copy left, and adds to them', async () => {
     class Album {
       title: unknown = 1;
       cover: unknown = 2;
@@ -170,10 +170,17 @@ describe('shared data', () => {
       groups: [],
       each: false,
     };
-    const older = { version: 1, validations: new Map([[Album, [title]]]), constraints: new Map<never, never>() };
+    const left: SharedData = {
+      version: 2,
+      validations: new Map([[Album, [title]]]),
+      constraints: new Map(),
+      imported: new WeakSet(),
+      places: new WeakMap(),
+      lastPlace: 0,
+    };
 
     const copy = await loadCopy();
-    withGlobalValue(KEY, older, () => {
+    withGlobalValue(KEY, left, () => {
       expect(constraintsOf(copy.validateSync(new Album()))).toEqual([{ isText: 'title is not text' }]);
 
       copy.registerDecorator({
@@ -184,34 +191,43 @@ describe('shared data', () => {
         options: { message },
       });
 
-      expect(Reflect.get(globalThis, KEY)).toBe(older);
-      expect(older.validations.get(Album)?.map(rule => rule.propertyName)).toEqual(['title', 'cover']);
+      expect(Reflect.get(globalThis, KEY)).toBe(left);
+      expect(left.validations.get(Album)?.map(rule => rule.propertyName)).toEqual(['title', 'cover']);
       expect(constraintsOf(validateSync(new Album()))).toEqual([
         { isText: 'title is not text' },
         { isText: 'cover is not text' },
       ]);
-      // The copies add the fields they need and that the data lacks.
-      expect(older).toMatchObject({ imported: expect.any(WeakSet), places: expect.any(WeakMap), lastPlace: 0 });
     });
   });
 
+  const complete = {
+    version: 2,
+    validations: new Map(),
+    constraints: new Map(),
+    imported: new WeakSet(),
+    places: new WeakMap(),
+    lastPlace: 0,
+  };
+
   it.each([
-    ['a later version', { version: 2, validations: new Map(), constraints: new Map() }],
-    ['a missing map', { version: 1, validations: new Map() }],
-    ['maps that are not maps', { version: 1, validations: {}, constraints: {} }],
-    ['a field of another type', { version: 1, validations: new Map(), constraints: new Map(), imported: [] }],
+    ['another version', { ...complete, version: 3 }],
+    ['rules that are not a map', { ...complete, validations: {} }],
+    ['constraint classes that are not a map', { ...complete, constraints: {} }],
+    ['a field of another type', { ...complete, imported: [] }],
+    ['places of another type', { ...complete, places: new Map() }],
+    ['a missing field', { ...complete, lastPlace: undefined }],
     ['a value that is not an object', 'storage'],
   ])('refuses to use %s, and leaves it as it is', (_name, value) => {
-    const fields = typeof value === 'object' ? Object.keys(value) : [];
+    const copy = typeof value === 'object' ? { ...value } : value;
     withGlobalValue(KEY, value, () => {
       expect(() => getMetadataStorage().getTargets()).toThrow(
         new TypeError(
-          'The global object holds a value under Symbol(@kken94/class-validator.metadata-storage.v1) that this copy ' +
+          'The global object holds a value under Symbol(@kken94/class-validator.metadata-storage.v2) that this copy ' +
             'of class-validator cannot read: load copies of one major version only.',
         ),
       );
       expect(Reflect.get(globalThis, KEY)).toBe(value);
-      expect(typeof value === 'object' ? Object.keys(value) : []).toEqual(fields);
+      expect(value).toEqual(copy);
     });
   });
 });

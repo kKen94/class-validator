@@ -1,7 +1,7 @@
 import { IsString, ValidateNested, validateSync } from '../../../src';
 import { JSONSchema, targetConstructorToSchema, validationMetadatasToSchemas } from '../../../src/json-schema';
 
-const SCHEMAS = Symbol.for('@kken94/class-validator.json-schema.v1');
+const SCHEMAS = Symbol.for('@kken94/class-validator.json-schema.v2');
 
 describe('JSON Schema with standard decorators', () => {
   it('keeps the schemas of @JSONSchema in the decorator metadata of each class', () => {
@@ -34,14 +34,17 @@ describe('JSON Schema with standard decorators', () => {
     });
   });
 
-  it('describes a nested value without @Type as any value, since no declared type is recorded', () => {
+  it('describes a nested value without @Type as any object, since no declared type is recorded', () => {
     class User {
       @IsString() name: string;
     }
     class Post {
       @ValidateNested() user: User;
     }
-    expect(targetConstructorToSchema(Post).properties).toEqual({ user: {} });
+    expect(targetConstructorToSchema(Post)).toMatchObject({
+      properties: { user: { type: 'object' } },
+      required: ['user'],
+    });
   });
 
   it('describes without the classes option only the classes looked up so far', () => {

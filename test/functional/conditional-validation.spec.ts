@@ -1,14 +1,19 @@
 import {
+  AllowIf,
   IsNotEmpty,
+  IsNumber,
   ValidateIf,
   IsOptional,
   Equals,
   IsNullable,
   IsUndefinable,
   IsString,
+  MinLength,
+  ValidateNested,
   ValidatePromise,
 } from '../../src/decorators/index';
 import { validate, validateSync } from '../../src';
+import type { ValidationArguments } from '../../src';
 
 describe('conditional validation', () => {
   it("shouldn't validate a property when the condition is false", () => {
@@ -124,6 +129,113 @@ describe('conditional validation', () => {
     const resolved = Object.assign(new Pending(), { phone: Promise.resolve(1), email: Promise.resolve(2) });
     expect((await validate(resolved)).map(error => error.property)).toEqual(['phone', 'email']);
   });
+});
+
+describe('the arguments of a condition', () => {
+  it('are those of the rule that it is on, for the object and the value that it receives', () => {
+    const received: [source: string, object: object, value: unknown, args: ValidationArguments][] = [];
+    const receive =
+      (source: string, answer: boolean) =>
+      (object: object, value: unknown, args: ValidationArguments): boolean => {
+        received.push([source, object, value, args]);
+        return answer;
+      };
+    const holds = receive('@ValidateIf()', true);
+    class Line {
+      @ValidateIf(holds)
+      @MinLength(5, { validateIf: receive('validateIf', false) })
+      code = 'abc';
+
+      @AllowIf(receive('@AllowIf()', true)) note = 'x';
+    }
+    class Order {
+      @ValidateNested() line = new Line();
+    }
+    const order = new Order();
+    const context = { tenant: 'acme' };
+
+    expect(validateSync(order, { context })).toEqual([]);
+    const place = { targetName: 'Line', object: order.line, key: undefined, root: order, context };
+    expect(received).toEqual([
+      ['@ValidateIf()', order.line, 'abc', { ...place, property: 'code', value: 'abc', constraints: [holds] }],
+      ['validateIf', order.line, 'abc', { ...place, property: 'code', value: 'abc', constraints: [5] }],
+      ['@AllowIf()', order.line, 'x', { ...place, property: 'note', value: 'x', constraints: [expect.any(Function)] }],
+    ]);
+  });
+
+  it('let a condition read the object above its own', () => {
+    class Line {
+      @ValidateIf((_line, _value, { root }) => (root as Order).kind === 'physical')
+      @IsNumber()
+      weight: unknown;
+    }
+    class Order {
+      @ValidateNested({ each: true }) lines = [new Line()];
+      constructor(readonly kind: string) {}
+    }
+
+    expect(validateSync(new Order('digital'))).toEqual([]);
+    expect(validateSync(new Order('physical')).map(error => error.property)).toEqual(['lines']);
+  });
+});
+
+describe('a condition that returns a promise', () => {
+  // The types refuse it, and JavaScript does not: a promise is true whatever it resolves to.
+  const promising = (() => Promise.reject(new Error('never awaited'))) as unknown as () => boolean;
+
+  class WithValidateIf {
+    @ValidateIf(promising) @IsString() name: unknown = 'x';
+  }
+  class WithOption {
+    @IsString({ validateIf: promising }) name: unknown = 'x';
+  }
+  class WithOptionOfItems {
+    @IsString({ each: true, validateIf: promising }) name: unknown = ['x'];
+  }
+  class WithItems {
+    @ValidateIf(promising, { each: true }) @IsString({ each: true }) name: unknown = ['x'];
+  }
+  class WithAllowIf {
+    @AllowIf(promising) @IsString() name: unknown = 'x';
+  }
+
+  it.each([
+    ['@ValidateIf()', WithValidateIf],
+    ['the validateIf option', WithOption],
+    ['the validateIf option', WithOptionOfItems],
+    ['@ValidateIf()', WithItems],
+    ['@AllowIf()', WithAllowIf],
+  ])('is a mistake that names %s and the property', async (source, Dto) => {
+    const error = new TypeError(
+      `The condition of ${source} on ${Dto.name}.name returned a promise: it must return a boolean.`,
+    );
+
+    expect(() => validateSync(new Dto())).toThrow(error);
+    await expect(validate(new Dto())).rejects.toThrow(error);
+    expect(() => validateSync(new Dto(), { whitelist: true })).toThrow(error);
+  });
+
+  it('is a mistake for any object with a then method', () => {
+    class Post {
+      @ValidateIf((() => ({ then: () => undefined })) as unknown as () => boolean) @IsString() name: unknown = 'x';
+    }
+
+    expect(() => validateSync(new Post())).toThrow(TypeError);
+  });
+});
+
+it('a condition that throws makes the validation throw, or reject', async () => {
+  const failure = new Error('no user');
+  class Post {
+    @ValidateIf(() => {
+      throw failure;
+    })
+    @IsString()
+    title: unknown = 'x';
+  }
+
+  expect(() => validateSync(new Post())).toThrow(failure);
+  await expect(validate(new Post())).rejects.toBe(failure);
 });
 
 describe('@IsNullable and @IsUndefinable', () => {

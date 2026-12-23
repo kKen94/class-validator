@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isBICValidatorModule from 'validator/lib/isBIC.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsBIC(validationOptions?: ValidationOptions): MemberDecorator {
       name: IS_BIC,
       validator: {
         validate: (value): boolean => isBIC(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a BIC or SWIFT code',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a BIC or SWIFT code',
       },
     },
     validationOptions,

@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isISO31661Alpha2ValidatorModule from 'validator/lib/isISO31661Alpha2.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -29,10 +28,7 @@ export function IsISO31661Alpha2(validationOptions?: ValidationOptions): MemberD
       name: IS_ISO31661_ALPHA_2,
       validator: {
         validate: (value): boolean => isISO31661Alpha2(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a valid ISO31661 Alpha2 code',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a valid ISO31661 Alpha2 code',
       },
     },
     validationOptions,

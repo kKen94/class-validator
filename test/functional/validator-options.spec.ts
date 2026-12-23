@@ -150,7 +150,7 @@ describe('unknown values', () => {
 
   it('writes nothing to the console when no class has rules', () => {
     // A storage without rules, as when validation runs before any decorated class is loaded.
-    const key = Symbol.for('@kken94/class-validator.metadata-storage.v1');
+    const key = Symbol.for('@kken94/class-validator.metadata-storage.v2');
     const scope = globalThis as unknown as Record<symbol, unknown>;
     const storage = scope[key];
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -207,6 +207,16 @@ describe('validationError options', () => {
     expect(address?.target).toBe(order);
     expect(address?.children?.[0]?.target).toBe(order.address);
     expect(customer?.children?.[0]?.target).toBe(order.customer);
+  });
+
+  it('puts no target in the error of an unknown value that is no object', () => {
+    for (const value of [null, undefined, 'text', 7] as unknown as object[]) {
+      const [error] = validateSync(value, { validationError: { target: true } });
+
+      expect(error?.constraints).toEqual(UNKNOWN_VALUE);
+      expect(error).not.toHaveProperty('target');
+      expect(error).not.toHaveProperty('value');
+    }
   });
 
   it('leaves the values out of the errors with value: false', () => {

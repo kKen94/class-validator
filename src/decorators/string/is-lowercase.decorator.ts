@@ -1,6 +1,5 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { buildMessage } from '../common/validate-by.decorator.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isLowercaseValidatorModule from 'validator/lib/isLowercase.js';
 import { fromModule } from '../../utils/from-module.util.js';
@@ -31,10 +30,7 @@ export function IsLowercase(validationOptions?: ValidationOptions): MemberDecora
       name: IS_LOWERCASE,
       validator: {
         validate: (value): boolean => isLowercase(value),
-        defaultMessage: buildMessage(
-          eachPrefix => eachPrefix + '$property must be a lowercase string',
-          validationOptions,
-        ),
+        defaultMessage: () => '$property must be a lowercase string',
       },
     },
     validationOptions,
