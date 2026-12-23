@@ -7,7 +7,11 @@ export type {
   MemberDecorator,
   ObjectDecorator,
 } from './interfaces/decorator-signatures.interface.js';
-export type { ValidationCondition, ValidationOptions } from './interfaces/validation-options.interface.js';
+export type {
+  MessageFunction,
+  ValidationCondition,
+  ValidationOptions,
+} from './interfaces/validation-options.interface.js';
 export type { ConstraintMetadata } from './metadata/constraint-metadata.js';
 export { getMetadataStorage } from './metadata/metadata-storage.js';
 export type { MetadataStorage } from './metadata/metadata-storage.js';
@@ -26,4 +30,4 @@ export { ValidationFailedError } from './validation/validation-failed-error.js';
 export { ValidationDepthExceededError } from './validation/validation-depth-exceeded-error.js';
 export { VALIDATE_OBJECT, ValidationTypes } from './constants/validation-types.constant.js';
 export type { ValidatorConstraintInterface } from './interfaces/validator-constraint.interface.js';
-export type { ValidatorOptions } from './interfaces/validator-options.interface.js';
+export type { MessagesFunction, ValidatorOptions } from './interfaces/validator-options.interface.js';

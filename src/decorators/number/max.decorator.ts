@@ -1,7 +1,7 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
-import { isNumeric } from '../../utils/numeric.util.js';
+import { checkLimit, isNumeric } from '../../utils/numeric.util.js';
 
 /**
  * The name of the rule of `@Max()`: the key of its failures in `ValidationError.constraints`.
@@ -20,6 +20,7 @@ export function max(num: unknown, max: number | bigint): boolean {
  * Checks if the value is a number less than or equal to the allowed maximum value. Either can be a `bigint`.
  */
 export function Max(maxValue: number | bigint, validationOptions?: ValidationOptions): MemberDecorator {
+  checkLimit('@Max()', maxValue);
   return namedValidateBy(
     '@Max()',
     {

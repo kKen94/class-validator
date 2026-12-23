@@ -3,6 +3,8 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isNumericValidatorModule from 'validator/lib/isNumeric.js';
 import { fromModule } from '../../utils/from-module.util.js';
+import { checkLocale } from '../../utils/locale.util.js';
+import { isDecimal } from './is-decimal.decorator.js';
 import type { DecimalLocale } from './is-decimal.decorator.js';
 
 /**
@@ -47,6 +49,9 @@ export function IsNumberString(
   options?: IsNumberStringOptions,
   validationOptions?: ValidationOptions,
 ): MemberDecorator {
+  const locale = options?.locale;
+  // validator.js does not throw for a locale without a decimal separator: with it, 1n5 is a number.
+  if (locale !== undefined) checkLocale('@IsNumberString()', locale, () => isDecimal('', { locale }));
   return namedValidateBy(
     '@IsNumberString()',
     {

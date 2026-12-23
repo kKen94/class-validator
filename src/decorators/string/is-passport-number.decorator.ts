@@ -16,7 +16,8 @@ export const IS_PASSPORT_NUMBER = 'isPassportNumber';
  * If given value is not a string, then it returns false.
  */
 export function isPassportNumber(value: unknown, countryCode: string): boolean {
-  return typeof value === 'string' && isPassportNumberValidator(value, countryCode);
+  // validator.js throws for the code of a country that it knows in lower case.
+  return typeof value === 'string' && isPassportNumberValidator(value, countryCode.toUpperCase());
 }
 
 /**

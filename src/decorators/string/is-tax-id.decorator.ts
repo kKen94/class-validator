@@ -3,6 +3,7 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isTaxIDValidatorModule from 'validator/lib/isTaxID.js';
 import { fromModule } from '../../utils/from-module.util.js';
+import { checkLocale } from '../../utils/locale.util.js';
 
 const isTaxIDValidator = /* @__PURE__ */ fromModule(isTaxIDValidatorModule);
 
@@ -33,6 +34,7 @@ export function isTaxId(value: unknown, locale?: string): boolean {
  * lv-LV, mt-MT, nl-NL, pl-PL, pt-BR, pt-PT, ro-RO, sk-SK, sl-SI, sv-SE.
  */
 export function IsTaxId(locale?: string, validationOptions?: ValidationOptions): MemberDecorator {
+  checkLocale('@IsTaxId()', locale, () => isTaxId('', locale));
   return namedValidateBy(
     '@IsTaxId()',
     {

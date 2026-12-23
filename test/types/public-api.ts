@@ -1,5 +1,7 @@
 // The types of the public API.
 import {
+  IsString,
+  ValidateObject,
   IsMACAddress,
   Validate,
   ValidationDepthExceededError,
@@ -200,13 +202,25 @@ class IsShortText implements ValidatorConstraintInterface {
 Validate(IsShortText);
 
 // The messages option receives the failure, with the key of its rule, and gives a template or the default.
-export const messagesOption: Equal<
-  ValidatorOptions['messages'],
-  ((failure: MessageArguments) => string | undefined) | undefined
-> = true;
+expectType<MessageArguments>({} as Parameters<NonNullable<ValidatorOptions['messages']>>[0]);
+export const messagesResult: Equal<ReturnType<NonNullable<ValidatorOptions['messages']>>, string | undefined> = true;
 export const ruleOfFailure: Equal<MessageArguments['rule'], string> = true;
 declare const failedBooking: MessageArguments<Booking, { language: string }>;
 expectType<ValidationArguments<Booking, { language: string }>>(failedBooking);
+
+// A message function may declare the types of the object and of the context, as a condition may.
+type Request = { language: string };
+IsString({ message: (args: ValidationArguments<Booking, Request>) => args.context.language });
+IsString({ message: args => expectType<unknown>(args.context) ?? args.property });
+ValidateObject(
+  { validate: () => true },
+  { message: (args: ValidationArguments<Booking, Request>) => args.context.language },
+);
+export const typedMessages: ValidatorOptions = {
+  messages: (failure: MessageArguments<Booking, Request>) => `${failure.context.language}: ${failure.rule}`,
+};
+// @ts-expect-error: a message is a string.
+IsString({ message: () => 5 });
 // @ts-expect-error: whether the value is an item shows in the key.
 export const eachOfFailure: unknown = failedBooking.each;
 // The arguments of a rule carry the object given to the validation.

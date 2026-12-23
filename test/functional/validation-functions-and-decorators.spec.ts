@@ -231,7 +231,8 @@ import { IsPhoneNumber } from '../../src/phone';
 import { ValidatorOptions } from '../../src/interfaces/validator-options.interface';
 import { constraintToString } from '../../src/utils/validation.util';
 import * as ValidatorJS from 'validator';
-import { getMetadataStorage, validate, validateSync } from '../../src';
+import * as api from '../../src';
+import { AllowIf, getMetadataStorage, validate, validateSync, ValidateIf } from '../../src';
 import type { MemberDecorator } from '../../src';
 
 /** The character of a code point, written by its number so that this file holds no invisible character. */
@@ -6185,6 +6186,70 @@ describe('the options of the decorators', () => {
     expect(() => IsRgbColor(false as any)).toThrow(
       new TypeError('@IsRgbColor() takes options, such as { includePercentValues: false }.'),
     );
+    expect(() => isRgbColor('rgb(5,5,5)', false as any)).toThrow(
+      new TypeError('isRgbColor() takes options, such as { includePercentValues: false }.'),
+    );
+  });
+
+  it.each<[string, (options: any) => unknown]>([
+    ['@IsHexColor()', options => IsHexColor(options)],
+    ['@IsJSON()', options => IsJSON(options)],
+    ['@IsBase32()', options => IsBase32(options)],
+    ['@IsCreditCard()', options => IsCreditCard(options)],
+    ['@IsRgbColor()', options => IsRgbColor(options)],
+    ['@IsAlpha()', options => IsAlpha('it-IT', options)],
+    ['@IsAlphanumeric()', options => IsAlphanumeric('it-IT', options)],
+  ])('must not be the validation options for %s, which would lose them', (decorator, make) => {
+    for (const option of ['message', 'each', 'groups', 'always', 'context', 'validateIf']) {
+      expect(() => make({ [option]: undefined })).toThrow(
+        new TypeError(`${decorator} takes the ${option} option in its last argument, after the options of the check.`),
+      );
+    }
+    expect(() => make({})).not.toThrow();
+  });
+
+  it.each<[string, string | undefined, (locale: any) => unknown]>([
+    ['@IsVAT()', 'XX', IsVAT],
+    ['@IsVAT()', undefined, IsVAT],
+    ['@IsTaxId()', 'zz', IsTaxId],
+    ['@IsAlpha()', 'es-AR', IsAlpha],
+    ['@IsAlphanumeric()', 'es-AR', IsAlphanumeric],
+    ['@IsPostalCode()', 'ZZ', IsPostalCode],
+    ['@IsIdentityCard()', 'ZZ', IsIdentityCard],
+    ['@IsMobilePhone()', 'xx-XX', IsMobilePhone],
+    ['@IsMobilePhone()', 'xx-XX', locale => IsMobilePhone(['it-IT', locale])],
+    ['@IsDecimal()', 'xx-XX', locale => IsDecimal({ locale })],
+    ['@IsNumberString()', 'es-AR', locale => IsNumberString({ locale })],
+  ])('must be a locale or a country that validator.js knows for %s, not %s', (decorator, locale, make) => {
+    const given = locale === undefined ? 'undefined' : `'${locale}'`;
+    expect(() => make(locale)).toThrow(
+      new TypeError(`${decorator} takes a locale or a country that validator.js knows, not ${given}.`),
+    );
+  });
+
+  it.each<[string, unknown, string]>([
+    ['undefined', undefined, 'undefined'],
+    ['null', null, 'null'],
+    ['a function', () => 5, 'function'],
+  ])('must be a number or a bigint for the limits, not %s', (_name, limit, kind) => {
+    for (const [name, decorator] of Object.entries({ Min, Max })) {
+      expect(() => decorator(limit as number)).toThrow(
+        new TypeError(`@${name}() takes a number or a bigint, not ${kind}.`),
+      );
+    }
+  });
+
+  it('must be a function for the conditions, which a cycle of imports can leave undefined', () => {
+    for (const [name, decorator] of Object.entries({ ValidateIf, AllowIf })) {
+      expect(() => decorator(undefined as any)).toThrow(
+        new TypeError(`@${name}() takes a function that returns a boolean, not undefined.`),
+      );
+    }
+  });
+
+  it('may be in lower case for the country of isPassportNumber', () => {
+    expect(isPassportNumber('YA1234567', 'it')).toBe(true);
+    expect(isPassportNumber('1', 'it')).toBe(false);
   });
 
   it('must name a locale at least for IsMobilePhone, whose empty list no number could match', () => {
@@ -6192,6 +6257,41 @@ describe('the options of the decorators', () => {
       new TypeError('@IsMobilePhone() takes a locale, or a list of at least one.'),
     );
     expect(isMobilePhone('3471234567', [])).toBe(false);
+  });
+});
+
+describe('a string with half a surrogate pair, which JSON can carry', () => {
+  /** What the functions that need more than the value receive. */
+  const others: Record<string, unknown[]> = {
+    isByteLength: [1, 20],
+    isDivisibleBy: [1],
+    isEnum: [{}],
+    isIn: [[]],
+    isInstance: [Object],
+    isLength: [1],
+    isNotIn: [[]],
+    isPassportNumber: ['IT'],
+    isVAT: ['IT'],
+  };
+  const checks = Object.entries(api).filter(
+    (entry): entry is [keyof typeof api, (...args: any[]) => boolean] =>
+      /^is[A-Z]/.test(entry[0]) && typeof entry[1] === 'function',
+  );
+
+  it('gets an answer from every check, never an error', () => {
+    expect(checks.length).toBeGreaterThan(80);
+    for (const [name, check] of checks) {
+      for (const value of ['\ud800', 'a\udc00', '\ud800@a.it', 'mailto:\ud800@a.it']) {
+        expect([name, value, typeof check(value, ...(others[name] ?? []))]).toEqual([name, value, 'boolean']);
+      }
+    }
+  });
+
+  it('is no email, and has the 3 bytes of U+FFFD in place of the half', () => {
+    expect(isEmail('\ud800@a.it')).toBe(false);
+    expect(isMailtoURI('mailto:\ud800@a.it')).toBe(false);
+    expect(isByteLength('a\ud800', 4, 4)).toBe(true);
+    expect(isByteLength('\ud83d\ude00', 4, 4)).toBe(true);
   });
 });
 

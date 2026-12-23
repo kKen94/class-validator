@@ -84,6 +84,28 @@ export function propertyDecorator(
   return decorate;
 }
 
+/** Throws unless a decorator was given a function as its condition, which a cycle of imports can leave undefined. */
+export function checkCondition(decorator: string, condition: unknown): void {
+  if (typeof condition !== 'function') {
+    throw new TypeError(`${decorator} takes a function that returns a boolean, not ${String(condition)}.`);
+  }
+}
+
+/** The names of the options that every rule has. */
+const VALIDATION_OPTIONS = ['message', 'each', 'groups', 'always', 'context', 'validateIf'];
+
+/**
+ * Throws when a decorator got its validation options in the place of the options of its check. TypeScript refuses them
+ * there; in JavaScript the rule would lose them, and with its groups apply to every validation.
+ */
+export function checkOptions(decorator: string, options: object | undefined): void {
+  const misplaced = VALIDATION_OPTIONS.find(name => options !== undefined && name in options);
+  if (misplaced === undefined) return;
+  throw new TypeError(
+    `${decorator} takes the ${misplaced} option in its last argument, after the options of the check.`,
+  );
+}
+
 /**
  * ValidateBy for the decorators of this package: the errors of a misplaced one name it as it is written, such as
  * `@IsString()`, and its rule says that its validator is built in.

@@ -1,6 +1,6 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { namedValidateBy } from '../../utils/decorator.util.js';
+import { checkOptions, namedValidateBy } from '../../utils/decorator.util.js';
 import * as isCreditCardValidatorModule from 'validator/lib/isCreditCard.js';
 import { fromModule } from '../../utils/from-module.util.js';
 
@@ -36,6 +36,7 @@ export function isCreditCard(value: unknown, options?: IsCreditCardOptions): boo
  * If given value is not a string, then it returns false.
  */
 export function IsCreditCard(options?: IsCreditCardOptions, validationOptions?: ValidationOptions): MemberDecorator {
+  checkOptions('@IsCreditCard()', options);
   return namedValidateBy(
     '@IsCreditCard()',
     {

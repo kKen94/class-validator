@@ -1,7 +1,7 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
-import { isNumeric } from '../../utils/numeric.util.js';
+import { checkLimit, isNumeric } from '../../utils/numeric.util.js';
 
 /**
  * The name of the rule of `@Min()`: the key of its failures in `ValidationError.constraints`.
@@ -20,6 +20,7 @@ export function min(num: unknown, min: number | bigint): boolean {
  * Checks if the value is a number greater than or equal to the allowed minimum value. Either can be a `bigint`.
  */
 export function Min(minValue: number | bigint, validationOptions?: ValidationOptions): MemberDecorator {
+  checkLimit('@Min()', minValue);
   return namedValidateBy(
     '@Min()',
     {

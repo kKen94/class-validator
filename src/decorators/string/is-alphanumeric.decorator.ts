@@ -1,8 +1,9 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { namedValidateBy } from '../../utils/decorator.util.js';
+import { checkOptions, namedValidateBy } from '../../utils/decorator.util.js';
 import * as isAlphanumericValidatorModule from 'validator/lib/isAlphanumeric.js';
 import { fromModule } from '../../utils/from-module.util.js';
+import { checkLocale } from '../../utils/locale.util.js';
 import type { AlphaLocale } from './is-alpha.decorator.js';
 
 /**
@@ -54,6 +55,8 @@ export function IsAlphanumeric(
   options?: IsAlphanumericOptions,
   validationOptions?: ValidationOptions,
 ): MemberDecorator {
+  checkLocale('@IsAlphanumeric()', locale, () => isAlphanumeric('', locale));
+  checkOptions('@IsAlphanumeric()', options);
   return namedValidateBy(
     '@IsAlphanumeric()',
     {

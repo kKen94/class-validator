@@ -14,6 +14,16 @@ export type ValidationCondition = {
 }['condition'];
 
 /**
+ * A message function: it receives the arguments that a validator would, and returns a template. It may declare the types
+ * of the object and of the context, as in `(args: ValidationArguments<Task, RequestContext>) => args.context.language`,
+ * since the type is that of a method, as the one of a {@link ValidationCondition}.
+ */
+export type MessageFunction = {
+  /** Returns the message, which can hold tokens such as `$property`. */
+  message(args: ValidationArguments): string;
+}['message'];
+
+/**
  * Options used to pass to validation decorators.
  */
 export interface ValidationOptions {
@@ -28,7 +38,7 @@ export interface ValidationOptions {
    * Error message to be used on validation fail.
    * Message can be either string or a function that returns a string.
    */
-  message?: string | ((validationArguments: ValidationArguments) => string);
+  message?: string | MessageFunction;
 
   /**
    * Validation groups used for this validation.

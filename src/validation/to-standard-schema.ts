@@ -1,6 +1,7 @@
 import type { AbstractClass } from '../interfaces/class-constructor.type.js';
 import type { StandardSchemaV1 } from '../interfaces/standard-schema.type.js';
 import type { ValidatorOptions } from '../interfaces/validator-options.interface.js';
+import { checkClass } from '../utils/check-class.util.js';
 import { isPromise } from '../utils/index.js';
 import { segmentOf } from './error-segments.js';
 import { validateEagerly } from './validate.js';
@@ -106,6 +107,7 @@ export function toStandardSchema<T extends object>(
   cls: AbstractClass<T>,
   options: StandardSchemaOptions<T> = {},
 ): StandardSchemaV1<unknown, T> {
+  checkClass('toStandardSchema', cls);
   const { transform, validator } = options;
   const name = cls.name || 'the class';
 

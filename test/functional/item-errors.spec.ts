@@ -152,7 +152,7 @@ describe('the errors of the items of a collection', () => {
     ]);
   });
 
-  it('keep the order of the items, whatever rule ends first', async () => {
+  it('keep the order of the items and of their rules, whatever rule ends first', async () => {
     const waits: MemberDecorator = ValidateBy(
       {
         name: 'waits',
@@ -172,12 +172,12 @@ describe('the errors of the items of a collection', () => {
     }
 
     expect(failuresOf(await validate(new List()))).toEqual([
-      'items.0: isIn',
       'items.0: waits',
+      'items.0: isIn',
       'items.1: waits',
       'items.2: waits',
-      'items.3: isIn',
       'items.3: waits',
+      'items.3: isIn',
       'last: isString',
     ]);
   });

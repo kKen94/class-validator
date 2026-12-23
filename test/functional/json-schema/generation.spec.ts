@@ -488,6 +488,16 @@ describe('@JSONSchema', () => {
   });
 });
 
+it('takes classes, which a cycle of imports can leave undefined', () => {
+  const missing = undefined as unknown as new () => object;
+  expect(() => targetConstructorToSchema(missing)).toThrow(
+    new TypeError('targetConstructorToSchema() takes a class, not undefined.'),
+  );
+  expect(() => validationMetadatasToSchemas({ classes: [missing] })).toThrow(
+    new TypeError('validationMetadatasToSchemas() takes a class, not undefined.'),
+  );
+});
+
 describe('inherited rules', () => {
   @JSONSchema({
     description: 'Contains email, password and phone',
@@ -568,16 +578,17 @@ describe('inherited rules', () => {
       type: 'object',
       title: 'User object',
       properties: PERSON_PROPERTIES,
-      required: ['password', 'name', 'welcome'],
+      required: ['password', 'phone', 'name', 'welcome'],
     });
     expect(Object.keys(schemas.Person?.properties ?? {})).toEqual(['email', 'password', 'phone', 'name', 'welcome']);
   });
 
-  it('applies the inherited @IsDefined() with skipMissingProperties, unless an @IsOptional() applies too', () => {
+  it('applies the inherited @IsDefined() with skipMissingProperties', () => {
     const schemas = validationMetadatasToSchemas({ classes: [BaseContent, Person], skipMissingProperties: true });
 
     expect(schemas.BaseContent?.required).toEqual(['phone']);
-    expect(schemas.Person?.required).toEqual(['password']);
+    // Its phone is optional, but a new instance has one that fails the rules.
+    expect(schemas.Person?.required).toEqual(['password', 'phone']);
   });
 
   it('lists the properties from the root of the hierarchy down', () => {
@@ -599,7 +610,7 @@ describe('inherited rules', () => {
       $schema: DIALECT,
       type: 'object',
       properties: PERSON_PROPERTIES,
-      required: ['password', 'name', 'welcome'],
+      required: ['password', 'phone', 'name', 'welcome'],
     });
   });
 });

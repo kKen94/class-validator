@@ -1,7 +1,8 @@
 import type { AbstractClass } from '../interfaces/class-constructor.type.js';
 import type { FieldsOf, MappedType } from './interfaces/mapped-type.interface.js';
+import { checkClass } from '../utils/check-class.util.js';
 import { createMappedType } from './utils/copy-metadata.util.js';
-import { checkClass, checkKeys, mappedSource } from './utils/mapped-sources.util.js';
+import { checkKeys, mappedSource } from './utils/mapped-sources.util.js';
 
 /**
  * Makes a class with the data properties of a class but those that the keys name: their rules, `@JSONSchema()`

@@ -72,6 +72,21 @@ describe('constraint classes', () => {
     );
   });
 
+  it('gives its own name to the failures, rather than that of a rule of registerDecorator()', () => {
+    @ValidatorConstraint({ name: 'isShort' })
+    class IsShort implements ValidatorConstraintInterface {
+      validate(): boolean {
+        return false;
+      }
+    }
+    class Post {
+      title = 'x';
+    }
+    registerDecorator({ name: 'mine', target: Post, propertyName: 'title', validator: IsShort });
+
+    expect(validateSync(new Post())[0]?.constraints).toEqual({ isShort: '' });
+  });
+
   it('names the failures of a constraint class without a name by the default key of its rule', () => {
     const Anonymous = (() =>
       class implements ValidatorConstraintInterface {

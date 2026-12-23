@@ -3,6 +3,7 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isMobilePhoneValidatorModule from 'validator/lib/isMobilePhone.js';
 import { fromModule } from '../../utils/from-module.util.js';
+import { checkLocale } from '../../utils/locale.util.js';
 
 /**
  * The locales whose mobile phone numbers `isMobilePhone` and `@IsMobilePhone()` know, as validator.js names them.
@@ -227,6 +228,10 @@ export function IsMobilePhone(
 ): MemberDecorator {
   if (Array.isArray(locale) && locale.length === 0) {
     throw new TypeError('@IsMobilePhone() takes a locale, or a list of at least one.');
+  }
+  // One by one: validator.js skips the locales of a list that it does not know.
+  for (const one of Array.isArray(locale) ? locale : [locale]) {
+    checkLocale('@IsMobilePhone()', one, () => isMobilePhone('', one));
   }
   return namedValidateBy(
     '@IsMobilePhone()',

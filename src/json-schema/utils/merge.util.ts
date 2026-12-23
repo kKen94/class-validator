@@ -1,5 +1,6 @@
 /* Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
 
+import { isRecord } from '../../utils/index.js';
 import type { JsonSchema, JsonSchemaTypeName } from '../interfaces/json-schema.interface.js';
 
 type JsonObject = Record<string, unknown>;
@@ -36,20 +37,13 @@ const VALUE_KEYWORDS = new Set(['type', 'enum', 'const']);
 
 const NULL_TYPE: JsonSchema = { type: 'null' };
 
-export function isPlainObject(value: unknown): value is JsonObject {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const prototype: unknown = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
 /**
  * A copy of the arrays and plain objects of a value, so that changing a schema never changes another one or the
  * object a decorator or a converter keeps. `Object.fromEntries` defines a key named `__proto__` as its own property.
  */
 export function clone<T>(value: T): T {
   if (Array.isArray(value)) return value.map(clone) as T;
-  if (isPlainObject(value))
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)])) as T;
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)])) as T;
   return value;
 }
 
@@ -63,7 +57,7 @@ export function deepEqual(left: unknown, right: unknown): boolean {
       Array.isArray(right) && left.length === right.length && left.every((item, index) => deepEqual(item, right[index]))
     );
   }
-  if (!isPlainObject(left) || !isPlainObject(right)) return false;
+  if (!isRecord(left) || !isRecord(right)) return false;
   const keys = Object.keys(left);
   return (
     keys.length === Object.keys(right).length &&
@@ -94,7 +88,7 @@ function intersectTypes(left: unknown, right: unknown): JsonSchemaTypeName[] {
 }
 
 function subschema(left: unknown, right: unknown): unknown {
-  if (isPlainObject(left) && isPlainObject(right)) return intersect(left, right);
+  if (isRecord(left) && isRecord(right)) return intersect(left, right);
   // A boolean subschema: false accepts nothing, true everything.
   if (left === false || right === false) return false;
   return left === true ? right : left;
@@ -169,7 +163,7 @@ export function intersect(left: JsonSchema, right: JsonSchema): JsonSchema {
       merged.set(key, [...new Set([...(current as unknown[]), ...(value as unknown[])])]);
     } else if (SUBSCHEMAS.has(key)) {
       merged.set(key, subschema(current, value));
-    } else if (SUBSCHEMA_MAPS.has(key) && isPlainObject(current) && isPlainObject(value)) {
+    } else if (SUBSCHEMA_MAPS.has(key) && isRecord(current) && isRecord(value)) {
       merged.set(key, subschemaMap(current, value));
     } else if (key === 'description' && typeof current === 'string' && typeof value === 'string') {
       merged.set(key, `${current}\n${value}`);
@@ -192,7 +186,7 @@ export function override(schema: JsonSchema, overrides: JsonSchema): JsonSchema 
   const merged = new Map<string, unknown>(Object.entries(schema));
   for (const [key, value] of Object.entries(overrides)) {
     const current = merged.get(key);
-    if (isPlainObject(current) && isPlainObject(value)) {
+    if (isRecord(current) && isRecord(value)) {
       merged.set(key, override(current, value));
     } else if (key === 'required' && Array.isArray(current) && Array.isArray(value)) {
       merged.set(key, [...new Set([...(current as unknown[]), ...(value as unknown[])])]);

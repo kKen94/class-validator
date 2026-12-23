@@ -1,8 +1,9 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { namedValidateBy } from '../../utils/decorator.util.js';
+import { checkOptions, namedValidateBy } from '../../utils/decorator.util.js';
 import * as isAlphaValidatorModule from 'validator/lib/isAlpha.js';
 import { fromModule } from '../../utils/from-module.util.js';
+import { checkLocale } from '../../utils/locale.util.js';
 
 /**
  * The locales whose letters `isAlpha` and `isAlphanumeric` know, as validator.js names them.
@@ -129,6 +130,8 @@ export function IsAlpha(
   options?: IsAlphaOptions,
   validationOptions?: ValidationOptions,
 ): MemberDecorator {
+  checkLocale('@IsAlpha()', locale, () => isAlpha('', locale));
+  checkOptions('@IsAlpha()', options);
   return namedValidateBy(
     '@IsAlpha()',
     {

@@ -223,16 +223,31 @@ it, must then give it an initializer, such as `override password = '';`, or Type
 
 The `ValidationPipe` of NestJS loads the packages named `class-validator` and `class-transformer`, unless its options
 give it others. Give it this package and [`@kken94/class-transformer`](https://github.com/kKen94/class-transformer),
-whose `instanceToPlain` takes the place of `classToPlain`:
+whose `instanceToPlain` takes the place of `classToPlain`, in a pipe that also answers the wrong bodies that throw:
 
 ```typescript
-import { ValidationPipe, type INestApplication } from '@nestjs/common';
-import { instanceToPlain, plainToInstance } from '@kken94/class-transformer';
-import { validate } from '@kken94/class-validator';
+import { BadRequestException, ValidationPipe, type ArgumentMetadata, type INestApplication } from '@nestjs/common';
+import { DiscriminatorError, instanceToPlain, MaxDepthExceededError, plainToInstance } from '@kken94/class-transformer';
+import { validate, ValidationDepthExceededError } from '@kken94/class-validator';
+
+const BODY_ERRORS = [DiscriminatorError, MaxDepthExceededError, ValidationDepthExceededError];
+
+export class BodyPipe extends ValidationPipe {
+  override async transform(value: unknown, metadata: ArgumentMetadata): Promise<unknown> {
+    try {
+      return await super.transform(value, metadata);
+    } catch (error) {
+      if (error instanceof Error && BODY_ERRORS.some(type => error instanceof type)) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+  }
+}
 
 export function useValidation(app: INestApplication): void {
   app.useGlobalPipes(
-    new ValidationPipe({
+    new BodyPipe({
       validatorPackage: { validate },
       transformerPackage: { plainToInstance, classToPlain: instanceToPlain },
       forbidUnknownValues: true,
@@ -241,32 +256,64 @@ export function useValidation(app: INestApplication): void {
 }
 ```
 
+An object whose discriminator names none of its classes, and one nested too deep, never become an instance to validate:
+class-transformer throws, and with the `ValidationPipe` alone NestJS answers 500. `BodyPipe` answers 400, with the
+message of the error, such as `shape.kind must be one of the following values: circle, square`.
+
 `forbidUnknownValues: true` restores the default of class-validator, which the pipe turns off. Without it, a request
 body that is a string or an array passes the validation of a class: the pipe marks such a body with an own `constructor`
 key, and class-validator takes the class of a value from its prototype, not from that key.
 
-The pipe writes the names of the parents before the messages of the children, so that the message of an item,
-`tags[1] must be a string`, becomes `tags.tags[1] must be a string`. An `exceptionFactory` that collects the messages
-leaves them as they are:
+Pass `{ validate }`, not the whole module: from a module with `getMetadataStorage`, the pipe reads the rules as those of
+the original package, which fails for a class with groups. It then leaves out its own search for binary values, such as
+a `Buffer`, in nested objects.
+
+The pipe answers with a list of messages, and writes the names of the parents before those of the children, so that the
+message of an item, `tags[1] must be a string`, becomes `tags.tags[1] must be a string`. An `exceptionFactory` can give
+each message as it is, with the path of its value:
 
 ```typescript
-import { BadRequestException, ValidationPipe, type ValidationError } from '@nestjs/common';
-import { instanceToPlain, plainToInstance } from '@kken94/class-transformer';
-import { validate } from '@kken94/class-validator';
+import { BadRequestException, type ValidationError } from '@nestjs/common';
 
-function messagesOf(errors: ValidationError[]): string[] {
-  return errors.flatMap(({ constraints = {}, children = [] }) => [
-    ...Object.values(constraints),
-    ...messagesOf(children),
-  ]);
+interface Issue {
+  path: string;
+  message: string;
 }
 
-export const validationPipe = new ValidationPipe({
-  validatorPackage: { validate },
-  transformerPackage: { plainToInstance, classToPlain: instanceToPlain },
-  forbidUnknownValues: true,
-  exceptionFactory: errors => new BadRequestException(messagesOf(errors)),
-});
+function issuesOf(errors: ValidationError[], parents: string[] = []): Issue[] {
+  return errors.flatMap(({ property, constraints = {}, children = [] }) => {
+    // The error of a rule about a whole object has no property.
+    const path = property === '' ? parents : [...parents, property];
+    const own = Object.values(constraints).map(message => ({ path: path.join('.'), message }));
+    return [...own, ...issuesOf(children, path)];
+  });
+}
+// { path: 'tags.1', message: 'tags[1] must be a string' }
+// { path: 'billing.city', message: 'city must be a string' }
+
+export const exceptionFactory = (errors: ValidationError[]) => new BadRequestException(issuesOf(errors));
+```
+
+A pipe is made once, and so are its options. For a [context](#a-context-for-the-rules) of each request, such as its user
+or its language, give it a `validate` that reads an `AsyncLocalStorage`, which a middleware fills:
+
+```typescript
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { type INestApplication } from '@nestjs/common';
+import { validate, type ValidatorOptions } from '@kken94/class-validator';
+
+const requests = new AsyncLocalStorage<{ language: string | undefined }>();
+
+export function useRequestContext(app: INestApplication): void {
+  app.use((request: { headers: Record<string, string | undefined> }, _response: unknown, next: () => void) => {
+    requests.run({ language: request.headers['accept-language'] }, next);
+  });
+}
+
+export const validatorPackage = {
+  validate: (object: object, options?: ValidatorOptions) =>
+    validate(object, { ...options, context: requests.getStore() }),
+};
 ```
 
 The `PartialType`, `PickType`, `OmitType` and `IntersectionType` of `@nestjs/mapped-types` copy no rules of this
@@ -350,7 +397,8 @@ The validation functions take these options:
 | `maxErrors`                        | `1000`  | After how many failed values the validation looks at no more [items](#arrays-sets-maps-and-records) of collections.              |
 | `maxDepth`                         | `64`    | The deepest nesting that validation walks; see [Nested objects](#nested-objects).                                                |
 
-Every decorator takes validation options as its last argument:
+Every decorator that checks a value takes validation options as its last argument. `@AllowIf()` takes `groups` and
+`always` only, and [`@ValidateEach()`](#lists-of-lists) neither `message` nor `context`, since its rules have their own:
 
 | Option       | Description                                                                                                                     |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -424,9 +472,11 @@ is left out by default because it repeats the whole object, secrets included, in
 
 `validationError: { constraintValues: true }` adds the constraints of each failed rule that has some, under the key of
 the rule, for the clients that write texts of their own: `{ isLength: [10, 20] }` for `@Length(10, 20)`, whose message
-shows them as `$constraint1` and `$constraint2`. They are left out by default because they are the values of the rule
-itself, which can be a class, a function or a list of a thousand names: turn them on when your clients read them and
-your rules hold plain values.
+shows them as `$constraint1` and `$constraint2`. `@IsEnum()` has the enum first and the list of its values second,
+`{ isEnum: [Role, ['admin', 'user']] }`, `@IsIn()` its list alone, `{ isIn: [['admin', 'user']] }`, and `@AnyOf()` the
+messages of its alternatives. They are left out by default because they are the values of the rule itself, which can be
+a class, a function or a list of a thousand names: turn them on when your clients read them and your rules hold plain
+values.
 
 An error holds the value that failed as it is, and `JSON.stringify` throws on a `bigint`: before you send the errors of
 a class with `bigint` properties to a client, turn the values off with `validationError: { value: false }`.
@@ -946,9 +996,11 @@ export class Drawing {
 }
 ```
 
-Give no rule to the discriminator: class-transformer checks its name, and leaves the property out of the instance. A
-rule on it, such as `@IsString()`, then fails for every body, with `kind must be a string`, unless the discriminator has
-`keepDiscriminatorProperty: true`:
+Give no rule to the discriminator: class-transformer checks its name, and throws a `DiscriminatorError` for one that it
+does not know, before the validation. Answer it as a bad request, as the pipe for [NestJS](#nestjs) does;
+[`toStandardSchema()`](#standard-schema) makes an issue of it. class-transformer also leaves the property out of the
+instance. A rule on it, such as `@IsString()`, then fails for every body, with `kind must be a string`, unless the
+discriminator has `keepDiscriminatorProperty: true`:
 
 ```typescript
 import { Discriminator, Type } from '@kken94/class-transformer';
@@ -986,8 +1038,9 @@ export class Drawing {
 
 `@AnyOf()` is a rule like the others: the other rules of the property apply too, and `@IsOptional()` next to it makes
 the property optional. An alternative waits for its asynchronous rules before the next one is tried, so that a query of
-the second never runs for a value that passes the first; `validateSync` skips them. With the
-[`whitelist`](#whitelisting) option, only the alternative that the value passes removes unknown properties.
+the second never runs for a value that passes the first, and the rules after `@AnyOf()` wait for it; `validateSync`
+skips them. With the [`whitelist`](#whitelisting) option, only the alternative that the value passes removes unknown
+properties.
 
 ### What a list may hold
 
@@ -1203,6 +1256,33 @@ export class Order {
   @ValidateNested({ each: true })
   lines!: Line[];
 }
+```
+
+`root` is what the validation started from, not the parent: where a list of orders is validated, it is the object that
+holds the list. A search by identity finds the parent there:
+
+```typescript
+import { IsNumber, ValidateIf, ValidateNested } from '@kken94/class-validator';
+
+export class Line {
+  @ValidateIf((line: Line, _value, { root }) => orderOf(line, root as Basket)?.kind === 'physical')
+  @IsNumber()
+  weight?: number;
+}
+
+export class Order {
+  kind!: 'physical' | 'digital';
+
+  @ValidateNested({ each: true })
+  lines!: Line[];
+}
+
+export class Basket {
+  @ValidateNested({ each: true })
+  orders!: Order[];
+}
+
+const orderOf = (line: Line, basket: Basket) => basket.orders.find(order => order.lines.includes(line));
 ```
 
 A condition with `each` is asked for each item, which is then its value, while the `validateIf` option of a rule with
@@ -1435,7 +1515,64 @@ export async function validateTask(task: Task, context: RequestContext) {
 | Found in the errors | yes, of the rules that fail                | never                                                             |
 
 The value is passed on as it is: the validation neither copies nor reads it. It is `undefined` when the option is not
-given. The type parameter of `ValidationArguments` states its type, as a cast does.
+given. The second type parameter of `ValidationArguments`, and of `MessageArguments` for the `messages` option, states
+its type, as a cast does.
+
+The arguments of the decorators are fixed when the class is written. For a limit that changes, write a rule that reads
+it from the context:
+
+```typescript
+import { min, ValidateBy, type ValidationArguments, type ValidationOptions } from '@kken94/class-validator';
+
+interface PayContext {
+  minimumWage: number;
+}
+
+export const IsLegalWage = (options?: ValidationOptions) =>
+  ValidateBy(
+    {
+      name: 'isLegalWage',
+      validator: {
+        validate: (value, args) => min(value, (args.context as PayContext).minimumWage),
+        defaultMessage: ({ context }: ValidationArguments<object, PayContext>) =>
+          `$property must not be less than ${context.minimumWage}`,
+      },
+    },
+    options,
+  );
+```
+
+A rule does not see the options of the validation. One that validates something itself, such as the items of a
+collection of your own, which is no array, Set or Map, takes them from the context too:
+
+```typescript
+import {
+  ValidateBy,
+  validate,
+  type ValidationArguments,
+  type ValidationOptions,
+  type ValidatorOptions,
+} from '@kken94/class-validator';
+
+export const ValidateItems = (options?: ValidationOptions) =>
+  ValidateBy(
+    {
+      name: 'validateItems',
+      async: true,
+      validator: {
+        validate: async (items, { context }: ValidationArguments<object, ValidatorOptions>) => {
+          const errors = await Promise.all([...(items as Iterable<object>)].map(item => validate(item, context)));
+          return errors.flat().length === 0;
+        },
+        defaultMessage: () => '$property has wrong items',
+      },
+    },
+    options,
+  );
+
+export const validateWith = (object: object, options: ValidatorOptions) =>
+  validate(object, { ...options, context: options });
+```
 
 One arguments object serves the check and the message of a failure. A `WeakMap` with it as the key hands what the check
 found to the message:
@@ -1784,8 +1921,9 @@ export const yearOf = (value: unknown): number | undefined =>
 
 The functions return `false` for values of other types, such as `isEmail(42)`. `isInstance` tells TypeScript the class
 of the value, as above, and `isString`, `isBoolean`, `isDate`, `isNumber`, `isInt`, `isBigInt`, `isArray` and `isObject`
-its type. `isInstance` and `isEnum` take the class and the enum, not a function that returns them. The names are those
-of the decorators in camel case, except `isURL`, the function of `@IsUrl`.
+its type. `isInstance` and `isEnum` take the class and the enum, not a function that returns them, and `isInstance`
+throws a `TypeError` without a class. The names are those of the decorators in camel case, except `isURL`, the function
+of `@IsUrl`.
 
 ## Phone numbers
 
@@ -1951,11 +2089,12 @@ console.log(required); // ['email']
 ```
 
 The default counts when it passes the rules of its property. The empty `email` fails them, as a body without an email
-does: it stays required. To read the defaults, the generation makes one instance of the class, with `new` and no
-arguments; a constructor that throws gives none. It states only strings, finite numbers, booleans and empty arrays, and
-none for a property with a rule that it cannot try: a custom one, `@EqualsProperty()`, `@ValidateIf()`, `@AllowIf()` or
-a `validateIf` option. A `default` in `@JSONSchema()` replaces that of the class, and makes the property optional in the
-input too. An optional property also states its default, and the schemas of the output state none of the class.
+does: it stays required, and would with `@IsOptional()` too, since the property then has the empty string. To read the
+defaults, the generation makes one instance of the class, with `new` and no arguments; a constructor that throws gives
+none. It states only strings, finite numbers, booleans and empty arrays, and none for a property with a rule that it
+cannot try: a custom one, `@EqualsProperty()`, `@ValidateIf()`, `@AllowIf()` or a `validateIf` option. A `default` in
+`@JSONSchema()` replaces that of the class, and makes the property optional in the input too. An optional property also
+states its default, and the schemas of the output state none of the class.
 
 A `Date` property, and `@IsDate()`, `@MinDate()` and `@MaxDate()`, are described as a string in the `date-time` format:
 the RFC 3339 date-time with an offset that `@Type(() => Date)` of class-transformer turns into a `Date`. The rules of
@@ -2197,13 +2336,14 @@ a validator in front of your API, must accept what validation accepts, replace t
 
 ## Decorators reference
 
-Every decorator takes [validation options](#options) as its last argument. The functions of the same checks are listed
-in [Validation functions](#validation-functions).
+Every decorator that checks a value takes [validation options](#options) as its last argument. A locale or a country
+that validator.js does not know throws a `TypeError` when the class is defined. The functions of the same checks are
+listed in [Validation functions](#validation-functions).
 
 | Decorator                                                  | Checks that the value                                                                                                                                              |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Common**                                                 |                                                                                                                                                                    |
-| `@IsDefined()`                                             | is not `undefined` or `null`. It applies whatever the skip options say, but a condition on the same property, such as `@IsOptional()`, wins over it.               |
+| `@IsDefined()`                                             | is not `undefined` or `null`, whatever the skip options say. `@IsOptional()` and the other conditions win over it: with `@IsUndefinable()`, only `null` fails.     |
 | `@IsOptional()`                                            | may be `undefined` or `null`, which skips the other rules of the property.                                                                                         |
 | `@IsNullable()`                                            | may be `null`, which skips the other rules of the property; `undefined` is still checked.                                                                          |
 | `@IsUndefinable()`                                         | may be `undefined`, which skips the other rules of the property; `null` is still checked.                                                                          |
@@ -2300,7 +2440,7 @@ in [Validation functions](#validation-functions).
 | `@IsMultibyte()`                                           | contains multibyte characters.                                                                                                                                     |
 | `@IsSurrogatePair()`                                       | contains surrogate pairs.                                                                                                                                          |
 | `@IsTaxId(locale?: string)`                                | is a tax ID of the locale, or of `en-US`.                                                                                                                          |
-| `@IsVAT(countryCode: string)`                              | is a VAT number of the country, with or without the prefix of the country, which `FR` and `GB` require.                                                            |
+| `@IsVAT(countryCode: VATCountryCode)`                      | is a VAT number of the country, with or without the prefix of the country, which `FR` and `GB` require.                                                            |
 | `@IsUrl(options?)`                                         | is a URL.                                                                                                                                                          |
 | `@IsMagnetURI()`                                           | is a [magnet URI](https://en.wikipedia.org/wiki/Magnet_URI_scheme).                                                                                                |
 | `@IsMailtoURI(options?)`                                   | is a mailto URI, such as `mailto:ada@example.com?subject=Hello`, whose addresses are emails by the options of `@IsEmail()`.                                        |

@@ -2,6 +2,16 @@ import type { AnyClass } from './class-constructor.type.js';
 import type { MessageArguments } from './message-arguments.interface.js';
 
 /**
+ * The function of the `messages` option. It may declare the type of the context, as in
+ * `(failure: MessageArguments<object, RequestContext>) => translate(failure.rule, failure.context.language)`, since the
+ * type is that of a method.
+ */
+export type MessagesFunction = {
+  /** Returns the template of the message of a failure, or undefined for the default message. */
+  messages(failure: MessageArguments): string | undefined;
+}['messages'];
+
+/**
  * Options passed to validator during validation.
  */
 export interface ValidatorOptions {
@@ -93,7 +103,7 @@ export interface ValidatorOptions {
    * failure is recorded, so that it can pick the language of the current request; what it throws rejects the
    * validation, or is thrown by `validateSync`.
    */
-  messages?: (failure: MessageArguments) => string | undefined;
+  messages?: MessagesFunction;
 
   /**
    * ValidationError special options.

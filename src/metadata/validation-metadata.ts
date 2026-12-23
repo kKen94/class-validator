@@ -1,9 +1,8 @@
 import type { AnyClass, ClassConstructor } from '../interfaces/class-constructor.type.js';
-import type { ValidationArguments } from '../interfaces/validation-arguments.interface.js';
 import type { ValidationTypes } from '../constants/validation-types.constant.js';
 import type { ValidatorConstraintInterface } from '../interfaces/validator-constraint.interface.js';
 import type { ValidationMetadataArgs } from '../interfaces/validation-metadata-args.interface.js';
-import type { ValidationCondition } from '../interfaces/validation-options.interface.js';
+import type { MessageFunction, ValidationCondition } from '../interfaces/validation-options.interface.js';
 
 /**
  * A validation rule of a property, as a decorator, `ValidateBy` or `registerDecorator` added it, or of a whole object,
@@ -65,7 +64,7 @@ export interface ValidationMetadata {
   /**
    * Validation message to be shown in the case of error.
    */
-  message?: string | ((args: ValidationArguments) => string);
+  message?: string | MessageFunction;
 
   /**
    * Validation groups used for this validation.

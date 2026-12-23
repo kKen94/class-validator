@@ -55,7 +55,8 @@ changes give no error when you compile: they show when a value comes in.
   collection, and `$value` shows it.
 - `ValidationArguments` has a `context` member: objects built by hand, such as in tests that call the `validate` of a
   constraint class, need it. `ValidationArguments` and `MessageArguments` take its type as their second type parameter,
-  `unknown` by default.
+  `unknown` by default. `MessageFunction`, the type of the `message` option, and `MessagesFunction`, that of `messages`,
+  let a function declare both.
 - `ValidationCondition` has a third parameter, the arguments of the rule: code that calls the `validateIf` of a
   `ValidationMetadata` itself needs them.
 - In a string message, `$property{name}` is a token of its own, for another property of the object. Before, it was
@@ -64,9 +65,9 @@ changes give no error when you compile: they show when a value comes in.
   validation options, as the other decorators with options do, and `@IsAlpha()` and `@IsAlphanumeric()` take them after
   the locale: `@IsJSON({ each: true })` becomes `@IsJSON(undefined, { each: true })`, and
   `@IsAlpha('it-IT', { each: true })` becomes `@IsAlpha('it-IT', undefined, { each: true })`. TypeScript refuses the
-  earlier calls. JavaScript lets them through, and the validation options are lost.
+  earlier calls, and in JavaScript they throw a `TypeError`, as the validation options would be lost.
 - `@IsRgbColor()` and `isRgbColor` take options instead of a boolean: `@IsRgbColor(false)` becomes
-  `@IsRgbColor({ includePercentValues: false })`. A boolean makes the decorator throw a `TypeError`.
+  `@IsRgbColor({ includePercentValues: false })`. A boolean makes both throw a `TypeError`.
 - Three settings that never worked no longer compile: the locale `es-AR` of `@IsAlpha()` and `@IsAlphanumeric()`, for
   which validator.js throws; the locales `es-AR`, `he` and `sk-SK` of `@IsNumberString()`, whose decimal separator it
   does not know, so that `1n5` passed; and `max_allowed_length: false` of `@IsUrl()`, which failed every URL:
@@ -127,7 +128,11 @@ changes give no error when you compile: they show when a value comes in.
   (typestack/class-validator#2558).
 - `@IsInstance()` throws a `TypeError` when the class is defined if it gets no class, and so do `ValidateBy` and
   `registerDecorator` if their `validator` is `undefined`. Before, every value failed `@IsInstance()`, and the rule of
-  the other two never ran.
+  the other two never ran. `@ValidateIf()` and `@AllowIf()` throw one if they get no function, and `@Min()` and `@Max()`
+  if they get neither a number nor a `bigint`.
+- A locale or a country that validator.js does not know throws a `TypeError` when the class is defined, in the
+  decorators that take one: `@IsTaxId('IT')` asks for `it-IT`. Before, it threw when the first string arrived, and
+  `@IsMobilePhone()` ignored it in a list. `@IsPassportNumber()` cannot tell, and refuses every value.
 
 #### JSON Schema
 
@@ -137,7 +142,8 @@ changes give no error when you compile: they show when a value comes in.
 - A default of the class, such as `page = 1`, makes its property optional in the schemas of the input, which state it as
   `default`, when it passes the rules of the property: a body without the key does too. The generation makes one
   instance of the class to read it, and `ValidationMetadata.builtIn` tells it the rules of this package. A `default` in
-  `@JSONSchema()` makes the property optional in the input as well.
+  `@JSONSchema()` makes the property optional in the input as well. A default that fails the rules makes the property
+  required, whatever its conditions, and a property with `@EqualsProperty()` alone is optional.
 - A rule with `each: 'record'` describes a record, no longer the `collection: Object` of class-transformer's `@Type`:
   with `each: true` such a property is described as an array.
 - `classTransformerMetadataStorage` takes the `defaultMetadataStorage` of `@kken94/class-transformer` 2, and throws a
@@ -228,8 +234,9 @@ changes give no error when you compile: they show when a value comes in.
 ### Changed
 
 - Validation is faster: with `npm run bench`, on Node.js 24, 1.3 times as fast as 1.0.0 for one object, 1.1 for one with
-  six errors, and 2.8 for a list of 50 nested objects. A long list of strings or numbers takes up to 1.5 times as long,
-  since each item is a value of its own now, and up to 3 times when a tenth of the items fail, each with an error.
+  six errors, and 2.8 for a list of 50 nested objects. A long list of strings or numbers is slower, since each item is a
+  value of its own now, and each wrong one has an error: 1,000 strings with one rule take about 30 µs instead of 8, and
+  75 µs when a tenth of them fail; with two rules, 1.4 and 3 times as long as before.
 - Releases are published on npm straight from GitHub Actions, from a tag that the maintainer signs with an SSH key of
   their GitHub account, instead of waiting for the approval on npm that 1.0.0 went through. The release workflow refuses
   any other tag.
@@ -242,8 +249,9 @@ changes give no error when you compile: they show when a value comes in.
   one could make every message of a list repeat it. `ValidationError.property` holds it whole.
 - An empty string among the constraints of a rule shows as `""` in the messages, alone and in a list, as in
   `note must be equal to ""`. Before, it left a hole in the text.
-- The errors have the order of the properties and of the items, whatever settles first. Before, the error of a
-  `@ValidatePromise()` property came after those of the properties that wait for nothing.
+- The errors have the order of the properties and of the items, and the failures of a value that of its rules, whatever
+  settles first. Before, the error of a `@ValidatePromise()` property came after those of the properties that wait for
+  nothing.
 
 ### Fixed
 
@@ -258,6 +266,9 @@ changes give no error when you compile: they show when a value comes in.
   a collection.
 - The `constraints` of `@IsIBAN()` hold its options, as those of the other decorators do, for the messages and for the
   converters of the schemas.
+- A string with half a surrogate pair, such as `"\ud800"` in JSON, gets an answer from `@IsEmail()` and
+  `@IsByteLength()`, which threw a `URIError`. `@IsPassportNumber()` takes the code of a country in lower case, for
+  which it threw too.
 - The mapped types keep a different `@Expose()` for each direction, such as one name to read and another to write.
   Before, they threw a `TypeError`.
 - `forbidNonWhitelisted` no longer reports a property that is `undefined`, such as a field without decorators that

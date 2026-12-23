@@ -87,6 +87,12 @@ class Rewrites implements ValidatorConstraintInterface {
 }
 
 describe('toStandardSchema', () => {
+  it('takes a class, which a cycle of imports can leave undefined', () => {
+    expect(() => toStandardSchema(undefined as unknown as typeof User)).toThrow(
+      new TypeError('toStandardSchema() takes a class, not undefined.'),
+    );
+  });
+
   it('makes a frozen Standard Schema validator of version 1', () => {
     const schema = toStandardSchema(User);
 

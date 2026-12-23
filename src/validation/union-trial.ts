@@ -6,8 +6,8 @@ import type { Run } from './validation-run.js';
 // the outcome: validated by each of them, objects that hold one another would double the work at each level.
 
 /**
- * What the alternatives of a union that have ended found about the objects they met, which the others take. The unions
- * inside another one share its own.
+ * What the alternatives of the unions of a value that have ended found about the objects they met, which the others
+ * take, and `@ValidateNested()` beside the unions. The unions inside another one share its own.
  */
 export interface KnownObjects {
   /** The objects for which the whitelist holds. */
@@ -18,7 +18,7 @@ export interface KnownObjects {
 /** What an alternative of `@AnyOf()` validates, or the validation of an object in it. */
 export interface Trial {
   /** The objects validated for it, or known already. */
-  readonly objects: TriedObject[];
+  readonly objects: Set<TriedObject>;
   /** The values above it that its own led back to. */
   readonly cycles: Set<object>;
   readonly known: KnownObjects;
@@ -35,25 +35,25 @@ export interface TriedObject extends Trial {
   readonly removals: string[];
 }
 
-/** What is known to a union, inside the trial given or outside of any. */
-export function knownTo(trial: Trial | undefined): KnownObjects {
-  return trial?.known ?? { strict: new Map(), open: new Map() };
+/** What is known to a union of a value: inside another one, what is known to that one. */
+export function knownTo(run: Run): KnownObjects {
+  return run.path.trial?.known ?? (run.known ??= { strict: new Map(), open: new Map() });
 }
 
 /** Starts the trial of an alternative. */
 export function startTrial(known: KnownObjects): Trial {
-  return { objects: [], cycles: new Set(), known };
+  return { objects: new Set(), cycles: new Set(), known };
 }
 
 /** Starts the trial of an object in the one of an alternative. */
 export function startObject(trial: Trial, object: object, run: Run, whitelist: boolean): TriedObject {
   const tried = { ...startTrial(trial.known), object, run, whitelist, removals: [] };
-  trial.objects.push(tried);
+  trial.objects.add(tried);
   return tried;
 }
 
-function knownObjects(trial: Trial, whitelist: boolean): Map<object, TriedObject> {
-  return whitelist ? trial.known.strict : trial.known.open;
+function knownObjects({ strict, open }: KnownObjects, whitelist: boolean): Map<object, TriedObject> {
+  return whitelist ? strict : open;
 }
 
 /**
@@ -61,18 +61,22 @@ function knownObjects(trial: Trial, whitelist: boolean): Map<object, TriedObject
  * a part of the object unchecked and the rest passed, or when the validation stopped at a value that is not above this
  * place.
  */
-export function takeKnown(path: Path, trial: Trial, object: object, whitelist: boolean): TriedObject | undefined {
-  const known = knownObjects(trial, whitelist).get(object);
+export function findKnown(
+  path: Path,
+  objects: KnownObjects | undefined,
+  object: object,
+  whitelist: boolean,
+): TriedObject | undefined {
+  const known = objects && knownObjects(objects, whitelist).get(object);
   if (known === undefined || (known.run.isUnchecked && !known.run.hasFailed)) return undefined;
   for (const above of known.cycles) if (!closesCycle(path, above)) return undefined;
-  trial.objects.push(known);
   return known;
 }
 
 /** Shares what an alternative found about its objects, once it has ended. */
 export function shareObjects(trial: Trial): void {
   for (const tried of trial.objects) {
-    const known = knownObjects(tried, tried.whitelist);
+    const known = knownObjects(tried.known, tried.whitelist);
     // An object that was known already has shared those that it holds.
     if (known.get(tried.object) === tried) continue;
     known.set(tried.object, tried);
@@ -98,11 +102,18 @@ export function removeProperty(object: object, property: string): void {
 export function acceptTrial(trial: Trial, around: Trial | undefined): void {
   for (const tried of trial.objects) {
     if (around === undefined) removeRefused(tried);
-    else around.objects.push(tried);
+    else around.objects.add(tried);
   }
 }
 
-function removeRefused({ object, objects, removals }: TriedObject): void {
-  for (const property of removals) removeProperty(object, property);
-  for (const tried of objects) removeRefused(tried);
+/**
+ * Removes what the whitelist refuses in an object and in those that it holds, once: several of them may hold the same
+ * one, and walking it for each would double the work at each level.
+ */
+export function removeRefused({ object, objects, removals }: TriedObject): void {
+  for (const property of removals.splice(0)) removeProperty(object, property);
+  for (const tried of objects) {
+    objects.delete(tried);
+    removeRefused(tried);
+  }
 }

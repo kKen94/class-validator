@@ -108,7 +108,7 @@ describe('the defaults of a class in the schemas of the input', () => {
   it('go to an optional property too, and never to the output', () => {
     class Search {
       @IsOptional() @IsInt() page = 1;
-      @IsUndefinable() @IsInt() @Max(100) size = 500;
+      @IsUndefinable() @IsInt() @Max(100) size = 50;
       @IsString() note = '';
     }
 
@@ -117,7 +117,7 @@ describe('the defaults of a class in the schemas of the input', () => {
       type: 'object',
       properties: {
         page: { type: ['integer', 'null'], default: 1 },
-        size: { type: 'integer', maximum: 100 },
+        size: { type: 'integer', maximum: 100, default: 50 },
         note: { type: 'string', default: '' },
       },
     });
@@ -131,12 +131,14 @@ describe('the defaults of a class in the schemas of the input', () => {
       @IsInt() @Min(1) page = 1;
       @IsString() note = '';
       @IsEmail() email = '';
+      // The condition holds for a property that is not there, while class-transformer keeps the one of the class.
+      @IsOptional() @Min(1) size = 0;
     }
 
     const { properties, required } = targetConstructorToSchema(Search);
     expect(properties?.page).toEqual({ type: 'integer', minimum: 1, default: 1 });
-    expect(required).toEqual(['email']);
-    expect(validateSync(plainToInstance(Search, {})).map(error => error.property)).toEqual(['email']);
+    expect(required).toEqual(['email', 'size']);
+    expect(validateSync(plainToInstance(Search, {})).map(error => error.property)).toEqual(['email', 'size']);
   });
 
   it('are at the place of the property in the plain object', () => {
@@ -308,7 +310,20 @@ describe('the defaults of a class in the schemas of the input', () => {
 
     expect(validateSync(plainToInstance(Account, {}))).toEqual([]);
     expect(validateSync(plainToInstance(Account, { password: 'secret' }))).toHaveLength(1);
-    expect(inputOf(Account).required).toEqual(['confirmation']);
+    expect(inputOf(Account)).toMatchObject({ properties: { confirmation: {} } });
+    expect(inputOf(Account).required).toBeUndefined();
+    expect(inputOf(Account).properties?.confirmation).not.toHaveProperty('default');
+  });
+
+  it('leave a property out of required when the one it equals may be missing', () => {
+    class Account {
+      @IsOptional() @IsString() password?: string;
+      @EqualsProperty('password') confirmation: unknown;
+      @IsString() @EqualsProperty('password') typed: unknown;
+    }
+
+    expect(validateSync(plainToInstance(Account, {})).map(error => error.property)).toEqual(['typed']);
+    expect(inputOf(Account).required).toEqual(['typed']);
   });
 
   it('give way to a default of @JSONSchema(), which makes the property optional in the input', () => {

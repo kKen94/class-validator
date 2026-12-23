@@ -235,9 +235,9 @@ describe('a class or an enum given as an arrow function', () => {
       new TypeError('A class decorated with @ValidatorConstraint was expected on User.name, got undefined.'),
     );
     late.IsShort = IsShort;
-    expect(() => validateSync(new User())).toThrow('@IsEnum() takes an enum, not undefined.');
+    expect(() => validateSync(new User())).toThrow('The function of @IsEnum() on User.role returned undefined');
     late.Role = Role;
-    expect(() => validateSync(new User())).toThrow('@IsInstance() takes a class, not undefined.');
+    expect(() => validateSync(new User())).toThrow('The function of @IsInstance() on User.address returned undefined');
     late.Address = Address;
     expect(failuresOf(await errorsOf(() => new User()))).toEqual([
       'role: isEnum',

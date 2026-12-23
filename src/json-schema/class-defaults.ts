@@ -11,6 +11,13 @@ import { refuses } from './utils/absent-values.util.js';
 /** A value of a new instance that a schema can state as a default: the array has no items. */
 export type DefaultValue = string | number | boolean | readonly never[];
 
+/** The value that a new instance has for a property. */
+export interface InitialValue {
+  readonly value: DefaultValue;
+  /** Whether it passes the rules of the property. A placeholder, such as an empty string for an email, does not. */
+  readonly isValid: boolean;
+}
+
 /** The conditions that no function of the application decides. They hold for any value that can be a default. */
 const OWN_CONDITIONS: ReadonlySet<string | undefined> = new Set(['isOptional', 'isNullable', 'isUndefinable']);
 
@@ -55,22 +62,21 @@ export class ClassDefaults {
   readonly #instances = new Map<AnyClass, object>();
 
   /**
-   * The default of a property: the value that a new instance of the class holds for it, when it passes the rules of the
-   * property. A placeholder that fails them, such as an empty string for an email, is none, and neither is a value
-   * whose rules only the application can answer.
+   * The value that a new instance of the class holds for a property, and whether it passes the rules of the property;
+   * undefined for a value that no schema states, or whose rules only the application can answer.
    */
   find(
     target: AnyClass,
     property: string,
     rules: readonly ValidationMetadata[],
     options: JsonSchemaOptions,
-  ): DefaultValue | undefined {
+  ): InitialValue | undefined {
     if (!rules.every(isAnswerable)) return undefined;
     // The value of a getter would come from the application.
     const value: unknown = Object.getOwnPropertyDescriptor(this.#instanceOf(target), property)?.value;
     if (!isDefaultValue(value)) return undefined;
     try {
-      return rules.every(rule => passes(value, rule, options)) ? value : undefined;
+      return { value, isValid: rules.every(rule => passes(value, rule, options)) };
     } catch {
       // The converter of a rule that cannot run, such as an @IsEnum() whose function returns no enum, says so.
       return undefined;

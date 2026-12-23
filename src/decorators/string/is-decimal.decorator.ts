@@ -3,6 +3,7 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isDecimalValidatorModule from 'validator/lib/isDecimal.js';
 import { fromModule } from '../../utils/from-module.util.js';
+import { checkLocale } from '../../utils/locale.util.js';
 
 /**
  * The locales whose decimal separator `isDecimal` and `isNumberString` know, as validator.js names them.
@@ -122,6 +123,7 @@ export function isDecimal(value: unknown, options?: IsDecimalOptions): boolean {
  * If given value is not a string, then it returns false.
  */
 export function IsDecimal(options?: IsDecimalOptions, validationOptions?: ValidationOptions): MemberDecorator {
+  checkLocale('@IsDecimal()', options?.locale, () => isDecimal('', options));
   return namedValidateBy(
     '@IsDecimal()',
     {

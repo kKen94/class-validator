@@ -3,19 +3,6 @@ import { memberOf } from './copy-metadata.util.js';
 import type { MappedSource } from './initial-values.util.js';
 
 /**
- * The class that a helper received, checked: a function that `new` can call.
- *
- * @param helper - The name of the helper, which the error names.
- */
-export function checkClass(helper: string, value: unknown): AnyClass {
-  if (typeof value === 'function' && (value as { prototype?: unknown }).prototype !== undefined) {
-    return value as AnyClass;
-  }
-  const kind = value === null ? 'null' : typeof value === 'function' ? 'a function that is not a class' : typeof value;
-  throw new TypeError(`${helper}() takes a class, not ${kind}.`);
-}
-
-/**
  * The keys that PickType or OmitType received, checked: an array of property names. Numbers become strings, as they
  * name properties; symbols are refused, since rules never have symbol names.
  */

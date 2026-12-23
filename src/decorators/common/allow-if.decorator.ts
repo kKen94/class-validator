@@ -1,5 +1,5 @@
 import { ValidationTypes } from '../../constants/validation-types.constant.js';
-import { propertyDecorator } from '../../utils/decorator.util.js';
+import { checkCondition, propertyDecorator } from '../../utils/decorator.util.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import type { ValidationCondition, ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import { ALLOW_IF } from '../../metadata/condition-entries.js';
@@ -30,6 +30,7 @@ export function AllowIf(
   condition: ValidationCondition,
   validationOptions?: Pick<ValidationOptions, 'groups' | 'always'>,
 ): MemberDecorator {
+  checkCondition('@AllowIf()', condition);
   return propertyDecorator('@AllowIf()', () => ({
     type: ValidationTypes.CONDITIONAL_VALIDATION,
     name: ALLOW_IF,

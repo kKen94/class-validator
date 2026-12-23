@@ -357,3 +357,12 @@ void [
   Booking,
   Ledger,
 ];
+
+// A list is no enum. A class with static members can be one, and so can an object whose type says no more.
+class Color {
+  static readonly Red = 'red';
+}
+IsEnum(Color);
+IsEnum({ Low: 1 } as object);
+// @ts-expect-error: @IsIn() takes a list.
+IsEnum(['draft', 'published']);

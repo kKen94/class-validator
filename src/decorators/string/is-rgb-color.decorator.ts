@@ -1,6 +1,6 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { namedValidateBy } from '../../utils/decorator.util.js';
+import { checkOptions, namedValidateBy } from '../../utils/decorator.util.js';
 import * as isRgbColorValidatorModule from 'validator/lib/isRgbColor.js';
 import { fromModule } from '../../utils/from-module.util.js';
 
@@ -26,12 +26,19 @@ export interface IsRgbColorOptions {
  */
 export const IS_RGB_COLOR = 'isRgbColor';
 
+/** Throws for a boolean, which JavaScript lets through, and which does not say what option it sets. */
+function assertOptions(name: string, options: unknown): void {
+  if (options === undefined || typeof options === 'object') return;
+  throw new TypeError(`${name} takes options, such as { includePercentValues: false }.`);
+}
+
 /**
  * Checks if the string is an `rgb()` or `rgba()` color. Percentages, as in `rgb(5%,5%,5%)`, pass unless the
  * `includePercentValues` option is false, and spaces, as in `rgb(5, 5, 5)`, only when the `allowSpaces` option is true.
  * If given value is not a string, then it returns false.
  */
 export function isRgbColor(value: unknown, options?: IsRgbColorOptions): boolean {
+  assertOptions('isRgbColor()', options);
   // validator.js reads a second argument that is undefined as a request to refuse percentages.
   return typeof value === 'string' && isRgbColorValidator(value, options ?? {});
 }
@@ -42,10 +49,8 @@ export function isRgbColor(value: unknown, options?: IsRgbColorOptions): boolean
  * If given value is not a string, then it returns false.
  */
 export function IsRgbColor(options?: IsRgbColorOptions, validationOptions?: ValidationOptions): MemberDecorator {
-  // JavaScript lets a boolean through, which does not say what option it sets.
-  if (options !== undefined && typeof options !== 'object') {
-    throw new TypeError('@IsRgbColor() takes options, such as { includePercentValues: false }.');
-  }
+  assertOptions('@IsRgbColor()', options);
+  checkOptions('@IsRgbColor()', options);
   return namedValidateBy(
     '@IsRgbColor()',
     {

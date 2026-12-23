@@ -4,7 +4,7 @@ import { clientKeys } from './client-names.js';
 import { setSegment } from './error-segments.js';
 import { ValidationError } from './validation-error.js';
 import { limitOf } from './validation-path.js';
-import type { Failure, Run } from './validation-run.js';
+import { byOrder, type Failure, type Run } from './validation-run.js';
 
 /** An error that receives children. */
 interface ErrorPlace {
@@ -48,10 +48,10 @@ export class ErrorBuilder {
 
   #addChildren({ children = [] }: Run, place: ErrorPlace): void {
     // What fails first depends on the promises, and on the rules of the whole object, which run last.
-    children.sort((first, second) => first.order - second.order);
+    children.sort(byOrder);
     for (const child of children) {
-      // An alternative of @AnyOf(), or an object that they share, is the value of the run once more.
-      if (child.kind === 'alternative' || child.kind === 'shared') this.#addChildren(child, place);
+      // An object that the alternatives of @AnyOf() share is the value of the run once more.
+      if (child.kind === 'shared') this.#addChildren(child, place);
       else if (this.#isTold(child)) this.#add(child, place);
     }
   }
@@ -69,7 +69,8 @@ export class ErrorBuilder {
     if (run.failures !== undefined) this.#count++;
     const place = this.#placeOf(run, parent);
     this.#describe(place.error, run);
-    for (const failure of run.failures ?? []) this.#addFailure(place.error, failure);
+    // An async rule fails after the sync ones, wherever it is written.
+    for (const failure of run.failures?.sort(byOrder) ?? []) this.#addFailure(place.error, failure);
     this.#addChildren(run, place);
   }
 

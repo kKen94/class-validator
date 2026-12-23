@@ -10,20 +10,21 @@ import { PendingWork, type Scope, settleScope } from './pending-work.js';
 import { RuleRunner } from './rule-runner.js';
 import {
   acceptTrial,
+  findKnown,
   type KnownObjects,
   knownTo,
   removeProperty,
+  removeRefused,
   shareObjects,
   startObject,
   startTrial,
-  takeKnown,
-  type Trial,
   type TriedObject,
 } from './union-trial.js';
 import type { ValidationError } from './validation-error.js';
 import { closesCycle, enter, enterAlternative, limitOf, type Path } from './validation-path.js';
 import {
   adopt,
+  byOrder,
   firstMessage,
   hasPassed,
   itemRun,
@@ -259,7 +260,8 @@ export class ValidationExecutor {
   /**
    * Runs the checks of a value from one of them on, and then validates what the value holds. Where the first failure
    * ends the validation of the value, a check that answers with a promise holds the next ones until it settles, so that
-   * a later rule, such as a lookup in a database, never runs for a value that an earlier rule rejected.
+   * a later rule, such as a lookup in a database, never runs for a value that an earlier rule rejected. A union always
+   * holds them: they take what it found about the objects in the value, whose properties they may remove.
    *
    * @param isSkipped - Whether the skip options leave the value out: only `@IsDefined()` runs then.
    */
@@ -270,7 +272,7 @@ export class ValidationExecutor {
       if (this.#isOver(run)) return;
       if (!this.#runner.applies(run, check.metadata)) continue;
       const pending = this.#runCheck(run, check);
-      if (pending !== undefined && this.#endsAtFirstFailure(run)) {
+      if (pending !== undefined && (check.alternatives !== undefined || this.#endsAtFirstFailure(run))) {
         const others = pending.then(() => {
           // An alternative of @AnyOf() keeps what its validators throw for the end of the validation.
           if (!this.#work.hasThrown) this.#runChecks(run, isSkipped, index + 1);
@@ -285,8 +287,7 @@ export class ValidationExecutor {
   /** Runs a check of a value. Returns the promise of its outcome when it has work to wait for. */
   #runCheck(run: Run, check: Check | UnionCheck): Promise<void> | undefined {
     if (check.alternatives !== undefined) {
-      const { counts, trial } = run.path;
-      return this.#tryAlternatives({ run, check, order: counts.places++, known: knownTo(trial), failed: [] });
+      return this.#tryAlternatives({ run, check, order: run.path.counts.places++, known: knownTo(run), failed: [] });
     }
     const { positions, metadata } = check;
     if (positions !== undefined && isTupleOf(run.value, positions.length)) (run.tuples ??= []).push(positions);
@@ -346,7 +347,7 @@ export class ValidationExecutor {
   #failUnion({ run, check, order, failed }: Union): void {
     const [meant, ...others] = failed.filter(({ failures }) => failures === undefined);
     if (meant !== undefined && others.length === 0) {
-      adopt(run, meant);
+      adopt(run, [...(meant.children as readonly Run[])].sort(byOrder), order);
       return;
     }
     // Alternatives often fail with one text, which counts once: twice at each level, nested unions would double it.
@@ -441,8 +442,7 @@ export class ValidationExecutor {
       // One in progress further up closes a cycle, as a collection does.
       if (closesCycle(path, value)) return;
       const whitelist = this.#options.whitelist === true && nested.every(rule => rule.whitelist !== false);
-      if (path.trial === undefined) this.#validateObject(run, whitelist);
-      else this.#validateOnTrial(run, value, whitelist, path.trial);
+      this.#validateOnce(run, value, whitelist);
       return;
     }
     for (const rule of nested) {
@@ -453,19 +453,23 @@ export class ValidationExecutor {
   }
 
   /**
-   * Validates an object for an alternative of `@AnyOf()`, or takes what an earlier alternative found about it: the rules
-   * of the object are those of its class.
+   * Validates an object, or takes what an alternative of `@AnyOf()` found about it before: the rules of the object are
+   * those of its class.
    */
-  #validateOnTrial(run: Run, object: object, whitelist: boolean, trial: Trial): void {
+  #validateOnce(run: Run, object: object, whitelist: boolean): void {
     const { path } = run;
-    const order = path.counts.places++;
-    const known = takeKnown(path, trial, object, whitelist);
+    const { trial } = path;
+    const known = findKnown(path, trial?.known ?? run.known, object, whitelist);
     if (known !== undefined) {
-      adopt(run, { ...known.run, order });
-      return;
+      adopt(run, [known.run], path.counts.places++);
+      if (trial === undefined) removeRefused(known);
+      else trial.objects.add(known);
+    } else if (trial === undefined) {
+      this.#validateObject(run, whitelist);
+    } else {
+      const shared = partRun('shared', run, NO_RULES, path, path.counts.places++);
+      this.#validateObject(shared, whitelist, startObject(trial, object, shared, whitelist));
     }
-    const shared = partRun('shared', run, NO_RULES, path, order);
-    this.#validateObject(shared, whitelist, startObject(trial, object, shared, whitelist));
   }
 
   /**

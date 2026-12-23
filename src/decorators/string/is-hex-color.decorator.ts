@@ -1,6 +1,6 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { namedValidateBy } from '../../utils/decorator.util.js';
+import { checkOptions, namedValidateBy } from '../../utils/decorator.util.js';
 import * as isHexColorValidatorModule from 'validator/lib/isHexColor.js';
 import { fromModule } from '../../utils/from-module.util.js';
 
@@ -38,6 +38,7 @@ export function isHexColor(value: unknown, options?: IsHexColorOptions): boolean
  * If given value is not a string, then it returns false.
  */
 export function IsHexColor(options?: IsHexColorOptions, validationOptions?: ValidationOptions): MemberDecorator {
+  checkOptions('@IsHexColor()', options);
   return namedValidateBy(
     '@IsHexColor()',
     {

@@ -1,26 +1,15 @@
-import {
-  allowNull,
-  clone,
-  deepEqual,
-  intersect,
-  isPlainObject,
-  override,
-  typeValue,
-} from '../../../src/json-schema/utils/merge.util';
+import { allowNull, clone, deepEqual, intersect, override, typeValue } from '../../../src/json-schema/utils/merge.util';
 import type { JsonSchema } from '../../../src/json-schema';
 
-describe('isPlainObject', () => {
-  it('accepts the objects of a JSON schema only', () => {
-    expect(isPlainObject({})).toBe(true);
-    expect(isPlainObject(Object.create(null))).toBe(true);
-    expect(isPlainObject([])).toBe(false);
-    expect(isPlainObject(null)).toBe(false);
-    expect(isPlainObject(new Date())).toBe(false);
-    expect(isPlainObject(new (class Schema {})())).toBe(false);
-  });
-});
-
 describe('clone', () => {
+  it('copies the objects of another realm too, such as those of structuredClone under Jest', () => {
+    const source: JsonSchema = structuredClone({ examples: [{ a: 1 }] });
+    const copy = clone(source);
+    expect(copy).toEqual(source);
+    expect(copy).not.toBe(source);
+    expect(copy.examples).not.toBe(source.examples);
+  });
+
   it('copies arrays and plain objects, and keeps a key named __proto__ as a key', () => {
     const source = JSON.parse('{"__proto__": {"polluted": true}, "list": [{"a": 1}]}') as Record<string, unknown>;
     const copy = clone(source);

@@ -450,7 +450,7 @@ describe('default converters', () => {
       @IsSemVer() isSemVer: string;
       @IsStrongPassword() isStrongPassword: string;
       @IsStrongPassword({ minLength: 12 }) isLongPassword: string;
-      @IsTaxId('IT') isTaxId: string;
+      @IsTaxId('it-IT') isTaxId: string;
       @IsTimeZone() isTimeZone: string;
       @IsAlpha('de-DE') isAlphaGerman: string;
       @IsAlpha('en-US', { ignore: ' ' }) isAlphaIgnoring: string;

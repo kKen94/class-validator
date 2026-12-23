@@ -1,5 +1,6 @@
 /* Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
 
+import { checkClass } from '../utils/check-class.util.js';
 import { ValidationTypes } from '../constants/validation-types.constant.js';
 import type { AnyClass } from '../interfaces/class-constructor.type.js';
 import { usedConstraintClassOf } from '../metadata/constraint-class.js';
@@ -205,9 +206,11 @@ class SchemaGenerator {
       const mayBeLeftOut = direction === 'output' && this.#mayBeLeftOut(propertyRules, place);
       const initial =
         direction === 'input' ? this.#defaults.find(target, property, propertyRules, this.#options) : undefined;
+      // A body without the property leaves it the value of a new instance, which then decides, rather than undefined.
       const isNeeded =
-        !mayBeLeftOut && initial === undefined && propertyRefuses(undefined, propertyRules, this.#options);
-      const schema = this.#propertySchema(target, property, propertyRules, isNeeded, initial);
+        !mayBeLeftOut && !(initial?.isValid ?? !propertyRefuses(undefined, propertyRules, this.#options));
+      const stated = initial?.isValid === true ? initial.value : undefined;
+      const schema = this.#propertySchema(target, property, propertyRules, isNeeded, stated);
       // A default that @JSONSchema() states is one that the application gives to a missing value.
       const required = isNeeded && (direction === 'output' || schema.default === undefined);
       const isNamedByPolicy = this.#isNamedByPolicy(target, property);
@@ -397,7 +400,7 @@ class SchemaGenerator {
 export function validationMetadatasToSchemas(options: JsonSchemaOptions = {}): Record<string, JsonSchema> {
   const generator = new SchemaGenerator(options, options.classes === undefined);
   if (options.classes) {
-    for (const target of options.classes) generator.enqueue(target);
+    for (const target of options.classes) generator.enqueue(checkClass('validationMetadatasToSchemas', target));
   } else {
     // An anonymous class, such as a mixin, cannot be referenced: its subclasses describe its rules.
     for (const target of getMetadataStorage().getTargets()) {
@@ -417,6 +420,7 @@ const DIALECT = 'https://json-schema.org/draft/2020-12/schema';
  * them with `validationMetadatasToSchemas`, whose schemas are parts of a document and declare no dialect.
  */
 export function targetConstructorToSchema(target: AnyClass, options: JsonSchemaOptions = {}): JsonSchema {
+  checkClass('targetConstructorToSchema', target);
   const generator = new SchemaGenerator(options);
   const schema: JsonSchema = { $schema: DIALECT, ...generator.build(target) };
   if (!generator.bundlesDefinitions) return schema;

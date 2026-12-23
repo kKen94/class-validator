@@ -1,7 +1,7 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
-import { lazyConstraints, wrongValueError } from '../../utils/lazy-value.util.js';
+import { lazyConstraints, type Refusal } from '../../utils/lazy-value.util.js';
 
 /**
  * The name of the rule of `@IsEnum()`: the key of its failures in `ValidationError.constraints`.
@@ -27,10 +27,10 @@ function enumValues(entity: object): unknown[] {
  * The constraints of `@IsEnum()`: the enum and its values. Any object can be an enum, a class with static members
  * included, but for an array, whose keys would be the positions of its items.
  */
-function enumConstraints(entity: unknown): [entity: object, values: unknown[]] {
+function enumConstraints(entity: unknown, refuse: Refusal): [entity: object, values: unknown[]] {
   if (Array.isArray(entity)) throw new TypeError('@IsEnum() takes an enum, not an array: use @IsIn().');
   if ((typeof entity !== 'object' && typeof entity !== 'function') || entity === null) {
-    throw wrongValueError('IsEnum', 'an enum', 'TheEnum', entity);
+    throw refuse('an enum', 'TheEnum');
   }
   return [entity, enumValues(entity)];
 }
@@ -48,9 +48,13 @@ export function isEnum(value: unknown, entity: object): boolean {
  * @param entity - The enum. When a cycle of imports leaves it undefined, give an arrow function that returns it, which
  *   is called when the rule is first used.
  */
-export function IsEnum(entity: object | (() => object), validationOptions?: ValidationOptions): MemberDecorator {
+export function IsEnum(
+  // A list is no enum: `@IsIn()` takes one.
+  entity: (object & { readonly [Symbol.iterator]?: never }) | (() => object),
+  validationOptions?: ValidationOptions,
+): MemberDecorator {
   // The values are read once: the check and the message use the same list.
-  const constraints = lazyConstraints(entity, 2, enumConstraints);
+  const { constraints, read } = lazyConstraints('IsEnum', entity, 2, enumConstraints);
   let allowed: Set<unknown> | undefined;
   return namedValidateBy(
     '@IsEnum()',
@@ -58,7 +62,7 @@ export function IsEnum(entity: object | (() => object), validationOptions?: Vali
       name: IS_ENUM,
       constraints,
       validator: {
-        validate: (value): boolean => (allowed ??= new Set(constraints[1])).has(value),
+        validate: (value, args): boolean => (allowed ??= new Set(read(args)[1])).has(value),
         defaultMessage: () => '$property must be one of the following values: $constraint2',
       },
     },

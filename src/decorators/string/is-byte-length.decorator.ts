@@ -3,6 +3,7 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isByteLengthValidatorModule from 'validator/lib/isByteLength.js';
 import { fromModule } from '../../utils/from-module.util.js';
+import { toWellFormed } from '../../utils/surrogates.util.js';
 
 const isByteLengthValidator = /* @__PURE__ */ fromModule(isByteLengthValidatorModule);
 
@@ -16,7 +17,7 @@ export const IS_BYTE_LENGTH = 'isByteLength';
  * If given value is not a string, then it returns false.
  */
 export function isByteLength(value: unknown, min: number, max?: number): boolean {
-  return typeof value === 'string' && isByteLengthValidator(value, { min, max });
+  return typeof value === 'string' && isByteLengthValidator(toWellFormed(value), { min, max });
 }
 
 /**

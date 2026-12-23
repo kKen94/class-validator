@@ -13,6 +13,7 @@ import {
   IsInt,
   IsMongoId,
   IsNotEmpty,
+  IsNotEmptyObject,
   IsNullable,
   IsNumber,
   IsObject,
@@ -35,7 +36,14 @@ import {
   validate,
   validateSync,
 } from '../../src';
-import type { RuleDecorator, RuleList, ValidationArguments, ValidationOptions, ValidatorOptions } from '../../src';
+import type {
+  MemberDecorator,
+  RuleDecorator,
+  RuleList,
+  ValidationArguments,
+  ValidationOptions,
+  ValidatorOptions,
+} from '../../src';
 import { errorsOf, failuresOf, messagesOf } from '../fixtures/failures';
 
 /** The errors of a value of a property with the rules given. */
@@ -455,6 +463,49 @@ describe('@AnyOf()', () => {
     expect(failuresOf(await errorsOf(() => new Holder()))).toEqual(['item.id: isInt']);
   });
 
+  it('holds the rules after it until it settles, so that they see the object without what it removes', async () => {
+    class Item {
+      @IsOptional() @IsInt() id?: number;
+    }
+    class Holder {
+      @AnyOf([slowRule([]), IsNotEmptyObject()]) @ValidateNested() item = Object.assign(new Item(), { evil: 1 });
+    }
+    const holder = new Holder();
+
+    expect(await validate(holder, { whitelist: true })).toEqual([]);
+    expect(holder.item).toEqual(new Item());
+  });
+
+  it('gives the failures of two unions the order of the rules, whatever settles first', async () => {
+    const late = (wait: number): MemberDecorator =>
+      ValidateBy({
+        name: 'late',
+        async: true,
+        validator: {
+          validate: () => new Promise(resolve => setTimeout(resolve, wait, false)),
+          defaultMessage: () => `after ${String(wait)}`,
+        },
+      });
+    class Holder {
+      @late(5) @IsInt() @AnyOf([late(1)]) value = 'x';
+      @AnyOf([late(5)]) @AnyOf([late(1)]) down = 'x';
+      @AnyOf([late(1)]) @AnyOf([late(5)]) up = 'x';
+    }
+
+    const errors = await validate(new Holder());
+
+    expect(errors.map(({ constraints }) => Object.entries(constraints ?? {}))).toEqual([
+      [
+        ['late', 'after 5'],
+        ['isInt', 'value must be an integer number'],
+        ['anyOf', 'after 1'],
+      ],
+      // Two rules with one key: the last one keeps its message.
+      [['anyOf', 'after 1']],
+      [['anyOf', 'after 5']],
+    ]);
+  });
+
   it('applies in the groups of the decorator, the rules inside with it', async () => {
     const grouped = AnyOf([ValidateNested(), IsInt()], { groups: ['create'] });
 
@@ -695,8 +746,12 @@ describe('the limits of the validation and @AnyOf()', () => {
     expect(() => validateSync(three, { maxDepth: 2 })).toThrow(ValidationDepthExceededError);
   });
 
-  /** A class that contains itself, in two alternatives that do not tell its objects apart. */
-  function nodeClass(calls: unknown[], isAsync: boolean): new (id: unknown, child?: unknown) => object {
+  /** A class that contains itself, in a property with the rules given. */
+  function nodeClass(
+    calls: unknown[],
+    isAsync: boolean,
+    rules: RuleDecorator[],
+  ): new (id: unknown) => { child?: unknown } {
     class Node {
       @ValidateBy({
         name: 'counted',
@@ -710,30 +765,45 @@ describe('the limits of the validation and @AnyOf()', () => {
         },
       })
       id: unknown;
-      @IsOptional()
-      @AnyOf([ValidateNested(), [IsObject(), ValidateNested()]])
-      child: unknown;
+      child?: unknown;
 
-      constructor(id: unknown, child?: unknown) {
+      constructor(id: unknown) {
         this.id = id;
-        this.child = child;
       }
     }
+    for (const rule of [IsOptional(), ...rules]) rule(Node.prototype, 'child');
     return Node;
   }
 
-  it.each([false, true])('runs each rule once for objects that hold one another (async: %s)', async isAsync => {
-    const calls: unknown[] = [];
-    const Node = nodeClass(calls, isAsync);
-    for (const last of ['x', 'ok']) {
-      let node = new Node(last);
-      for (let level = 1; level < 60; level++) node = new Node(level, node);
-      calls.length = 0;
-      const errors = isAsync ? await validate(node) : validateSync(node);
+  describe.each<[string, RuleDecorator[], boolean?]>([
+    ['two alternatives', [AnyOf([ValidateNested(), [IsObject(), ValidateNested()]])]],
+    ['a union and @ValidateNested()', [ValidateNested(), AnyOf([ValidateNested(), IsString()])]],
+    ['two unions', [AnyOf([ValidateNested(), IsString()]), AnyOf([IsInt(), ValidateNested()])]],
+    ['two unions of unions', [AnyOf([AnyOf([ValidateNested()])]), AnyOf([AnyOf([ValidateNested()])])]],
+    [
+      'a union and @ValidateNested() of the items',
+      [AnyOf([ValidateNested(), IsString()], { each: true }), ValidateNested({ each: true })],
+      true,
+    ],
+  ])('for objects that hold one another, in %s', (_name, rules, isList = false) => {
+    it.each([false, true])('run each rule once, and remove what is unknown (async: %s)', async isAsync => {
+      const calls: unknown[] = [];
+      const Node = nodeClass(calls, isAsync, rules);
+      for (const last of ['x', 'ok']) {
+        const nodes = Array.from({ length: 30 }, (_, level) =>
+          Object.assign(new Node(level === 0 ? last : level), { evil: 1 }),
+        );
+        const root = nodes.reduce((child, node) => Object.assign(node, { child: isList ? [child] : child }));
+        calls.length = 0;
+        const errors = isAsync ? await validate(root, { whitelist: true }) : validateSync(root, { whitelist: true });
 
-      expect(calls).toHaveLength(60);
-      expect(messagesOf(errors)).toEqual(last === 'x' ? ['id must not be x'] : []);
-    }
+        // Twice at each level, the rules would run a billion times, and so would the walks that make the errors.
+        expect(calls).toHaveLength(30);
+        expect(messagesOf(errors)).toEqual(last === 'x' ? ['id must not be x'] : []);
+        // An object that fails may keep what is unknown.
+        expect(nodes.filter(node => last === 'ok' && 'evil' in node)).toEqual([]);
+      }
+    });
   });
 
   it('validates again an object that maxErrors left unchecked without a failure of its own', async () => {

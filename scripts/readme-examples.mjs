@@ -40,14 +40,25 @@ declare module '@nestjs/common' {
   }
   export interface INestApplication extends INestApplicationContext {
     useGlobalPipes(...pipes: object[]): this;
+    use(...args: any[]): this;
+  }
+  export interface ArgumentMetadata {
+    type: 'body' | 'query' | 'param' | 'custom';
   }
   export class ValidationPipe {
+    transform(value: any, metadata: ArgumentMetadata): Promise<any>;
     constructor(options?: {
       validatorPackage?: object;
       transformerPackage?: object;
       forbidUnknownValues?: boolean;
       exceptionFactory?: (errors: ValidationError[]) => unknown;
     });
+  }
+}
+declare module 'node:async_hooks' {
+  export class AsyncLocalStorage<T> {
+    run(store: T, callback: () => void): void;
+    getStore(): T | undefined;
   }
 }
 declare module 'typedi' {

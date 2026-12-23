@@ -1,6 +1,6 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
-import { namedValidateBy } from '../../utils/decorator.util.js';
+import { checkOptions, namedValidateBy } from '../../utils/decorator.util.js';
 import * as isBase32ValidatorModule from 'validator/lib/isBase32.js';
 import { fromModule } from '../../utils/from-module.util.js';
 
@@ -37,6 +37,7 @@ export function isBase32(value: unknown, options?: IsBase32Options): boolean {
  * If given value is not a string, then it returns false.
  */
 export function IsBase32(options?: IsBase32Options, validationOptions?: ValidationOptions): MemberDecorator {
+  checkOptions('@IsBase32()', options);
   return namedValidateBy(
     '@IsBase32()',
     {

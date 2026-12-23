@@ -3,6 +3,7 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isVATValidatorModule from 'validator/lib/isVAT.js';
 import { fromModule } from '../../utils/from-module.util.js';
+import { checkLocale } from '../../utils/locale.util.js';
 
 const isVATValidator = /* @__PURE__ */ fromModule(isVATValidatorModule);
 
@@ -100,6 +101,7 @@ export function isVAT(value: unknown, countryCode: VATCountryCode): boolean {
  * If given value is not a string, then it returns false.
  */
 export function IsVAT(countryCode: VATCountryCode, validationOptions?: ValidationOptions): MemberDecorator {
+  checkLocale('@IsVAT()', countryCode, () => isVAT('', countryCode));
   return namedValidateBy(
     '@IsVAT()',
     {

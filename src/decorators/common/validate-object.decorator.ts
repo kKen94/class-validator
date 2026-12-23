@@ -1,6 +1,7 @@
 import type { AnyClass, ClassConstructor } from '../../interfaces/class-constructor.type.js';
 import type { ObjectDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import type { ValidationArguments } from '../../interfaces/validation-arguments.interface.js';
+import type { MessageFunction } from '../../interfaces/validation-options.interface.js';
 import type { ValidatorConstraintInterface } from '../../interfaces/validator-constraint.interface.js';
 import { ValidationTypes } from '../../constants/validation-types.constant.js';
 import { assertConstraintClass } from '../../metadata/constraint-class.js';
@@ -63,7 +64,7 @@ export interface ObjectValidationOptions {
   /**
    * The message of a failure, as a template or as a function that returns one.
    */
-  message?: string | ((validationArguments: ValidationArguments) => string);
+  message?: string | MessageFunction;
 
   /**
    * The groups of the rule, which apply as those of the rules of properties do.

@@ -25,8 +25,12 @@ describe('@IsEnum()', () => {
     expect(() => IsEnum(value as object)).toThrow(new TypeError(message));
   });
 
-  it.each(wrongEnums)('throws the same when its rule first runs for a function that returns %s', async (...row) => {
-    const [, value, message] = row;
+  it.each(wrongEnums)('throws where its rule first runs for a function that returns %s', async (...row) => {
+    const [kind, value, ofValue] = row;
+    const isArray = Array.isArray(value);
+    const message = isArray
+      ? ofValue
+      : `The function of @IsEnum() on User.role returned ${kind}: it must return an enum.`;
     class User {
       @IsEnum(() => value as object) role: unknown = 'admin';
     }
@@ -41,7 +45,7 @@ describe('@IsEnum()', () => {
       failure = error;
     }
     expect(failure).toEqual(new Error('The isEnum converter failed on User.role.'));
-    expect(failure).toHaveProperty('cause', new TypeError(message));
+    expect(failure).toHaveProperty('cause', new TypeError(message.replace(' on User.role', '')));
   });
 
   it('takes any other object, such as one declared as const', () => {
@@ -63,8 +67,9 @@ describe('@IsInstance()', () => {
     expect(() => IsInstance(value as DateConstructor)).toThrow(new TypeError(message));
   });
 
-  it.each(wrongClasses)('throws the same when its rule first runs for a function that returns %s', async (...row) => {
-    const [, value, message] = row;
+  it.each(wrongClasses)('throws where its rule first runs for a function that returns %s', async (...row) => {
+    const [kind, value] = row;
+    const message = `The function of @IsInstance() on Event.date returned ${kind}: it must return a class.`;
     class Event {
       @IsInstance(() => value as DateConstructor) date: unknown = new Date();
     }
@@ -73,9 +78,11 @@ describe('@IsInstance()', () => {
     await expect(validate(new Event())).rejects.toThrow(new TypeError(message));
   });
 
-  it('has a check function that throws for no class, as instanceof does, instead of an answer', () => {
+  it('has a check function that throws for no class, instead of an answer', () => {
     expect(isInstance(new Date(), Date)).toBe(true);
     expect(isInstance('2023-09-25', Date)).toBe(false);
-    expect(() => isInstance(new Date(), undefined as unknown as DateConstructor)).toThrow(TypeError);
+    expect(() => isInstance(new Date(), undefined as unknown as DateConstructor)).toThrow(
+      new TypeError('isInstance() takes a class, not undefined.'),
+    );
   });
 });

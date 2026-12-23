@@ -1,8 +1,9 @@
 import type { AbstractClass } from '../interfaces/class-constructor.type.js';
 import { isOptionalEntry, isUndefinableEntry } from '../metadata/condition-entries.js';
 import type { FieldsOf, MappedType, PartialTypeOptions } from './interfaces/mapped-type.interface.js';
+import { checkClass } from '../utils/check-class.util.js';
 import { createMappedType } from './utils/copy-metadata.util.js';
-import { checkClass, mappedSource } from './utils/mapped-sources.util.js';
+import { mappedSource } from './utils/mapped-sources.util.js';
 
 /**
  * Makes a class with the data properties of a class, all of them optional: each property with rules gets

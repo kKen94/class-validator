@@ -177,7 +177,7 @@ describe('the async rules of a property', () => {
     expect(constraintsOf(errors)).toEqual([['isFree']]);
     expect(events).toEqual(['isFree starts', 'isFree settles']);
     // Without the option every rule runs.
-    expect(constraintsOf(await validate(new Account()))).toEqual([['isString', 'isFree']]);
+    expect(constraintsOf(await validate(new Account()))).toEqual([['isFree', 'isString']]);
   });
 
   it('hold the nested validation of their property with stopAtFirstError until they pass', async () => {
@@ -200,6 +200,18 @@ describe('the async rules of a property', () => {
     expect(events).toEqual(['isFree starts', 'isFree settles', 'isFree starts', 'isFree settles']);
     // Without the option the nested values are validated at once.
     expect(full?.children?.map(child => child.property)).toEqual(['bio']);
+  });
+
+  it('stop between two @ValidateNested() rules with stopAtFirstError', async () => {
+    class Account {
+      @ValidateNested({ message: 'first' }) @ValidateNested({ message: 'second' }) profile: unknown = 1;
+    }
+
+    const messages = async (stopAtFirstError: boolean): Promise<unknown> =>
+      (await validate(new Account(), { stopAtFirstError }))[0]?.constraints;
+    // Two rules with one key: the last one keeps its message, unless the first one ended the validation.
+    expect(await messages(true)).toEqual({ nestedValidation: 'first' });
+    expect(await messages(false)).toEqual({ nestedValidation: 'second' });
   });
 
   it('reject the validation with the error of a rule that throws, and run no later rule with stopAtFirstError', async () => {

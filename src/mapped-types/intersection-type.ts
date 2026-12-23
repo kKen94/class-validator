@@ -1,7 +1,8 @@
 import type { AbstractClass } from '../interfaces/class-constructor.type.js';
 import type { FieldsOf, MappedType } from './interfaces/mapped-type.interface.js';
+import { checkClass } from '../utils/check-class.util.js';
 import { createMappedType } from './utils/copy-metadata.util.js';
-import { checkClass, mappedSource } from './utils/mapped-sources.util.js';
+import { mappedSource } from './utils/mapped-sources.util.js';
 
 /** The intersection of the members of a union: the instances of every class of an `IntersectionType`. */
 type UnionToIntersection<U> = (U extends unknown ? (value: U) => void : never) extends (value: infer I) => void

@@ -3,6 +3,7 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isPostalCodeValidatorModule from 'validator/lib/isPostalCode.js';
 import { fromModule } from '../../utils/from-module.util.js';
+import { checkLocale } from '../../utils/locale.util.js';
 
 /**
  * The countries whose postal codes `isPostalCode` and `@IsPostalCode()` know, by their ISO 3166-1 alpha-2 codes.
@@ -106,6 +107,7 @@ export function IsPostalCode(
   locale?: 'any' | PostalCodeLocale,
   validationOptions?: ValidationOptions,
 ): MemberDecorator {
+  checkLocale('@IsPostalCode()', locale, () => isPostalCode('', locale));
   return namedValidateBy(
     '@IsPostalCode()',
     {

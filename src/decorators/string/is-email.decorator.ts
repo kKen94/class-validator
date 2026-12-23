@@ -3,6 +3,7 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isEmailValidatorModule from 'validator/lib/isEmail.js';
 import { fromModule } from '../../utils/from-module.util.js';
+import { toWellFormed } from '../../utils/surrogates.util.js';
 
 const isEmailValidator = /* @__PURE__ */ fromModule(isEmailValidatorModule);
 
@@ -81,7 +82,7 @@ export const IS_EMAIL = 'isEmail';
  * If given value is not a string, then it returns false.
  */
 export function isEmail(value: unknown, options?: IsEmailOptions): boolean {
-  return typeof value === 'string' && isEmailValidator(value, options);
+  return typeof value === 'string' && isEmailValidator(toWellFormed(value), options);
 }
 
 /**

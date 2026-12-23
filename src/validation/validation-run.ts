@@ -1,4 +1,5 @@
 import type { ValidationMetadata } from '../metadata/validation-metadata.js';
+import type { KnownObjects } from './union-trial.js';
 import { startPath, type Path } from './validation-path.js';
 import { NO_RULES, type ValueRules } from './value-rules.js';
 
@@ -63,6 +64,8 @@ export interface Run {
   isUnchecked: boolean;
   /** The rules of the items by their positions, for each `@IsTuple()` whose shape the value has. */
   tuples: (readonly ValueRules[])[] | undefined;
+  /** What its unions found about the objects they met, outside of any other union. */
+  known: KnownObjects | undefined;
   /** The failures of its own rules, in the order in which they failed. */
   failures: Failure[] | undefined;
   /** The runs of the values that it holds and that failed, in the order in which they failed. */
@@ -108,6 +111,7 @@ export function objectRun(
     hasFailed: false,
     isUnchecked: false,
     tuples: undefined,
+    known: undefined,
     failures: undefined,
     children: undefined,
   };
@@ -137,6 +141,7 @@ export function propertyRun(place: ObjectPlace, property: string, rules: ValueRu
     hasFailed: false,
     isUnchecked: false,
     tuples: undefined,
+    known: undefined,
     failures: undefined,
     children: undefined,
   };
@@ -168,6 +173,7 @@ export function itemRun(
     hasFailed: false,
     isUnchecked: false,
     tuples: undefined,
+    known: undefined,
     failures: undefined,
     children: undefined,
   };
@@ -202,6 +208,7 @@ export function partRun(
     hasFailed: false,
     isUnchecked: false,
     tuples: undefined,
+    known: undefined,
     failures: undefined,
     children: undefined,
   };
@@ -250,12 +257,26 @@ function countFailures({ failures, children = [] }: Run): number {
   return children.reduce((count, child) => count + countFailures(child), failures === undefined ? 0 : 1);
 }
 
-/** Gives a value what another run of the same value found: an alternative of `@AnyOf()`, or a shared object. */
-export function adopt(run: Run, part: Run): void {
-  if (!part.hasFailed) return;
-  run.path.counts.failures += countFailures(part);
-  (run.children ??= []).push(part);
-  markFailed(run);
+/** Sorts by the places: what fails first depends on the promises. */
+export function byOrder(first: { readonly order: number }, second: { readonly order: number }): number {
+  return first.order - second.order;
+}
+
+/**
+ * Gives a value what other runs of the same value found inside it: those that an alternative of `@AnyOf()` holds, or
+ * that of a shared object. The outcome of an object counts once, however many rules of the value validate it: twice at
+ * each level, objects that hold one another would double it.
+ *
+ * @param order - Their place among the runs that the value holds.
+ */
+export function adopt(run: Run, parts: readonly Run[], order: number): void {
+  const held = new Set(run.children?.map(({ children }) => children));
+  for (const part of parts) {
+    if (!part.hasFailed || (part.kind === 'shared' && held.has(part.children))) continue;
+    run.path.counts.failures += countFailures(part);
+    (run.children ??= []).push({ ...part, order });
+    markFailed(run);
+  }
 }
 
 /** The first of the failures or of the children of a run by their places: what fails first depends on the promises. */

@@ -21,6 +21,15 @@ import { targetConstructorToSchema } from '../../../src/json-schema';
 const DIGITS = { type: 'string', pattern: '^[+-]?\\d+$' };
 
 describe('the schema of @IsBigInt()', () => {
+  it('keeps the limits of the value where the bigints are its items', () => {
+    class Account {
+      @Min(3) @IsBigInt({ each: true }) movements: unknown;
+    }
+
+    const schema = targetConstructorToSchema(Account).properties?.movements;
+    expect(schema).toHaveProperty('minimum', 3);
+  });
+
   it('describes the text that carries a bigint in JSON, which has none', () => {
     const pattern = new RegExp(DIGITS.pattern, 'u');
 

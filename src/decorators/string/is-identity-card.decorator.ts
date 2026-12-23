@@ -3,6 +3,7 @@ import type { MemberDecorator } from '../../interfaces/decorator-signatures.inte
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isIdentityCardValidatorModule from 'validator/lib/isIdentityCard.js';
 import { fromModule } from '../../utils/from-module.util.js';
+import { checkLocale } from '../../utils/locale.util.js';
 
 const isIdentityCardValidator = /* @__PURE__ */ fromModule(isIdentityCardValidatorModule);
 
@@ -49,6 +50,7 @@ export function IsIdentityCard(
   locale?: 'any' | IdentityCardLocale,
   validationOptions?: ValidationOptions,
 ): MemberDecorator {
+  checkLocale('@IsIdentityCard()', locale, () => isIdentityCard('', locale));
   return namedValidateBy(
     '@IsIdentityCard()',
     {

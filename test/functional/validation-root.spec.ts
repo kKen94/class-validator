@@ -1,6 +1,8 @@
 import {
+  IsNumber,
   IsString,
   ValidateBy,
+  ValidateIf,
   ValidateNested,
   ValidatePromise,
   toStandardSchema,
@@ -8,6 +10,7 @@ import {
   validateSync,
 } from '../../src';
 import type { MemberDecorator, ValidationArguments, ValidationOptions } from '../../src';
+import { errorsOf, failuresOf } from '../fixtures/failures';
 
 /** A rule that records the root and the object of each value it checks, and fails for the ones the root forbids. */
 function NotForbiddenBy(seen: { root: object; object: object }[], options?: ValidationOptions): MemberDecorator {
@@ -80,5 +83,26 @@ describe('the root of a validation', () => {
     expect(result.issues).toBeUndefined();
     expect(seen[0]?.root).toBeInstanceOf(Named);
     expect(seen[0]?.root).toBe(seen[0]?.object);
+  });
+});
+
+describe('the parent of a nested object', () => {
+  class Item {
+    @ValidateIf((item: Item, _value, { root }) => parentOf(item, root as Basket)?.kind === 'physical')
+    @IsNumber()
+    weight?: number;
+  }
+  class Parcel {
+    @ValidateNested({ each: true }) items = [new Item()];
+    constructor(readonly kind: string) {}
+  }
+  class Basket {
+    @ValidateNested({ each: true }) parcels = [new Parcel('digital'), new Parcel('physical')];
+  }
+  const parentOf = (item: Item, basket: Basket): Parcel | undefined =>
+    basket.parcels.find(parcel => parcel.items.includes(item));
+
+  it('is found by identity from the root', async () => {
+    expect(failuresOf(await errorsOf(() => new Basket()))).toEqual(['parcels.1.items.0.weight: isNumber']);
   });
 });
