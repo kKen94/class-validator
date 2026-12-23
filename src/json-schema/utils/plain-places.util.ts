@@ -10,8 +10,6 @@ export interface PlacedProperty {
   readonly property: string;
   /** The keys that lead to its value in plain objects: its name there, or the path of `@Expose({ path })`. */
   readonly path: readonly string[];
-  /** Whether the naming policy gives it its name. */
-  readonly isNamedByPolicy: boolean;
   readonly schema: JsonSchema;
   readonly required: boolean;
   /** Whether class-transformer may leave it out of the objects that it writes, whatever its rules say. */
@@ -75,23 +73,25 @@ function objectSchema(places: ReadonlyMap<string, PlaceNode>, join: JoinKeyword)
  * @param target - The class, which the error names.
  * @param placed - The properties, in the order of the schema.
  * @param direction - Whether the plain objects are read or written.
+ * @param canShare - Whether two properties may have one place at all: false makes each such pair an error.
  */
 export function placeProperties(
   target: AnyClass,
   placed: readonly PlacedProperty[],
   direction: 'input' | 'output',
+  canShare: boolean,
 ): Pick<JsonSchema, 'properties' | 'required'> {
   const isWritten = direction === 'output';
   const root = new Map<string, PlaceNode>();
   for (const owner of placed) {
-    const { property, path, isNamedByPolicy, schema, required, mayBeLeftOut } = owner;
+    const { property, path, schema, required, mayBeLeftOut } = owner;
     let level = root;
     for (const [index, key] of path.entries()) {
       const isLast = index === path.length - 1;
       const taken = level.get(key);
       // A value written at a place leaves no room for an object there, nor for another value at the end of a path.
       const clashes = isLast ? taken?.children !== undefined || path.length > 1 : taken?.children === undefined;
-      if (taken !== undefined && ((isNamedByPolicy && taken.owner.isNamedByPolicy) || (isWritten && clashes))) {
+      if (taken !== undefined && (!canShare || (isWritten && clashes))) {
         throw samePlaceError(target, taken.owner.property, property, path.slice(0, index + 1).join('.'));
       }
       const node = taken ?? { owner, schemas: [], required: false, children: undefined };

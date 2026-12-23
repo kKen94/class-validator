@@ -213,34 +213,21 @@ class SchemaGenerator {
       const schema = this.#propertySchema(target, property, propertyRules, isNeeded, stated);
       // A default that @JSONSchema() states is one that the application gives to a missing value.
       const required = isNeeded && (direction === 'output' || schema.default === undefined);
-      const isNamedByPolicy = this.#isNamedByPolicy(target, property);
-      placed.push({ property, path: place.path, isNamedByPolicy, schema, required, mayBeLeftOut });
+      placed.push({ property, path: place.path, schema, required, mayBeLeftOut });
     }
-    return { type: 'object', ...placeProperties(target, placed, direction) };
+    // Decorators of class-transformer may give two properties one place, and its storage refuses a naming policy that
+    // does. Without the storage only the policy can, and nothing else would refuse it.
+    const canShare = this.#options.classTransformerMetadataStorage !== undefined;
+    return { type: 'object', ...placeProperties(target, placed, direction, canShare) };
   }
 
   /** Where a property is in the plain objects described; undefined when class-transformer leaves it out. */
-  #placeOf(
-    target: AnyClass,
-    propertyName: string,
-    options = this.#options.classTransformerOptions,
-  ): PlainPlace | undefined {
-    const { classTransformerMetadataStorage: storage, direction } = this.#options;
+  #placeOf(target: AnyClass, propertyName: string): PlainPlace | undefined {
+    const { classTransformerMetadataStorage: storage, classTransformerOptions: options, direction } = this.#options;
     if (storage === undefined) {
       return { path: [options?.namingPolicy?.toPlain(propertyName) ?? propertyName], conditional: false };
     }
     return storage.findPlainPlace(target, propertyName, TRANSFORMATION_TYPES[direction], options);
-  }
-
-  /**
-   * Whether the naming policy gives a property its name, rather than a decorator: without the policy, it has its own. The
-   * storage of class-transformer cannot tell that two of them take one name when it has a decorator of neither.
-   */
-  #isNamedByPolicy(target: AnyClass, propertyName: string): boolean {
-    const { namingPolicy, ...options } = this.#options.classTransformerOptions ?? {};
-    if (namingPolicy === undefined) return false;
-    const path = this.#placeOf(target, propertyName, options)?.path ?? [propertyName];
-    return path.length === 1 && path[0] === propertyName;
   }
 
   /**
