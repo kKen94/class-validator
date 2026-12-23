@@ -140,8 +140,8 @@ no error before a value comes in: [the guide from 1.x][from-1x] has a script tha
 - `nestedClassesOf`: the classes of the objects that a rule validates, for a framework that checks them when it starts.
 - `IsEmailOptions`, `MobilePhoneLocale` and the other types of the options and locales of validator.js, with the locales
   that `@types/validator` lacked. [#2583]
-- `toStandardSchema()` takes an abstract class, and makes an issue of an unknown discriminator and of a value nested too
-  deep.
+- `toStandardSchema()` takes an abstract class, and makes an issue of every value that class-transformer cannot
+  transform, such as an unknown discriminator, and of one nested too deep.
 - `validationMetadatasToSchemas` describes the classes with `@Discriminator()` and the conditions of `@Exclude({ if })`.
 - A class with a private or protected constructor is accepted wherever a class is named. `AnyClass` includes them, and
   `AbstractClass` and `ClosedClass` are its two halves.

@@ -37,8 +37,9 @@ This guide is for those who use the original [`class-validator`](https://github.
    guide][class-transformer-from-05]. Two of its changes show in the validation:
    - `@Type(() => Date)` leaves `'2026-01-01'` and `'2026-01-01T10:00'` as they are, so `@IsDate()` refuses them with
      `from must be a Date instance`: see [dates without a time][dates-without-a-time];
-   - an object whose discriminator names no class throws a `DiscriminatorError` before the validation: answer it as a
-     bad request, as [this pipe](docs/nestjs.md#the-pipe) does.
+   - a body that it cannot transform, such as an object whose discriminator names no class, throws a
+     `TransformationError` before the validation: answer it as a bad request, as [this pipe](docs/nestjs.md#the-pipe)
+     does.
 5. Replace what loads the original package by its name, and does not see the rules of this one:
    - `PartialType`, `PickType`, `OmitType` and `IntersectionType` of `@nestjs/mapped-types` and `@nestjs/swagger`:
      import them from [`@kken94/class-validator/mapped-types`](docs/mapped-types.md). They do not copy `@ApiProperty()`:
@@ -486,8 +487,8 @@ initializer to the fields that a subclass declares again (`override password = '
 
 3. Run `npm ls @kken94/class-validator`: no dependency may bring 1.x. The two versions do not know each other's rules,
    and 2.0 throws a `TypeError` that names a class decorated with 1.x.
-4. Answer the errors that a wrong body makes in class-transformer, `DiscriminatorError` and `MaxDepthExceededError`, as
-   bad requests: before, an unknown discriminator failed the validation. With NestJS, take
+4. Answer the `TransformationError` that class-transformer throws for a wrong body as a bad request. An unknown
+   discriminator, which failed the validation before, now throws one. With NestJS, take
    [this pipe](docs/nestjs.md#the-pipe), which does it.
 5. Run [the script that finds the places](#find-the-places), and compare them with the changes below.
 6. Compile, start the program, and run your tests.

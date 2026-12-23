@@ -1,10 +1,4 @@
-import {
-  Discriminator,
-  DiscriminatorError,
-  MaxDepthExceededError,
-  plainToInstance,
-  Type,
-} from '@kken94/class-transformer';
+import { Discriminator, plainToInstance, TransformationError, Type } from '@kken94/class-transformer';
 import {
   IsNumber,
   IsString,
@@ -65,10 +59,11 @@ describe('the errors that a wrong body throws', () => {
     @ValidateNested() inner?: Drawing;
   }
 
-  it('are of three classes', () => {
-    expect(() => plainToInstance(Drawing, { shape: { kind: 'x' } })).toThrow(DiscriminatorError);
+  it('are of two classes', () => {
+    expect(() => plainToInstance(Drawing, { shape: { kind: 'x' } })).toThrow(TransformationError);
+    expect(() => plainToInstance(Drawing, 'x' as unknown as object)).toThrow(TransformationError);
     const deep = JSON.parse(`{"inner":${'['.repeat(100)}${']'.repeat(100)}}`) as object;
-    expect(() => plainToInstance(Drawing, deep)).toThrow(MaxDepthExceededError);
+    expect(() => plainToInstance(Drawing, deep)).toThrow(TransformationError);
     let drawing = new Drawing();
     for (let level = 0; level < 100; level++) drawing = Object.assign(new Drawing(), { inner: drawing });
     expect(() => validateSync(drawing)).toThrow(ValidationDepthExceededError);

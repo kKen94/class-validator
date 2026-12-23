@@ -280,9 +280,10 @@ numbers, and the keys of Maps and records, as in
 fails with one issue without a path, and never reaches `transform`. Without `transform`, only instances of the class
 pass.
 
-The class may be abstract, such as the base of a hierarchy that `@Discriminator()` of class-transformer tells apart. An
-object whose discriminator names none of its classes gets an issue with the path of the name, as in
-`{ message: 'kind must be one of the following values: circle, square', path: ['shapes', 1, 'kind'] }`. One nested
+The class may be abstract, such as the base of a hierarchy that `@Discriminator()` of class-transformer tells apart. A
+`TransformationError` of class-transformer becomes an issue with the path of the value that it cannot transform: for an
+object whose discriminator names none of its classes,
+`{ message: 'kind must be one of the following values: circle, square', path: ['shapes', 1, 'kind'] }`. An input nested
 deeper than the `maxDepth` of class-transformer, or of the validation, gets an issue without a path.
 
 Any other error of `transform` is thrown, and so are an error of a validator and the `TypeError` of a `transform` that

@@ -2,6 +2,8 @@ import {
   Discriminator,
   DiscriminatorError,
   MaxDepthExceededError,
+  Transform,
+  TransformationError,
   Type,
   plainToInstance,
 } from '@kken94/class-transformer';
@@ -354,6 +356,20 @@ describe('toStandardSchema', () => {
       @Type(() => Folder)
       inner?: unknown;
     }
+    class Trip {
+      @Transform(({ value }) => {
+        const stops = value as string[][];
+        stops.forEach((day, index) => {
+          const wrong = day.indexOf('x');
+          if (wrong !== -1) throw new TransformationError([index, wrong], 'must be a town');
+        });
+        return stops;
+      })
+      stops: string[][];
+    }
+    const fail = (error: Error): never => {
+      throw error;
+    };
     const wrongKind = {
       shapes: [
         { kind: 'circle', label: 'a', radius: 1 },
@@ -384,6 +400,33 @@ describe('toStandardSchema', () => {
       expect(shape['~standard'].validate({ label: 'a' })).toEqual({
         issues: [{ message: 'kind must be one of the following values: circle, square', path: ['kind'] }],
       });
+    });
+
+    it.each<[string, () => unknown, StandardSchemaV1.Issue]>([
+      [
+        'a text given in place of an object, without a path',
+        () => plainToInstance(Shape, 'circle' as unknown as object),
+        { message: 'The value must be an object, not a string, to become an instance of Shape' },
+      ],
+      [
+        'a value that a function of @Transform() refuses',
+        () => plainToInstance(Trip, { stops: [['Rome'], ['Rome', 'x']] }),
+        { message: 'stops[1][1] must be a town', path: ['stops', 1, 1] },
+      ],
+      [
+        'a key that is no identifier',
+        () => fail(new TransformationError(['a', 'b c', 'd e', 0], 'is wrong')),
+        { message: '"d e"[0] is wrong', path: ['a', 'b c', 'd e', 0] },
+      ],
+      [
+        'a list that the function transforms by itself',
+        () => fail(new TransformationError([0, 1], 'is wrong')),
+        { message: '[1] is wrong', path: [0, 1] },
+      ],
+    ])('become an issue for %s', (_name, transform, issue) => {
+      const schema = toStandardSchema(Trip, { transform: transform as () => Trip });
+
+      expect(schema['~standard'].validate({})).toEqual({ issues: [issue] });
     });
 
     it('become an issue without a path for a value nested too deep', () => {

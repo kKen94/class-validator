@@ -11,21 +11,19 @@ which makes the instances that this one validates.
 
 ```typescript
 import { BadRequestException, ValidationPipe, type ArgumentMetadata, type INestApplication } from '@nestjs/common';
-import { DiscriminatorError, instanceToPlain, MaxDepthExceededError, plainToInstance } from '@kken94/class-transformer';
+import { instanceToPlain, plainToInstance, TransformationError } from '@kken94/class-transformer';
 import { validate, ValidationDepthExceededError } from '@kken94/class-validator';
-
-const BODY_ERRORS = [DiscriminatorError, MaxDepthExceededError, ValidationDepthExceededError];
 
 export class BodyPipe extends ValidationPipe {
   override async transform(value: unknown, metadata: ArgumentMetadata): Promise<unknown> {
-    // toValidate() tells whether the parameter declares a class of yours, which only an object can fill.
-    if (this.toValidate(metadata) && (Array.isArray(value) || !['object', 'undefined'].includes(typeof value))) {
+    // toValidate() tells whether the parameter declares a class of yours, which a list cannot fill.
+    if (this.toValidate(metadata) && Array.isArray(value)) {
       throw new BadRequestException('Validation failed (object is expected)');
     }
     try {
       return await super.transform(value, metadata);
     } catch (error) {
-      if (error instanceof Error && BODY_ERRORS.some(type => error instanceof type)) {
+      if (error instanceof TransformationError || error instanceof ValidationDepthExceededError) {
         throw new BadRequestException(error.message);
       }
       throw error;
@@ -45,14 +43,17 @@ export function useValidation(app: INestApplication): void {
 }
 ```
 
-`BodyPipe` answers 400 to the bodies that class-transformer throws for, before there is an instance to validate:
+`BodyPipe` answers 400, with the message of the error, to the bodies for which the `ValidationPipe` alone answers 500,
+since class-transformer throws before there is an instance to validate:
 
-- an object whose discriminator names none of its classes, with a message such as
+- an object whose discriminator names none of its classes, as in
   `shape.kind must be one of the following values: circle, square`;
+- a text or a number in place of the object;
 - an object nested too deep;
-- an array or a text in place of the object.
+- a value that a function of your own in `@Transform()` refuses [with a `TransformationError`][refuse-a-value].
 
-With the `ValidationPipe` alone, NestJS answers 500 to the first two and to `["x"]`.
+It also refuses a list in place of the object. The `ValidationPipe` alone gives `[{ "name": 1 }]` to the controller as
+it is, without validating its items, unless `forbidUnknownValues` is on.
 
 About its options:
 
@@ -243,3 +244,6 @@ export class CreateUser {
 
 export class UpdateUser extends PartialType(CreateUser) {}
 ```
+
+[refuse-a-value]:
+  https://github.com/kKen94/class-transformer/blob/main/docs/recipes.md#how-do-i-answer-400-to-a-wrong-body

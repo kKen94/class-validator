@@ -3,6 +3,7 @@ import type { StandardSchemaV1 } from '../interfaces/standard-schema.type.js';
 import type { ValidatorOptions } from '../interfaces/validator-options.interface.js';
 import { checkClass } from '../utils/check-class.util.js';
 import { isPromise } from '../utils/index.js';
+import { placeInside, quoteName } from '../utils/printable-text.util.js';
 import { segmentOf } from './error-segments.js';
 import { validateEagerly } from './validate.js';
 import { ValidationDepthExceededError } from './validation-depth-exceeded-error.js';
@@ -52,17 +53,29 @@ function issuesOf(errors: readonly ValidationError[]): Issue[] {
 /** The key of the name that class-transformer gives its errors on their prototypes, the same in each of its builds. */
 const TRANSFORMER_CLASS_NAME = Symbol.for('@kken94/class-transformer.class-name.v2');
 
+/** What a `TransformationError` of class-transformer says of the value of a client that it cannot transform. */
+interface TransformationFailure {
+  readonly message: string;
+  readonly path: readonly (string | number)[];
+  readonly reason: string;
+}
+
 /**
- * The issue of an error of class-transformer that tells what is wrong with the value of the client: it names none of the
- * classes that it can have, or it is nested too deep. Undefined for any other error.
+ * The issue of an error of class-transformer that tells what is wrong with the value of the client, such as the name of
+ * a class that the discriminator does not list. Its message names the property alone, as those of the rules do, since
+ * its path tells the rest; a value nested too deep has no path, which would have a key for each level. Undefined for
+ * any other error.
  */
 function transformIssueOf(error: unknown): Issue | undefined {
   if (typeof error !== 'object' || error === null) return undefined;
   const name: unknown = Reflect.get(error, TRANSFORMER_CLASS_NAME);
-  if (name === 'MaxDepthExceededError') return { message: (error as Error).message };
-  if (name !== 'DiscriminatorError') return undefined;
-  const { path, names } = error as { path: readonly PropertyKey[]; names: readonly (string | number)[] };
-  return { message: `${String(path.at(-1))} must be one of the following values: ${names.join(', ')}`, path };
+  if (name === undefined) return undefined;
+  const { message, path, reason } = error as TransformationFailure;
+  if (name === 'MaxDepthExceededError' || path.length === 0) return { message };
+  // The property that holds the value, and the positions of the value in the lists that it holds.
+  const [first, ...others] = path.slice(path.map(key => typeof key).lastIndexOf('string'));
+  const property = typeof first === 'string' ? quoteName(first) : placeInside('', first);
+  return { message: `${others.reduce(placeInside, property)} ${reason}`, path };
 }
 
 /** The issue of a value nested deeper than the validation walks; undefined for any other error, such as a validator's. */
@@ -93,11 +106,11 @@ const refuseInstance = refusing(validationIssueOf);
  * records. With the `propertyPath` option of the validation, the names are those of the client. A value that is not an
  * object, or is an array, fails with one issue without a path, and is not given to `transform`.
  *
- * The errors that tell what is wrong with the input become issues: the `DiscriminatorError` of class-transformer for an
- * object that names none of the classes it can have, with the path of the name, and, without a path, the error of a value
- * nested deeper than the `maxDepth` of class-transformer or of the validation. Any other error of `transform` is thrown,
- * and so are the error of a validator and the `TypeError` of a `transform` that returns anything but an instance of the
- * class: the promise rejects instead when the validation is asynchronous.
+ * The errors that tell what is wrong with the input become issues: every `TransformationError` of class-transformer,
+ * such as that of an object that names none of the classes it can have, with the path of the wrong value, and, without a
+ * path, the error of a value nested deeper than the `maxDepth` of class-transformer or of the validation. Any other
+ * error of `transform` is thrown, and so are the error of a validator and the `TypeError` of a `transform` that returns
+ * anything but an instance of the class: the promise rejects instead when the validation is asynchronous.
  *
  * @param cls - The class whose rules validate the values. It may be abstract, when `transform` builds its subclasses.
  * @param options - How the instance is built, and the options of the validation.
