@@ -60,10 +60,9 @@ describe('the schema of a property whose rules have each', () => {
       @Allow({ each: true }) anything: unknown;
     }
 
-    expect(targetConstructorToSchema(Loose)).toMatchObject({
-      properties: { text: { type: 'string' }, anything: {} },
-      required: ['text'],
-    });
+    const { properties, required } = targetConstructorToSchema(Loose);
+    expect(properties).toEqual({ text: { type: 'string' }, anything: {} });
+    expect(required).toEqual(['text']);
   });
 
   it('gives the rules of the items to their converters with each: true, also for a record', () => {

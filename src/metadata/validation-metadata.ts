@@ -88,7 +88,8 @@ export interface ValidationMetadata {
   validateIf?: ValidationCondition;
 
   /**
-   * The lists of rules that a rule is made of, for a rule that applies other rules to its value or to its parts.
+   * The lists of rules that a rule is made of: the alternatives of `@AnyOf()`, the positions of `@IsTuple()`, or the
+   * one list of `@ValidateEach()`. They have the class, the property and the groups of the rule itself.
    */
   rules?: readonly (readonly ValidationMetadata[])[];
 
@@ -111,27 +112,40 @@ export interface ValidationMetadata {
 }
 
 /**
+ * The rules of the lists of a rule as rules of its property, whose errors and schemas name it. They apply whenever that
+ * rule does, so they have its groups.
+ */
+function listedRules(
+  lists: ValidationMetadata['rules'],
+  owner: Pick<ValidationMetadata, 'target' | 'propertyName' | 'groups' | 'always'>,
+): ValidationMetadata['rules'] {
+  return lists?.map(list => list.map(rule => ({ ...rule, ...owner, rules: listedRules(rule.rules, owner) })));
+}
+
+/**
  * The rule that the arguments describe, with the defaults of what they leave out: no constraints, no groups and no
  * `each`.
  */
 export function createValidationMetadata(args: ValidationMetadataArgs): ValidationMetadata {
-  const options = args.validationOptions;
+  const { target, propertyName, validationOptions: options } = args;
+  const groups = options?.groups ?? [];
+  const always = options?.always;
   return {
     type: args.type,
     name: args.name,
-    target: args.target,
-    propertyName: args.propertyName,
+    target,
+    propertyName,
     constraintCls: args.constraintCls,
     validator: args.validator,
     async: args.async ?? false,
     constraints: args.constraints ?? [],
     message: options?.message,
-    groups: options?.groups ?? [],
-    always: options?.always,
+    groups,
+    always,
     each: options?.each ?? false,
     context: options?.context,
     validateIf: options?.validateIf,
-    rules: args.rules,
+    rules: listedRules(args.rules, { target, propertyName, groups, always }),
     whitelist: args.whitelist,
     properties: args.properties,
     errorProperty: args.errorProperty,

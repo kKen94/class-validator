@@ -7,6 +7,12 @@ export function constraintOf(metadata: ValidationMetadata, index: number): unkno
   return metadata.constraints[index];
 }
 
+/** The list that a rule was given as one of its constraints; empty when it was given none. */
+export function listOf(metadata: ValidationMetadata, index: number): readonly unknown[] {
+  const list = constraintOf(metadata, index);
+  return Array.isArray(list) ? list : [];
+}
+
 /** The options of a rule: the constraint at an index, the first one by default; empty when it was given none. */
 export function optionsOf(metadata: ValidationMetadata, index = 0): Record<string, unknown> {
   const options = constraintOf(metadata, index);

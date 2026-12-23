@@ -1,6 +1,7 @@
 // With emitDecoratorMetadata, TypeScript records the declared type of each decorated property, which
 // Reflect.getMetadata reads once a polyfill such as reflect-metadata is loaded. Standard decorators record none.
 import 'reflect-metadata';
+import { Type, defaultMetadataStorage } from '@kken94/class-transformer';
 import {
   IsDefined,
   IsOptional,
@@ -14,7 +15,6 @@ import {
 } from '../../../src';
 import type { ValidationArguments, ValidatorConstraintInterface } from '../../../src';
 import { targetConstructorToSchema, validationMetadatasToSchemas } from '../../../src/json-schema';
-import { FakeTransformerStorage } from '../../functional/json-schema/fake-class-transformer';
 
 @ValidatorConstraint()
 class CustomTextLength implements ValidatorConstraintInterface {
@@ -107,14 +107,33 @@ describe('the declared types of experimentalDecorators', () => {
       unique: { type: 'array', uniqueItems: true, items: { type: 'object' } },
     });
 
-    const storage = new FakeTransformerStorage()
-      .type(List, 'items', () => Item, {}, Array)
-      .type(List, 'byKey', () => Item, {}, Map)
-      .type(List, 'unique', () => Item, {}, Set);
-    expect(targetConstructorToSchema(List, { classTransformerMetadataStorage: storage }).properties).toEqual({
+    class TypedList {
+      @ValidateNested({ each: true }) @Type(() => Item) items: Item[];
+      @ValidateNested({ each: true }) @Type(() => Item) byKey: Map<string, Item>;
+      @ValidateNested({ each: true }) @Type(() => Item) unique: Set<Item>;
+    }
+    const options = { classTransformerMetadataStorage: defaultMetadataStorage };
+    expect(targetConstructorToSchema(TypedList, options).properties).toEqual({
       items: { type: 'array', items: { $ref: '#/$defs/Item' } },
       byKey: { type: 'object', additionalProperties: { $ref: '#/$defs/Item' } },
       unique: { type: 'array', uniqueItems: true, items: { $ref: '#/$defs/Item' } },
+    });
+  });
+
+  it('say nothing of a nested value whose type function reads the value', () => {
+    class Shape {
+      @IsString() name: string;
+    }
+    class Drawing {
+      @ValidateNested() @Type(({ object }) => (object.isRound === true ? User : Shape)) main: Shape;
+      @ValidateNested() other: Shape;
+    }
+    const options = { classTransformerMetadataStorage: defaultMetadataStorage };
+
+    expect(Reflect.getMetadata('design:type', Drawing.prototype, 'main')).toBe(Shape);
+    expect(targetConstructorToSchema(Drawing, options).properties).toEqual({
+      main: { type: 'object' },
+      other: { $ref: '#/$defs/Shape' },
     });
   });
 

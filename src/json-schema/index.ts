@@ -4,9 +4,11 @@ export { defaultConverters } from './constants/default-converters.constant.js';
 export { JSONSchema, type SchemaDecorator } from './decorators/json-schema.decorator.js';
 export { targetConstructorToSchema, validationMetadatasToSchemas } from './generator.js';
 export type {
-  ClassTransformerDirectionOptions,
+  ClassTransformerDiscriminator,
   ClassTransformerMetadataStorage,
-  ClassTransformerTypeMetadata,
+  ClassTransformerOptions,
+} from './interfaces/class-transformer.interface.js';
+export type {
   DecoratorSchema,
   JsonSchema,
   JsonSchemaOptions,

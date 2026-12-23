@@ -4,7 +4,8 @@ import type { ValidatorOptions } from '../interfaces/validator-options.interface
 import { ALLOW_IF } from '../metadata/condition-entries.js';
 import { getMetadataStorage } from '../metadata/metadata-storage.js';
 import type { ValidationMetadata } from '../metadata/validation-metadata.js';
-import { type Check, checksOf, type ValueRules, valueRulesOf } from './value-rules.js';
+import { RuleSorter } from './rule-sorter.js';
+import type { Check, ValueRules } from './value-rules.js';
 
 /** The rules of a class for one validation. */
 export interface ClassRules {
@@ -25,10 +26,12 @@ export const NO_CLASS_RULES: ClassRules = { properties: new Map(), allowing: new
 export class ClassRulesLookup {
   readonly #storage = getMetadataStorage();
   readonly #options: ValidatorOptions;
+  readonly #sorter: RuleSorter;
   readonly #found = new Map<AnyClass, ClassRules | undefined>();
 
   constructor(options: ValidatorOptions) {
     this.#options = options;
+    this.#sorter = new RuleSorter(options);
   }
 
   /**
@@ -59,14 +62,14 @@ export class ClassRulesLookup {
     // The rules of a property run in the order they are written, those of the ancestors first, from the root down.
     // The storage lists the class's own first, so that its properties come first, and the sort is stable.
     const isOwn = (metadata: ValidationMetadata): number => Number(metadata.target === target);
-    for (const [property, list] of Object.entries(storage.groupByPropertyName(metadatas))) {
+    for (const [property, list] of storage.groupByPropertyName(metadatas)) {
       if (list.some(metadata => metadata.target !== target)) list.sort((first, second) => isOwn(first) - isOwn(second));
-      const rules = valueRulesOf(storage, list, this.#options);
+      const rules = this.#sorter.sort(list);
       properties.set(property, rules);
       const conditions = rules.conditions.filter(rule => rule.name === ALLOW_IF);
       if (conditions.length > 0) allowing.set(property, conditions);
     }
-    const objectChecks = objectRules.flatMap(rule => checksOf(storage, rule, VALIDATE_OBJECT));
+    const objectChecks = objectRules.flatMap(rule => this.#sorter.checksOf(rule, VALIDATE_OBJECT));
     return { properties, allowing, objectChecks };
   }
 }

@@ -396,7 +396,9 @@ describe('default converters', () => {
   });
 
   it('give every other built-in decorator at least the type it accepts', () => {
-    class Target {}
+    class Target {
+      @IsString() name: string;
+    }
     class Others {
       @Allow() allow: unknown;
       @IsOptional() isOptional: unknown;

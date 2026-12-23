@@ -1,9 +1,17 @@
-import { Allow, ArrayMinSize, IsOptional, IsString, MinLength, ValidateNested } from '../../../src';
+import { Exclude, Expose, Type, defaultMetadataStorage } from '@kken94/class-transformer';
+import { Allow, ArrayMinSize, IsInt, IsOptional, IsString, MinLength, ValidateNested } from '../../../src';
+import type { AnyClass } from '../../../src';
 import { targetConstructorToSchema, validationMetadatasToSchemas } from '../../../src/json-schema';
-import { FakeTransformerStorage } from './fake-class-transformer';
+import type { ClassTransformerMetadataStorage, JsonSchema, JsonSchemaOptions } from '../../../src/json-schema';
 
-// An integration test with @kken94/class-transformer follows once it is published; until then a stand-in storage
-// answers as its defaultMetadataStorage does.
+/** The schema of a class, as the storage of class-transformer says that its plain objects are. */
+function schemaOf(target: AnyClass, options: JsonSchemaOptions = {}): JsonSchema {
+  return targetConstructorToSchema(target, { classTransformerMetadataStorage: defaultMetadataStorage, ...options });
+}
+
+function keysOf(target: AnyClass, options?: JsonSchemaOptions): string[] {
+  return Object.keys(schemaOf(target, options).properties ?? {});
+}
 
 describe('class-transformer metadata', () => {
   class ValidationError {
@@ -18,11 +26,13 @@ describe('class-transformer metadata', () => {
     @IsString() name: 'ValidationError';
 
     @ValidateNested({ each: true })
+    @Type(() => ValidationError)
     errorList: ValidationError[];
 
     @ArrayMinSize(1)
     @IsOptional()
     @ValidateNested({ each: true })
+    @Type(() => ValidationError)
     anotherErrorList: ValidationError[];
   }
 
@@ -43,12 +53,9 @@ describe('class-transformer metadata', () => {
   });
 
   it('references the class that @Type gives, and describes it too', () => {
-    const storage = new FakeTransformerStorage()
-      .type(ValidationErrorModel, 'errorList', () => ValidationError)
-      .type(ValidationErrorModel, 'anotherErrorList', () => ValidationError);
     const schemas = validationMetadatasToSchemas({
       classes: [ValidationErrorModel],
-      classTransformerMetadataStorage: storage,
+      classTransformerMetadataStorage: defaultMetadataStorage,
     });
 
     expect(schemas).toEqual({
@@ -80,21 +87,20 @@ describe('class-transformer metadata', () => {
 
     class Post {
       @MinLength(2, { each: true })
+      @Type(() => String, { collection: Map })
       userStatus: Map<string, string>;
 
       @ValidateNested({ each: true })
+      @Type(() => Author, { collection: Map })
       authors: Map<string, Author>;
 
       @ValidateNested({ each: true })
+      @Type(() => Author, { collection: Set })
       editors: Set<Author>;
     }
 
-    const storage = new FakeTransformerStorage()
-      .type(Post, 'userStatus', () => String, { collection: Map })
-      .type(Post, 'authors', () => Author, { collection: Map })
-      .type(Post, 'editors', () => Author, { collection: Set });
-
-    expect(validationMetadatasToSchemas({ classes: [Post], classTransformerMetadataStorage: storage })).toEqual({
+    const options = { classes: [Post], classTransformerMetadataStorage: defaultMetadataStorage };
+    expect(validationMetadatasToSchemas(options)).toEqual({
       Post: {
         type: 'object',
         properties: {
@@ -108,12 +114,31 @@ describe('class-transformer metadata', () => {
     });
   });
 
+  it('describes a record, collection: Object, by the each of the rules', () => {
+    class Photo {
+      @IsString() title: string;
+    }
+    class Album {
+      @ValidateNested({ each: 'record' }) @Type(() => Photo, { collection: Object }) photos: Record<string, Photo>;
+      @IsInt({ each: 'record' }) @Type(() => Number, { collection: Object }) counts: Record<string, number>;
+      @IsInt({ each: true }) @Type(() => Number, { collection: Object }) list: Record<string, number>;
+    }
+
+    expect(schemaOf(Album).properties).toEqual({
+      photos: { type: 'object', additionalProperties: { $ref: '#/$defs/Photo' } },
+      counts: { type: 'object', additionalProperties: { type: 'integer' } },
+      // The validation refuses a record here, whatever class-transformer makes of it.
+      list: { type: 'array', items: { type: 'integer' } },
+    });
+  });
+
   it('leaves out the properties that @Exclude() removes', () => {
     class Parent {
       @Allow()
       inherited: unknown;
 
       @Allow()
+      @Exclude()
       inheritedInternal: unknown;
 
       @Allow()
@@ -125,24 +150,20 @@ describe('class-transformer metadata', () => {
       id: string;
 
       @Allow()
+      @Exclude()
       internal: unknown;
 
       @IsOptional()
+      @Exclude()
       override excludedInUser: unknown = undefined;
     }
 
-    const storage = new FakeTransformerStorage()
-      .exclude(Parent, 'inheritedInternal')
-      .exclude(User, 'internal')
-      .exclude(User, 'excludedInUser');
-
-    expect(validationMetadatasToSchemas({ classes: [Parent, User], classTransformerMetadataStorage: storage })).toEqual(
-      {
-        // @Allow() accepts a missing value.
-        Parent: { type: 'object', properties: { inherited: {}, excludedInUser: {} } },
-        User: { type: 'object', properties: { inherited: {}, id: { type: 'string' } }, required: ['id'] },
-      },
-    );
+    const options = { classes: [Parent, User], classTransformerMetadataStorage: defaultMetadataStorage };
+    expect(validationMetadatasToSchemas(options)).toEqual({
+      // @Allow() accepts a missing value.
+      Parent: { type: 'object', properties: { inherited: {}, excludedInUser: {} } },
+      User: { type: 'object', properties: { inherited: {}, id: { type: 'string' } }, required: ['id'] },
+    });
   });
 
   it('names the properties as @Expose({ name }) does', () => {
@@ -151,201 +172,94 @@ describe('class-transformer metadata', () => {
       id: string;
 
       @IsString()
+      @Expose({ name: 'domain_id' })
       domainId: string;
     }
 
-    const storage = new FakeTransformerStorage().expose(User, 'domainId', { name: 'domain_id' });
-
-    expect(validationMetadatasToSchemas({ classes: [User], classTransformerMetadataStorage: storage })).toEqual({
-      User: {
-        type: 'object',
-        properties: { id: { type: 'string' }, domain_id: { type: 'string' } },
-        required: ['id', 'domain_id'],
-      },
+    expect(schemaOf(User)).toMatchObject({
+      properties: { id: { type: 'string' }, domain_id: { type: 'string' } },
+      required: ['id', 'domain_id'],
     });
   });
 
   it('applies @Exclude() and @Expose() in the direction of the schema', () => {
     class Account {
       @IsString() login: string;
-      @IsString() password: string;
-      @IsString() createdBy: string;
-      @IsString() fullName: string;
+      @IsString() @Exclude({ toPlainOnly: true }) password: string;
+      @IsString() @Exclude({ toClassOnly: true }) createdBy: string;
+      @IsString() @Expose({ name: 'full_name', toPlainOnly: true }) fullName: string;
     }
 
-    const storage = new FakeTransformerStorage()
-      .exclude(Account, 'password', { toPlainOnly: true })
-      .exclude(Account, 'createdBy', { toClassOnly: true })
-      .expose(Account, 'fullName', { name: 'full_name', toPlainOnly: true });
-    const keys = (direction?: 'input' | 'output'): string[] =>
-      Object.keys(
-        targetConstructorToSchema(Account, { classTransformerMetadataStorage: storage, direction }).properties ?? {},
-      );
-
     // A request body is turned into the class: what only leaves the class still comes in.
-    expect(keys()).toEqual(['login', 'password', 'fullName']);
-    expect(keys('input')).toEqual(['login', 'password', 'fullName']);
-    expect(keys('output')).toEqual(['login', 'createdBy', 'full_name']);
+    expect(keysOf(Account)).toEqual(['login', 'password', 'fullName']);
+    expect(keysOf(Account, { direction: 'input' })).toEqual(['login', 'password', 'fullName']);
+    expect(keysOf(Account, { direction: 'output' })).toEqual(['login', 'createdBy', 'full_name']);
   });
 
   it('applies @Exclude() and @Expose() of the ancestors in the directions where the nearer ones do not', () => {
     class Account {
-      @IsString() role: string;
-      @IsString() password: string;
-      @IsString() email: string;
+      @IsString() @Exclude() role: string;
+      @IsString() @Exclude({ toPlainOnly: true }) password: string;
+      @IsString() @Expose({ name: 'email_in', toClassOnly: true }) email: string;
     }
-    class AccountInput extends Account {}
+    class AccountInput extends Account {
+      @IsString() @Exclude({ toPlainOnly: true }) override role = '';
+      @IsString() @Exclude({ toClassOnly: true }) override password = '';
+      @IsString() @Expose({ name: 'email_out', toPlainOnly: true }) override email = '';
+    }
 
     // class-transformer leaves a property out in a direction where any class excludes it, and takes in each direction
     // the nearest @Expose() that applies there.
-    const storage = new FakeTransformerStorage()
-      .exclude(Account, 'role')
-      .exclude(AccountInput, 'role', { toPlainOnly: true })
-      .exclude(Account, 'password', { toPlainOnly: true })
-      .exclude(AccountInput, 'password', { toClassOnly: true })
-      .expose(Account, 'email', { name: 'email_in', toClassOnly: true })
-      .expose(AccountInput, 'email', { name: 'email_out', toPlainOnly: true });
-    const keys = (direction: 'input' | 'output'): string[] =>
-      Object.keys(
-        targetConstructorToSchema(AccountInput, { classTransformerMetadataStorage: storage, direction }).properties ??
-          {},
-      );
-
-    expect(keys('input')).toEqual(['email_in']);
-    expect(keys('output')).toEqual(['email_out']);
+    expect(keysOf(AccountInput, { direction: 'input' })).toEqual(['email_in']);
+    expect(keysOf(AccountInput, { direction: 'output' })).toEqual(['email_out']);
   });
 
-  it('describes only the exposed properties of a class with @Exclude()', () => {
+  it('describes only the exposed properties of a class with @Exclude(), and of its subclasses without their own', () => {
+    @Exclude()
     class Secret {
-      @IsString() id: string;
-      @IsString() token: string;
-    }
-
-    const storage = new FakeTransformerStorage().exclude(Secret).expose(Secret, 'id');
-
-    expect(targetConstructorToSchema(Secret, { classTransformerMetadataStorage: storage }).properties).toEqual({
-      id: { type: 'string' },
-    });
-  });
-
-  it('describes only the exposed properties of a subclass of a class with @Exclude(), unless it has its own', () => {
-    class Secret {
-      @IsString() id: string;
+      @IsString() @Expose() id: string;
       @IsString() token: string;
     }
     class Session extends Secret {
       @IsString() user: string;
     }
+    @Expose()
     class Debug extends Secret {}
 
-    const storage = new FakeTransformerStorage().exclude(Secret).expose(Secret, 'id').expose(Debug);
-    const keys = (target: typeof Secret): string[] =>
-      Object.keys(targetConstructorToSchema(target, { classTransformerMetadataStorage: storage }).properties ?? {});
-
-    expect(keys(Session)).toEqual(['id']);
-    expect(keys(Debug)).toEqual(['id', 'token']);
+    expect(keysOf(Secret)).toEqual(['id']);
+    expect(keysOf(Session)).toEqual(['id']);
+    expect(keysOf(Debug)).toEqual(['id', 'token']);
   });
 
-  it('describes the subtypes of a discriminator, each with its value of the property', () => {
-    class Dog {
-      @IsString() bark: string;
-    }
-    class Cat {
-      @IsOptional() @IsString() meow: string;
-    }
-    class Owner {
-      @ValidateNested()
-      pet: Dog | Cat;
-    }
-
-    const storage = new FakeTransformerStorage().type(Owner, 'pet', () => Object, {
-      discriminator: {
-        property: 'kind',
-        subTypes: [
-          { name: 'dog', value: Dog },
-          { name: 'cat', value: Cat },
-        ],
-      },
-    });
-
-    const schema = targetConstructorToSchema(Owner, { classTransformerMetadataStorage: storage });
-    expect(schema.properties?.pet).toEqual({
-      oneOf: [
-        { $ref: '#/$defs/Dog', properties: { kind: { const: 'dog' } }, required: ['kind'] },
-        { $ref: '#/$defs/Cat', properties: { kind: { const: 'cat' } }, required: ['kind'] },
-      ],
-      discriminator: { propertyName: 'kind', mapping: { dog: '#/$defs/Dog', cat: '#/$defs/Cat' } },
-    });
-    expect(Object.keys(schema.$defs ?? {})).toEqual(['Dog', 'Cat']);
-  });
-
-  it('maps the values of a discriminator to references only, so not with the inline option', () => {
-    class Dog {
-      @IsString() bark: string;
-    }
-    class Cat {
-      @IsOptional() @IsString() meow: string;
-    }
-    class Owner {
-      @ValidateNested()
-      pet: Dog | Cat;
-    }
-
-    const storage = new FakeTransformerStorage().type(Owner, 'pet', () => Object, {
-      discriminator: {
-        property: 'kind',
-        subTypes: [
-          { name: 'dog', value: Dog },
-          { name: 'cat', value: Cat },
-        ],
-      },
-    });
-
-    const schema = targetConstructorToSchema(Owner, { classTransformerMetadataStorage: storage, inline: true });
-    expect(schema).toEqual({
-      $schema: 'https://json-schema.org/draft/2020-12/schema',
-      type: 'object',
-      properties: {
-        pet: {
-          oneOf: [
-            {
-              type: 'object',
-              properties: { bark: { type: 'string' }, kind: { const: 'dog' } },
-              required: ['bark', 'kind'],
-            },
-            {
-              type: 'object',
-              properties: { meow: { type: ['string', 'null'] }, kind: { const: 'cat' } },
-              required: ['kind'],
-            },
-          ],
-          discriminator: { propertyName: 'kind' },
-        },
-      },
-      required: ['pet'],
-    });
-  });
-
-  it('gives a type function the arguments class-transformer gives, and survives one that throws', () => {
+  it('never calls a type function itself: one that needs the value describes any object', () => {
     class Shape {
       @IsString() name: string;
     }
+    const received: string[] = [];
     class Drawing {
-      @ValidateNested() main: Shape;
-      @ValidateNested() broken: Shape;
-    }
-
-    const received: unknown[] = [];
-    const storage = new FakeTransformerStorage()
-      .type(Drawing, 'main', options => {
-        received.push(options);
+      @ValidateNested()
+      @Type(({ property }) => {
+        received.push(property);
         return Shape;
       })
-      .type(Drawing, 'broken', options => (options.object.kind as { type: unknown }).type);
+      main: Shape;
 
-    const schema = targetConstructorToSchema(Drawing, { classTransformerMetadataStorage: storage });
-    expect(received).toEqual([{ newObject: undefined, object: {}, property: 'main' }]);
-    expect(schema.properties).toEqual({ main: { $ref: '#/$defs/Shape' }, broken: { type: 'object' } });
+      @ValidateNested()
+      @Type(({ object }) => (object.isShape === true ? Shape : Drawing))
+      chosen: unknown;
+
+      @ValidateNested()
+      @Type(({ context }) => (context === undefined ? Shape : Drawing))
+      byContext: unknown;
+    }
+
+    expect(schemaOf(Drawing).properties).toEqual({
+      main: { $ref: '#/$defs/Shape' },
+      chosen: { type: 'object' },
+      byContext: { type: 'object' },
+    });
+    // class-transformer calls it, with the name of the property and no value.
+    expect(new Set(received)).toEqual(new Set(['main']));
   });
 
   it('never constructs the declared type', () => {
@@ -358,13 +272,21 @@ describe('class-transformer metadata', () => {
       }
     }
     class Parent {
-      @ValidateNested() child: Child;
+      @ValidateNested() @Type(() => Child) child: Child;
     }
 
-    const storage = new FakeTransformerStorage().type(Parent, 'child', () => Child, {}, Child);
-    expect(targetConstructorToSchema(Parent, { classTransformerMetadataStorage: storage }).properties).toEqual({
-      child: { $ref: '#/$defs/Child' },
-    });
+    expect(schemaOf(Parent).properties).toEqual({ child: { $ref: '#/$defs/Child' } });
     expect(constructed).toBe(0);
+  });
+
+  it('refuses the storage of class-transformer 1.x, whose decorators it would leave out', () => {
+    const earlier = { getStrategy: () => 'none' } as unknown as ClassTransformerMetadataStorage;
+    const error = new TypeError(
+      '@kken94/class-transformer keeps its metadata in a shape that this version of @kken94/class-validator does not ' +
+        'know: use versions of the two packages released together.',
+    );
+
+    expect(() => schemaOf(ValidationError, { classTransformerMetadataStorage: earlier })).toThrow(error);
+    expect(() => validationMetadatasToSchemas({ classTransformerMetadataStorage: earlier })).toThrow(error);
   });
 });

@@ -8,7 +8,7 @@ import type { JsonSchema, SchemaConverterContext } from '../../../src/json-schem
 // one, through registerDecorator or ValidateBy, gets its converter with constraints of its own.
 
 class Target {}
-const context: SchemaConverterContext = { target: Target, schemaOf: () => ({}) };
+const context: SchemaConverterContext = { target: Target, schemaOf: () => ({}), listsOf: () => [] };
 
 function convert(name: string, constraints: unknown[] = []): JsonSchema | undefined {
   const converter = defaultConverters[name];

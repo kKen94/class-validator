@@ -100,6 +100,23 @@ function subschema(left: unknown, right: unknown): unknown {
   return left === true ? right : left;
 }
 
+/**
+ * The keywords about the items of an array that both schemas agree on when one of them describes the first items by
+ * position; empty otherwise. `items` is about the items that `prefixItems` does not describe, so the two combine as one:
+ * each position gets what both schemas say of it, and so do the items after them.
+ */
+function arrayItems(left: JsonSchema, right: JsonSchema): Pick<JsonSchema, 'prefixItems' | 'items'> {
+  const positions = Math.max(left.prefixItems?.length ?? 0, right.prefixItems?.length ?? 0);
+  if (positions === 0) return {};
+  const at = (schema: JsonSchema, index: number): unknown => schema.prefixItems?.[index] ?? schema.items ?? true;
+  return {
+    prefixItems: Array.from({ length: positions }, (_, index) =>
+      subschema(at(left, index), at(right, index)),
+    ) as JsonSchema['prefixItems'],
+    items: subschema(left.items ?? true, right.items ?? true) as JsonSchema['items'],
+  };
+}
+
 function subschemaMap(left: unknown, right: unknown): JsonObject {
   const merged = new Map(Object.entries(left as JsonObject));
   for (const [key, value] of Object.entries(right as JsonObject)) {
@@ -110,12 +127,13 @@ function subschemaMap(left: unknown, right: unknown): JsonObject {
 
 /**
  * The schema of the values that both schemas accept, as the rules of a property all apply to its value. Keywords
- * that combine are combined: the types are intersected, the stricter bound holds, the subschemas of `items` and
- * `properties` are intersected in turn and `required` lists are joined. A keyword that both give with different
+ * that combine are combined: the types are intersected, the stricter bound holds, the subschemas of the items of arrays
+ * and of `properties` are intersected in turn and `required` lists are joined. A keyword that both give with different
  * values and that cannot combine, such as two `not` or two `pattern`, goes into `allOf`, where each still applies.
  */
 export function intersect(left: JsonSchema, right: JsonSchema): JsonSchema {
-  const merged = new Map<string, unknown>(Object.entries(left));
+  const items = arrayItems(left, right);
+  const merged = new Map<string, unknown>(Object.entries({ ...left, ...items }));
   merged.delete('allOf');
   const allOf: unknown[] = [];
   const addToAllOf = (item: unknown): void => {
@@ -123,7 +141,7 @@ export function intersect(left: JsonSchema, right: JsonSchema): JsonSchema {
   };
   if (Array.isArray(left.allOf)) left.allOf.forEach(addToAllOf);
 
-  for (const [key, value] of Object.entries(right)) {
+  for (const [key, value] of Object.entries({ ...right, ...items })) {
     if (value === undefined) continue;
     if (key === 'allOf') {
       if (Array.isArray(value)) value.forEach(addToAllOf);
@@ -213,5 +231,8 @@ export function allowNull(schema: JsonSchema): JsonSchema {
   const entries = Object.entries(rest);
   const annotations = entries.filter(([key]) => ANNOTATIONS.has(key));
   const assertions = entries.filter(([key]) => !ANNOTATIONS.has(key));
-  return Object.fromEntries([...annotations, ['anyOf', [Object.fromEntries(assertions), NULL_TYPE]]]);
+  // To a union and nothing else, null is one more alternative.
+  const isUnion = assertions.length === 1 && Array.isArray(rest.anyOf);
+  const alternatives = isUnion ? (rest.anyOf as unknown[]) : [Object.fromEntries(assertions)];
+  return Object.fromEntries([...annotations, ['anyOf', [...alternatives, NULL_TYPE]]]);
 }

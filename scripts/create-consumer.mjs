@@ -45,8 +45,8 @@ write(
       name: 'consumer',
       private: true,
       type: 'module',
-      // The peer dependencies, which npm does not install since they are optional: the example of the phone entry and
-      // the smoke tests use libphonenumber-js.
+      // The peer dependencies, which npm does not install since they are optional: some examples import
+      // class-transformer, and that of the phone entry and the smoke tests libphonenumber-js.
       dependencies: { [manifest.name]: `file:./${packed.filename}`, ...peerFloors() },
     },
     null,

@@ -2,24 +2,40 @@ import type { AnyClass } from '../interfaces/class-constructor.type.js';
 import type { ValidatorOptions } from '../interfaces/validator-options.interface.js';
 import { ALLOW_IF } from '../metadata/condition-entries.js';
 import type { ValidationMetadata } from '../metadata/validation-metadata.js';
-import { classOf, hasItems, isCollection, isPromise, visitItems } from '../utils/index.js';
+import { itemRulesOf } from '../metadata/rule-lists.js';
+import { classOf, hasItems, isCollection, isPromise, isTupleOf, visitItems } from '../utils/index.js';
 import { type ClassRules, ClassRulesLookup, NO_CLASS_RULES } from './class-rules-lookup.js';
 import { ErrorBuilder } from './error-builder.js';
 import { PendingWork, type Scope, settleScope } from './pending-work.js';
 import { RuleRunner } from './rule-runner.js';
-import type { ValidationError } from './validation-error.js';
-import { enter, isInPath, limitOf } from './validation-path.js';
 import {
+  acceptTrial,
+  type KnownObjects,
+  knownTo,
+  removeProperty,
+  shareObjects,
+  startObject,
+  startTrial,
+  takeKnown,
+  type Trial,
+  type TriedObject,
+} from './union-trial.js';
+import type { ValidationError } from './validation-error.js';
+import { closesCycle, enter, enterAlternative, limitOf, type Path } from './validation-path.js';
+import {
+  adopt,
+  firstMessage,
   hasPassed,
   itemRun,
   leaveUnchecked,
   type ObjectPlace,
   objectRun,
+  partRun,
   propertyRun,
   type Run,
   startRun,
 } from './validation-run.js';
-import { type Check, type ItemRules, NO_RULES } from './value-rules.js';
+import { type Check, type ItemRules, NO_RULES, type UnionCheck, type ValueRules } from './value-rules.js';
 
 /** The scope of an object with object rules, which run once its work has settled. */
 interface ObjectScope extends Scope {
@@ -34,10 +50,22 @@ interface ObjectWalk extends ObjectPlace {
   readonly selects: ((property: string) => boolean) | undefined;
   /** The scope of the object, when it has object rules. */
   readonly scope: ObjectScope | undefined;
+  /** The trial of the object, when an alternative of `@AnyOf()` validates it. */
+  readonly tried: TriedObject | undefined;
+}
+
+/** The union of a rule of `@AnyOf()` on a value, while its alternatives are tried. */
+interface Union {
+  readonly run: Run;
+  readonly check: UnionCheck;
+  /** The place of what an alternative finds among the runs of the value. */
+  readonly order: number;
+  readonly known: KnownObjects;
+  /** The alternatives that failed, which are the first ones. */
+  readonly failed: Run[];
 }
 
 const NO_PROPERTIES: ReadonlySet<string> = new Set();
-const NO_METADATA: ReadonlySet<ValidationMetadata> = new Set();
 
 /**
  * One validation of an object and of the values nested in it. A property and an item of a collection are both values
@@ -98,12 +126,12 @@ export class ValidationExecutor {
   }
 
   /** Validates the value of a run as an object, by the rules of its class. */
-  #validateObject(holder: Run, whitelist: boolean): void {
+  #validateObject(holder: Run, whitelist: boolean, tried?: TriedObject): void {
     const { value, path: parent } = holder;
     const target = classOf(value);
     const rules = target === undefined ? undefined : this.#classes.find(target);
     if (target === undefined || rules === undefined) {
-      this.#validateUnknown(holder, whitelist);
+      this.#validateUnknown(holder, whitelist, tried);
       return;
     }
 
@@ -112,9 +140,9 @@ export class ValidationExecutor {
     // An object with object rules opens a scope, which collects the work that its object rules wait for.
     const scope: ObjectScope | undefined =
       rules.objectChecks.length > 0 ? { pending: [], parent: parent.scope, runs: new Map() } : undefined;
-    const path = enter(parent, object, this.#maxDepth, scope);
+    const path = enter(parent, object, this.#maxDepth, scope, tried);
     const selects = this.#selectionOf(object, target, holder === this.#start);
-    const walk: ObjectWalk = { object, targetName: target.name, holder, path, rules, selects, scope };
+    const walk: ObjectWalk = { object, targetName: target.name, holder, path, rules, selects, scope, tried };
     const refused = whitelist ? this.#whitelist(walk) : NO_PROPERTIES;
     for (const [property, propertyRules] of rules.properties) {
       if (refused.has(property) || selects?.(property) === false) continue;
@@ -136,7 +164,7 @@ export class ValidationExecutor {
   }
 
   /** Validates a value whose class has no rules: an unknown value, which fails unless the options accept it. */
-  #validateUnknown(holder: Run, whitelist: boolean): void {
+  #validateUnknown(holder: Run, whitelist: boolean, tried: TriedObject | undefined): void {
     const { value, path } = holder;
     const object = typeof value === 'object' && value !== null ? value : undefined;
     if (this.#options.forbidUnknownValues !== false) {
@@ -144,7 +172,7 @@ export class ValidationExecutor {
     } else if (whitelist && object !== undefined) {
       // The whitelist still applies: no property of such an object has rules.
       const place: ObjectPlace = { object, targetName: classOf(object)?.name ?? '', holder, path };
-      this.#whitelist({ ...place, rules: NO_CLASS_RULES, selects: undefined, scope: undefined });
+      this.#whitelist({ ...place, rules: NO_CLASS_RULES, selects: undefined, scope: undefined, tried });
     }
   }
 
@@ -175,23 +203,21 @@ export class ValidationExecutor {
     return refused;
   }
 
-  /** Removes a property that an object may not have, or reports it with the `forbidNonWhitelisted` option. */
+  /**
+   * Removes a property that an object may not have, or reports it with the `forbidNonWhitelisted` option. In an
+   * alternative of `@AnyOf()` the removal waits: one that fails must leave the object as it is for the next.
+   */
   #refuse(walk: ObjectWalk, property: string): void {
-    const object = walk.object as Record<string, unknown>;
     if (this.#options.forbidNonWhitelisted) {
       const run = propertyRun(walk, property, NO_RULES, 'refused');
       // The object rules do not read a property that is refused, whether the errors tell it or not.
       walk.scope?.runs.set(property, run);
       if (walk.path.counts.failures < this.#maxErrors) this.#runner.report(run, 'whitelistValidation');
       else leaveUnchecked(run);
-    } else if (Object.hasOwn(object, property)) {
-      // In strict mode delete throws for a property that cannot be deleted, so that a frozen object fails rather than
-      // keeping it.
-      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- the object may not have the property.
-      delete object[property];
+    } else if (walk.tried === undefined) {
+      removeProperty(walk.object, property);
     } else {
-      // An accessor belongs to the class: the object loses the value that its setter received.
-      Reflect.set(object, property, undefined);
+      walk.tried.removals.push(property);
     }
   }
 
@@ -215,6 +241,8 @@ export class ValidationExecutor {
     // A false condition, such as that of @IsOptional() for a missing value, skips every rule of the value.
     for (const condition of run.rules.conditions) {
       if (run.access === 'allowed' && condition.name === ALLOW_IF) continue;
+      // The conditions that a rule of @ValidateEach() lists apply when that rule does.
+      if (run.answers?.get(condition) === false) continue;
       if (!this.#runner.holds(run, condition)) return;
     }
     // The skip options are about properties, never about the items of a collection.
@@ -229,66 +257,178 @@ export class ValidationExecutor {
   }
 
   /**
-   * Runs the checks of a value from one of them on, and then validates what the value holds. With stopAtFirstError
-   * the first failure ends the validation of the value, and a check that answers with a promise holds the next ones
-   * until it settles, so that a later rule, such as a lookup in a database, never runs for a value that an earlier rule
-   * rejected.
+   * Runs the checks of a value from one of them on, and then validates what the value holds. Where the first failure
+   * ends the validation of the value, a check that answers with a promise holds the next ones until it settles, so that
+   * a later rule, such as a lookup in a database, never runs for a value that an earlier rule rejected.
    *
    * @param isSkipped - Whether the skip options leave the value out: only `@IsDefined()` runs then.
    */
   #runChecks(run: Run, isSkipped: boolean, from: number): void {
     const checks = isSkipped ? run.rules.defined : run.rules.checks;
-    const { scope } = run.path;
     let index = from;
     for (let check = checks[index]; check !== undefined; check = checks[++index]) {
       if (this.#isOver(run)) return;
       if (!this.#runner.applies(run, check.metadata)) continue;
-      const args = this.#runner.argumentsOf(run, check.metadata.constraints);
-      const pending = this.#runner.check(run, check, args, scope);
-      if (pending !== undefined && this.#stopAtFirstError) {
+      const pending = this.#runCheck(run, check);
+      if (pending !== undefined && this.#endsAtFirstFailure(run)) {
         const others = pending.then(() => {
-          this.#runChecks(run, isSkipped, index + 1);
+          // An alternative of @AnyOf() keeps what its validators throw for the end of the validation.
+          if (!this.#work.hasThrown) this.#runChecks(run, isSkipped, index + 1);
         });
-        this.#work.defer(others, scope);
+        this.#work.defer(others, run.path.scope);
         return;
       }
     }
-    if (isSkipped) return;
-    for (const items of run.rules.items) if (!this.#isOver(run)) this.#validateItems(run, items);
-    if (!this.#isOver(run)) this.#validateNested(run);
+    if (!isSkipped) this.#validateInside(run);
   }
 
-  /** With stopAtFirstError, the first failure ends the validation of a value. */
+  /** Runs a check of a value. Returns the promise of its outcome when it has work to wait for. */
+  #runCheck(run: Run, check: Check | UnionCheck): Promise<void> | undefined {
+    if (check.alternatives !== undefined) {
+      const { counts, trial } = run.path;
+      return this.#tryAlternatives({ run, check, order: counts.places++, known: knownTo(trial), failed: [] });
+    }
+    const { positions, metadata } = check;
+    if (positions !== undefined && isTupleOf(run.value, positions.length)) (run.tuples ??= []).push(positions);
+    return this.#runner.check(run, check, this.#runner.argumentsOf(run, metadata.constraints), run.path.scope);
+  }
+
+  /** Whether the first failure ends the validation of a value: with stopAtFirstError, and in an alternative. */
+  #endsAtFirstFailure(run: Run): boolean {
+    return this.#stopAtFirstError || run.kind === 'alternative';
+  }
+
+  /**
+   * Whether a failure ended the validation of a value. An alternative of `@AnyOf()` ends when a rule about the value
+   * itself failed, not for what it finds inside: that is what tells whether it was meant.
+   */
   #isOver(run: Run): boolean {
-    return this.#stopAtFirstError && run.hasFailed;
+    return this.#stopAtFirstError ? run.hasFailed : run.kind === 'alternative' && run.failures !== undefined;
+  }
+
+  /**
+   * Tries the alternatives of a union that are left, in their order, until the value passes one. Each waits for its own
+   * work, so that a query of the next never runs for a value that passes this one. Returns the promise of the outcome
+   * when there is work to wait for.
+   */
+  #tryAlternatives(union: Union): Promise<void> | undefined {
+    const { run, check, order, known, failed } = union;
+    const rules = check.alternatives[failed.length];
+    if (rules === undefined) {
+      this.#failUnion(union);
+      return undefined;
+    }
+    const { path } = run;
+    const trial = startTrial(known);
+    const scope: Scope = { pending: [], parent: path.scope };
+    const alternative = partRun('alternative', run, rules, enterAlternative(path, scope, trial), order);
+    this.#validateResolved(alternative);
+    const end = (): Promise<void> | undefined => {
+      if (this.#work.hasThrown) return undefined;
+      shareObjects(trial);
+      if (!alternative.hasFailed) {
+        acceptTrial(trial, path.trial);
+        return undefined;
+      }
+      failed.push(alternative);
+      return this.#tryAlternatives(union);
+    };
+    if (scope.pending.length === 0) return end();
+    const outcome = settleScope(scope).then(end);
+    this.#work.defer(outcome, path.scope);
+    return outcome;
+  }
+
+  /**
+   * Fails a value that passes no alternative. When one alone failed only inside the value, whose own rules passed, that
+   * one was meant, and what it found is what the value failed. Otherwise the failure tells the first message of each.
+   */
+  #failUnion({ run, check, order, failed }: Union): void {
+    const [meant, ...others] = failed.filter(({ failures }) => failures === undefined);
+    if (meant !== undefined && others.length === 0) {
+      adopt(run, meant);
+      return;
+    }
+    // Alternatives often fail with one text, which counts once: twice at each level, nested unions would double it.
+    const messages = new Set(failed.map(firstMessage));
+    // The dismissDefaultMessages option, or a custom rule, may leave a failure without a message.
+    messages.delete('');
+    this.#runner.failUnion(run, check.metadata, [...messages], order);
+  }
+
+  /** Validates what a value holds, by the rules of its items and as an object. */
+  #validateInside(run: Run): void {
+    const { rules, tuples } = run;
+    if (tuples !== undefined) {
+      for (const positions of tuples) if (!this.#isOver(run)) this.#validatePositions(run, positions);
+    }
+    for (const items of rules.items) if (!this.#isOver(run)) this.#validateItems(run, items);
+    if (!this.#isOver(run)) this.#validateNested(run);
   }
 
   /** Validates the items of a value, which fails itself when it is not the collection that their rules ask for. */
   #validateItems(run: Run, { record, checking, requiring, rules }: ItemRules): void {
-    const { value, path: parent } = run;
-    // The validateIf option of a rule with each is about the collection, and asked once.
-    const conditional = checking.filter(rule => !this.#runner.applies(run, rule));
-    const left = conditional.length > 0 ? new Set(conditional) : NO_METADATA;
-    if (left.size === checking.length) return;
+    const { value } = run;
+    const answers = this.#answersOf(run, checking);
+    const isLeft = (rule: ValidationMetadata): boolean => answers?.get(rule) === false;
+    if (checking.every(isLeft)) return;
     if (!hasItems(value, record)) {
       const key = record ? 'isObject' : 'isArray';
       // A missing collection fails only when a rule needs it. The decorator that has the same key may already have
       // failed: its message stays.
-      if (value === undefined && requiring.every(rule => left.has(rule))) return;
+      if (value === undefined && requiring.every(isLeft)) return;
       if (run.failures?.some(failure => failure.key === key) !== true) this.#runner.report(run, key);
       return;
     }
-    // A value whose validation is in progress further up closes a cycle: its errors are reported there.
-    if (isInPath(parent, value)) return;
-    const path = enter(parent, value, this.#maxDepth);
-    visitItems(value, (key, item) => {
-      if (path.counts.failures >= this.#maxErrors) {
-        leaveUnchecked(run);
-        return false;
-      }
-      this.#validateValue(itemRun(run, key, item, rules, path, left));
-      return true;
-    });
+    const path = this.#enterCollection(run, value);
+    if (path !== undefined) visitItems(value, (key, item) => this.#validateItem(run, key, item, rules, path, answers));
+  }
+
+  /**
+   * What the `validateIf` options of rules with `each` answer. They are about the collection, and asked once. A rule of
+   * `@ValidateEach()` that does not apply takes those that it lists with it.
+   */
+  #answersOf(run: Run, rules: readonly ValidationMetadata[]): Run['answers'] {
+    let answers: Map<ValidationMetadata, boolean> | undefined;
+    for (const rule of rules) {
+      const applies = this.#runner.applies(run, rule);
+      if (applies && rule.validateIf === undefined) continue;
+      answers ??= new Map();
+      answers.set(rule, applies);
+      if (!applies) for (const listed of itemRulesOf(rule) ?? []) answers.set(listed, false);
+    }
+    return answers;
+  }
+
+  /** Validates the items of an array by the rules of their positions: a missing one is undefined. */
+  #validatePositions(run: Run, positions: readonly ValueRules[]): void {
+    const items = run.value as readonly unknown[];
+    const path = this.#enterCollection(run, items);
+    if (path === undefined) return;
+    positions.every((rules, index) => this.#validateItem(run, index, items[index], rules, path, undefined));
+  }
+
+  /** The path of the items of a collection. A collection whose validation is in progress further up has none. */
+  #enterCollection({ path }: Run, value: object): Path | undefined {
+    // It closes a cycle: its errors are reported there.
+    return closesCycle(path, value) ? undefined : enter(path, value, this.#maxDepth);
+  }
+
+  /** Validates an item, unless enough values failed. Returns whether it was validated. */
+  #validateItem(
+    holder: Run,
+    key: unknown,
+    item: unknown,
+    rules: ValueRules,
+    path: Path,
+    answers: Run['answers'],
+  ): boolean {
+    if (path.counts.failures >= this.#maxErrors) {
+      leaveUnchecked(holder);
+      return false;
+    }
+    this.#validateValue(itemRun(holder, key, item, rules, path, answers));
+    return true;
   }
 
   /** Validates a value as one object, for `@ValidateNested()`. */
@@ -299,9 +439,10 @@ export class ValidationExecutor {
     if (nested.length === 0) return;
     if (typeof value === 'object' && value !== null && !isCollection(value)) {
       // One in progress further up closes a cycle, as a collection does.
-      if (isInPath(path, value)) return;
+      if (closesCycle(path, value)) return;
       const whitelist = this.#options.whitelist === true && nested.every(rule => rule.whitelist !== false);
-      this.#validateObject(run, whitelist);
+      if (path.trial === undefined) this.#validateObject(run, whitelist);
+      else this.#validateOnTrial(run, value, whitelist, path.trial);
       return;
     }
     for (const rule of nested) {
@@ -309,6 +450,22 @@ export class ValidationExecutor {
       // A missing object fails only the rules that need it.
       if (value !== undefined || rules.requiring.includes(rule)) this.#runner.report(run, 'nestedValidation', rule);
     }
+  }
+
+  /**
+   * Validates an object for an alternative of `@AnyOf()`, or takes what an earlier alternative found about it: the rules
+   * of the object are those of its class.
+   */
+  #validateOnTrial(run: Run, object: object, whitelist: boolean, trial: Trial): void {
+    const { path } = run;
+    const order = path.counts.places++;
+    const known = takeKnown(path, trial, object, whitelist);
+    if (known !== undefined) {
+      adopt(run, { ...known.run, order });
+      return;
+    }
+    const shared = partRun('shared', run, NO_RULES, path, order);
+    this.#validateObject(shared, whitelist, startObject(trial, object, shared, whitelist));
   }
 
   /**

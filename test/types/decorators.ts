@@ -1,9 +1,11 @@
 // The types of the decorators, with the strict settings of the library and either implementation of decorators.
 import {
   AllowIf,
+  AnyOf,
   ArrayUnique,
   EqualsProperty,
   IsAlpha,
+  IsArray,
   IsBigInt,
   IsDate,
   IsDivisibleBy,
@@ -14,8 +16,10 @@ import {
   IsInt,
   IsMobilePhone,
   IsNullable,
+  IsOptional,
   IsRgbColor,
   IsString,
+  IsTuple,
   IsUndefinable,
   Matches,
   Max,
@@ -23,6 +27,7 @@ import {
   NotMatches,
   Validate,
   ValidateBy,
+  ValidateEach,
   ValidateIf,
   ValidateNested,
   ValidateObject,
@@ -34,6 +39,9 @@ import type {
   MemberDecorator,
   ObjectDecorator,
   ObjectValidator,
+  RuleDecorator,
+  RuleList,
+  ValidateEachOptions,
   ValidationArguments,
   ValidationCondition,
   ValidationOptions,
@@ -219,6 +227,32 @@ class Listing {
   title = '';
 }
 
+// A list of rules is a decorator or several, custom ones included. A list may be read-only, as one that is shared is.
+const words: RuleList = [IsArray(), IsString({ each: true })];
+const pair = [IsInt(), [IsOptional(), IsMultipleOf(5)]] as const;
+expectType<RuleDecorator>(IsAnything());
+expectType<RuleDecorator>((target: object, propertyKey: string) => {
+  IsString()(target, propertyKey);
+});
+class Search {
+  @AnyOf([IsString(), words], { message: ({ constraints }) => constraints.join(), context: { code: 1 } })
+  @IsTuple(pair, { each: 'record' })
+  @ValidateEach(words, { groups: ['search'], validateIf: (search: Search) => search.filter !== null })
+  @ValidateEach(IsAnything(), { each: 'record' })
+  filter: unknown;
+
+  // @ts-expect-error: the alternatives are a list.
+  @AnyOf(IsString())
+  // @ts-expect-error: a list of rules holds decorators.
+  @IsTuple([5])
+  // @ts-expect-error: the failures are those of the rules, which have the messages.
+  @ValidateEach(IsString(), { message: 'no word' })
+  // @ts-expect-error: the items of a collection are the default.
+  @ValidateEach(IsString(), { each: true })
+  sort: unknown;
+}
+export const eachOfValidateEach: Equal<ValidateEachOptions['each'], 'record' | undefined> = true;
+
 // A property that takes null, or undefined, besides the values its other rules accept.
 class Contact {
   @IsNullable()
@@ -316,6 +350,7 @@ void [
   Palette,
   Document,
   Listing,
+  Search,
   Contact,
   Range,
   Gallery,

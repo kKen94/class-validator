@@ -57,7 +57,7 @@ export interface ValidationMetadataArgs {
   validationOptions?: ValidationOptions;
 
   /**
-   * The lists of rules that a rule is made of, for a rule that applies other rules to its value or to its parts.
+   * The lists of rules that a rule is made of, such as the alternatives of `@AnyOf()`.
    */
   rules?: readonly (readonly ValidationMetadata[])[];
 

@@ -7,11 +7,12 @@ Validate class instances with decorators, or single values with the same checks 
 strings come from [validator.js](https://github.com/validatorjs/validator.js).
 
 > This is a maintained fork of [typestack/class-validator](https://github.com/typestack/class-validator), from its
-> release 0.15.1. Version 1.0.0 brings it to current TypeScript and Node.js: standard decorators, ESM and CommonJS
-> builds, a stricter and faster core, and JSON Schema generation for OpenAPI 3.1, folded in from
-> [class-validator-jsonschema](https://github.com/epiphone/class-validator-jsonschema). See the
-> [changelog](https://github.com/kKen94/class-validator/blob/main/CHANGELOG.md) for the changes and how to migrate from
-> 0.15.
+> release 0.15.1, for current TypeScript and Node.js: standard decorators, ESM and CommonJS builds, a stricter core, an
+> error for each wrong item of a list, rules for a value of several kinds, and JSON Schema generation for OpenAPI 3.1,
+> folded in from [class-validator-jsonschema](https://github.com/epiphone/class-validator-jsonschema). The
+> [migration guide](https://github.com/kKen94/class-validator/blob/main/MIGRATION.md) leads here from 0.15 and from 1.x,
+> and the [changelog](https://github.com/kKen94/class-validator/blob/main/CHANGELOG.md) lists the changes of each
+> release.
 >
 > It is published on npm as [`@kken94/class-validator`](https://www.npmjs.com/package/@kken94/class-validator). The
 > original work is by the [TypeStack contributors](https://github.com/typestack/class-validator/graphs/contributors),
@@ -36,7 +37,11 @@ strings come from [validator.js](https://github.com/validatorjs/validator.js).
 - [Validation messages](#validation-messages)
   - [Messages for every rule](#messages-for-every-rule)
 - [Arrays, Sets, Maps and records](#arrays-sets-maps-and-records)
+  - [Lists of lists](#lists-of-lists)
+  - [Tuples](#tuples)
 - [Nested objects](#nested-objects)
+- [One of several rules](#one-of-several-rules)
+  - [What a list may hold](#what-a-list-may-hold)
 - [Promises](#promises)
 - [Inheritance](#inheritance)
 - [Mapped types](#mapped-types)
@@ -55,6 +60,7 @@ strings come from [validator.js](https://github.com/validatorjs/validator.js).
 - [Validation functions](#validation-functions)
 - [Phone numbers](#phone-numbers)
 - [JSON Schema and OpenAPI](#json-schema-and-openapi)
+  - [Schemas with class-transformer](#schemas-with-class-transformer)
   - [Schema options](#schema-options)
   - [Converters](#converters)
   - [Using the schemas with Ajv](#using-the-schemas-with-ajv)
@@ -119,7 +125,7 @@ Each error names the property, its value and the failed rules, with their messag
 }
 ```
 
-The checks of strings, such as `@IsEmail`, are those of validator.js. Every check is also a function, such as
+The checks of strings, such as `@IsEmail`, are those of validator.js. The checks are functions too, such as
 `isEmail(value)`, for values outside a class.
 
 ## Installation
@@ -129,8 +135,9 @@ npm install @kken94/class-validator
 ```
 
 Coming from class-validator 0.15, change your imports from `class-validator` to `@kken94/class-validator`: the
-[migration guide](https://github.com/kKen94/class-validator/blob/main/CHANGELOG.md#migrating-from-015) lists the other
-changes. `@IsPhoneNumber` moved to [`@kken94/class-validator/phone`](#phone-numbers).
+[migration guide](https://github.com/kKen94/class-validator/blob/main/MIGRATION.md#from-015) lists the other changes.
+`@IsPhoneNumber` moved to [`@kken94/class-validator/phone`](#phone-numbers). Coming from `@kken94/class-validator` 1.x,
+see [From 1.x](https://github.com/kKen94/class-validator/blob/main/MIGRATION.md#from-1x).
 
 Libraries built on the original package, such as routing-controllers 0.11, class-validator-jsonschema 5 and
 `@nestjs/mapped-types`, depend on it by name: npm installs it next to this one, and the two packages keep their rules
@@ -154,7 +161,7 @@ validator.js is the only dependency. The types of its options and of its locales
 
 Two packages are optional peer dependencies, which npm installs only when your application asks for them:
 libphonenumber-js, needed by [`@kken94/class-validator/phone`](#phone-numbers), and
-[`@kken94/class-transformer`](https://github.com/kKen94/class-transformer) 2.0 or later, whose decorators the
+[`@kken94/class-transformer`](https://github.com/kKen94/class-transformer) 2.x, whose decorators the
 [JSON Schema](#json-schema-and-openapi) generation and the [mapped types](#mapped-types) read. With an earlier release
 of class-transformer npm stops with an `ERESOLVE` error: the schemas could not read its decorators, and would fail only
 when they are made.
@@ -374,10 +381,11 @@ validateSync(new Signup(), { stopAtFirstError: true }); // constraints: { isStri
 ```
 
 The conditions of `@IsOptional`, `@IsNullable`, `@IsUndefinable`, `@ValidateIf` and `@AllowIf` apply before any rule.
-Then come the rules about the value itself, `@IsDefined` first; the rules with `each`, about its items; and last the
-rules of the object that `@ValidateNested` validates. So `@IsString({ each: true }) @ArrayMaxSize(10)` checks the size
-of the list before its items. Of the rules on a property of a subclass, those of its ancestors run first, from the root
-of the hierarchy down.
+Then come the rules about the value itself, `@IsDefined` first; the rules about its items, which are the positions of a
+[tuple](#tuples) and then the rules with `each`; and last the rules of the object that `@ValidateNested` validates. So
+`@IsString({ each: true }) @ArrayMaxSize(10)` checks the size of the list before its items. An
+[`@AnyOf()`](#one-of-several-rules) is a rule about the value itself, with all that its alternatives check inside it. Of
+the rules on a property of a subclass, those of its ancestors run first, from the root of the hierarchy down.
 
 With `stopAtFirstError`, the first rule that fails ends the validation of its property, and an asynchronous rule is
 awaited before the next one starts: a costly check, such as a lookup in a database, never runs for a value that an
@@ -528,8 +536,15 @@ numbers, and the keys of Maps and records, as in
 `{ message: 'name should not be empty', path: ['members', 1, 'name'] }`. With `propertyPath` among the options of
 `validator`, the names are [those of the client](#names-of-the-client). An input that is not an object, or is an array,
 fails with one issue without a path, and never reaches `transform`. Without `transform`, only instances of the class
-pass. A `transform` that returns anything but an instance of the class throws a `TypeError`, as does an error thrown by
-a validator; the promise rejects instead when the validation is asynchronous.
+pass.
+
+The class may be abstract, such as the base of a hierarchy that `@Discriminator()` of class-transformer tells apart. An
+object whose discriminator names none of its classes gets an issue with the path of the name, as in
+`{ message: 'kind must be one of the following values: circle, square', path: ['shapes', 1, 'kind'] }`. One nested
+deeper than the `maxDepth` of class-transformer, or of the validation, gets an issue without a path.
+
+Any other error of `transform` is thrown, and so are an error of a validator and the `TypeError` of a `transform` that
+returns anything but an instance of the class. The promise rejects instead when the validation is asynchronous.
 
 The types of the specification are copied in this package, as the specification asks, and exported as
 `StandardSchemaV1`: `StandardSchemaV1.InferOutput<typeof createUserSchema>` is `CreateUserDto`.
@@ -713,6 +728,59 @@ The asynchronous rules of the items all start before one of them can fail: the e
 1,000, but every check runs. Give a list with such rules an `@ArrayMaxSize()`, and validate with `stopAtFirstError`,
 which looks at no item of a list that is too long.
 
+### Lists of lists
+
+`each` is about the items of a value. `@ValidateEach()` gives a list of rules to each item, and the rules of the list
+that have `each` are about the items of the item:
+
+```typescript
+import { IsArray, IsNumber, IsString, ValidateEach } from '@kken94/class-validator';
+
+export class Report {
+  @ValidateEach([IsArray(), IsNumber({}, { each: true })])
+  matrix!: number[][]; // [[1, 2], ['x', 4]] fails at matrix[1][0]
+
+  @ValidateEach([IsArray(), IsString({ each: true })], { each: 'record' })
+  headers!: Record<string, string[]>; // { accept: ['a', 1] } fails with 'headers.accept[1] must be a string'
+}
+```
+
+The list holds decorators, called and without the `@`, or is one decorator:
+[what a list may hold](#what-a-list-may-hold) is the same for the three decorators that take lists. The errors are those
+of the rules inside, each at the place of the value that fails, and never have a key of `@ValidateEach()`. The property
+must be an array, a Set or a Map, or a record with `each: 'record'`, as for any rule with `each`. The other options are
+`groups`, `always` and `validateIf`.
+
+A condition in the list is about the item: `@ValidateEach([IsOptional(), IsArray(), IsInt({ each: true })])` accepts
+`[null, [1]]`. `@ValidateEach([IsArray(), ValidateNested({ each: true })])` validates the objects of a grid, and a
+`ValidateEach()` in the list goes one level deeper, as in
+`@ValidateEach([IsArray(), ValidateEach([IsArray(), IsInt({ each: true })])])` for a `number[][][]`.
+
+### Tuples
+
+`@IsTuple()` gives each position of an array its rules, as a decorator or a list of them:
+
+```typescript
+import { IsLatitude, IsLongitude, IsNumber, IsOptional, IsTuple } from '@kken94/class-validator';
+
+export class Track {
+  @IsTuple([IsLatitude(), IsLongitude(), [IsOptional(), IsNumber()]])
+  start!: [latitude: number, longitude: number, altitude?: number];
+
+  @IsTuple([IsLatitude(), IsLongitude()], { each: true })
+  points!: [latitude: number, longitude: number][];
+}
+// { start: [45], points: [[45, 9], [45, 9, 1]] } fails with
+//   'start[1] must be a longitude string or number'
+//   'points[1] must be an array of at most 2 elements'
+```
+
+A missing item is validated as `undefined`, so a position may be left out when it has `IsOptional()` or
+`IsUndefinable()`. The errors of the items are among the `children`, as those of any other items. Anything but an array,
+a Set included, and an array with more items than positions, fails itself, with the key `isTuple`, and its items are not
+looked at. With `each`, the property is a collection of tuples. A tuple with a rest, such as `[string, ...number[]]`,
+has no decorator.
+
 ## Nested objects
 
 `@ValidateNested()` validates one object with the rules of its class. With `each: true` it validates each object of an
@@ -801,6 +869,99 @@ try {
   if (error instanceof ValidationDepthExceededError) console.log(error.maxDepth); // 16
 }
 ```
+
+## One of several rules
+
+`@AnyOf()` is for a value of several kinds, such as a word or a list of words, or an id in either of two formats. It
+takes the alternatives, each a decorator or a list of decorators whose rules apply together, and the value must pass
+one:
+
+```typescript
+import { AnyOf, IsArray, IsMongoId, IsString, IsUUID } from '@kken94/class-validator';
+
+export class Search {
+  @AnyOf([IsUUID(), IsMongoId()])
+  id!: string;
+
+  @AnyOf([IsString(), [IsArray(), IsString({ each: true })]])
+  words!: string | string[];
+}
+// { id: 'x', words: ['one', 2] } fails with
+//   'id must be a UUID or id must be a mongodb id', under the key anyOf
+//   'words[1] must be a string', under the key isString of the item
+```
+
+The alternatives are tried in their order, until the value passes one. In each, the rules about the value itself run
+first, and the first that fails ends the alternative; its items and its nested objects are looked at only when all of
+those passed. So the errors tell what the client meant:
+
+- When one alternative alone failed only inside the value, in its items or its properties, the value was of that kind:
+  its errors are the errors of the value, as for `words` above.
+- Otherwise the value fails with the key `anyOf`. The message joins the first one of each alternative with `or`, each
+  text once. These messages are the `constraints` of the rule, so a `message` function can write a text of its own from
+  them, and so can the [`messages` option](#messages-for-every-rule).
+
+With `each`, each item passes one alternative, not always the same:
+
+```typescript
+import { Type } from '@kken94/class-transformer';
+import { AnyOf, IsNumber, IsString, ValidateNested } from '@kken94/class-validator';
+
+export class Tag {
+  @IsString()
+  name!: string;
+}
+
+export class Post {
+  @AnyOf([ValidateNested(), IsNumber()], { each: true })
+  @Type(() => Tag)
+  tags!: (Tag | number)[]; // new tags, and the ids of those that exist
+}
+```
+
+Where every alternative is an object, `@ValidateNested()` alone is enough: it validates an object by the rules of its
+own class, which a discriminator of class-transformer chooses for each value. `@IsInstance()` next to it says which
+classes are accepted, and lets the [schemas](#json-schema-and-openapi) describe them without class-transformer:
+
+```typescript
+import { AnyOf, IsInstance, IsNumber, ValidateNested } from '@kken94/class-validator';
+
+export class Circle {
+  @IsNumber()
+  radius!: number;
+}
+
+export class Square {
+  @IsNumber()
+  side!: number;
+}
+
+export class Drawing {
+  @AnyOf([
+    [IsInstance(Circle), ValidateNested()],
+    [IsInstance(Square), ValidateNested()],
+  ])
+  shape!: Circle | Square;
+}
+```
+
+`@AnyOf()` is a rule like the others: the other rules of the property apply too, and `@IsOptional()` next to it makes
+the property optional. An alternative waits for its asynchronous rules before the next one is tried, so that a query of
+the second never runs for a value that passes the first; `validateSync` skips them. With the
+[`whitelist`](#whitelisting) option, only the alternative that the value passes removes unknown properties.
+
+### What a list may hold
+
+The lists of `@AnyOf()`, `@IsTuple()` and `@ValidateEach()` take the decorators of this package and
+[your own](#custom-decorators), called and without the `@`. They are read once, when the class is defined, and a mistake
+throws a `TypeError` there, such as `IsString` in place of `IsString()`, or an empty list.
+
+- The options `message`, `each`, `context` and `validateIf` work inside a list. `groups` and `always` go to the
+  decorator that takes the list, which applies with all that it holds or not at all.
+- A condition is about the value of its list: `[IsNullable(), IsString()]` accepts `null`. A list with nothing but
+  conditions accepts any value, and is refused: `Allow()` says it.
+- `ValidateNested()` always requires its object, whatever the groups of the validation.
+- `@ValidatePromise()` and `@AllowIf()` are about the property: they go next to the decorator that takes the list.
 
 ## Promises
 
@@ -920,19 +1081,25 @@ each class that can be built without arguments; an `accessor` field becomes a da
 `PartialType` makes every property optional with `@IsOptional()`, or with `@IsUndefinable()` given
 `{ skipNullProperties: false }`, as in `PartialType(CreateUserDto, { skipNullProperties: false })`, so that `null` is
 still validated. `IntersectionType` gives a property declared by several classes all their rules; it refuses classes
-that disagree on whether such a property, or its items, may be missing, or on how class-transformer treats their
-properties by default. A subclass adds rules of its own, with either implementation of decorators. A rule that it adds
-to a property takes the inherited conditions away, as in [Inheritance](#inheritance): a subclass of a `PartialType`
-repeats `@IsOptional()` on the properties that it decorates, unless they are required.
+that disagree on whether such a property, or its items, may be missing. A subclass adds rules of its own, with either
+implementation of decorators. A rule that it adds to a property takes the inherited conditions away, as in
+[Inheritance](#inheritance): a subclass of a `PartialType` repeats `@IsOptional()` on the properties that it decorates,
+unless they are required.
 
-The class-transformer decorators of a property are those that class-transformer applies to it, those of the ancestors
-included: a property that a class excludes in one direction and an ancestor in the other is excluded in both. The new
-class holds one `@Expose()` per property, so a property exposed by a different `@Expose()` in each direction, such as
-one name to read and another to write, makes the helper throw a `TypeError`, unless a later class of an
-`IntersectionType` exposes it. The new class also gets the `@Expose()` or `@Exclude()` that tells how class-transformer
-treats the properties by default: the one on the class or, when the class has neither, the one on its nearest ancestor
-with either, as class-transformer resolves it. The search stops at a class with both: that class, its subclasses without
-either and the new class made from them follow the `strategy` option of the transformation, whatever the ancestors have.
+class-transformer treats the new class as the one it comes from. A property has every `@Exclude()` and `@Transform()` of
+the class and of its ancestors, the `@Type()` of the nearest class that has one, and, for each direction, the
+`@Expose()` of the nearest class that has one there: one name to read and another to write stay two. With
+`IntersectionType`, each kind of decorator of a property comes from the last class that has one.
+
+The `@Expose()` and `@Exclude()` of a class say how class-transformer treats its properties by default. The new class
+gets those of the class or, when it has neither, of its nearest ancestor with either; with both, the `strategy` option
+of the transformation decides. Two cases, which one class cannot say, throw a `TypeError` that names the classes:
+
+- The classes of an `IntersectionType` treat their properties differently by default, or in different transformations,
+  by the `toClassOnly`, `toPlainOnly`, `groups`, `since` or `until` of those decorators.
+- All of those of a class are for some transformations only, and an ancestor has others for the rest.
+
+`@Discriminator()` is not copied: the new class is none of the subtypes that it names.
 
 The new class does not extend the classes it comes from: it has their data properties, not their methods or getters, and
 `instanceof` does not match them; `PickType` refuses a getter or a method. Object rules (`@ValidateObject()`) are kept
@@ -1032,6 +1199,10 @@ export class Profile {
   website!: string; // a URL or an empty string
 }
 ```
+
+The condition skips every rule of the property. Where the others must hold for the empty string too, one rule can accept
+it: `@AnyOf([Equals(''), IsUrl()], { message: '$property must be a URL or empty' })`. See
+[One of several rules](#one-of-several-rules).
 
 `@AllowIf()` says when a property may be there at all. When its condition returns `false`, the rules of the property are
 skipped, and with the [`whitelist`](#whitelisting) option the property is removed, or reported with
@@ -1555,7 +1726,8 @@ useContainer(app.select(AppModule), { fallbackOnErrors: true });
 
 ## Validation functions
 
-Every check is also exported as a function, which takes the value first and the arguments of the decorator after it:
+Every check of one value is also exported as a function, which takes the value first and the arguments of the decorator
+after it:
 
 ```typescript
 import { isEmail, isHexColor, isInstance, isInt, isUUID, maxLength, notMatches } from '@kken94/class-validator';
@@ -1709,10 +1881,11 @@ export const document = {
 ```
 
 A property is required when one of its rules fails for `undefined`, as validation does: `@ValidateNested()` and the
-rules with `each` are among them. A custom rule counts as one that fails, since the generator cannot run its check.
-`@IsOptional()` and the `skipMissingProperties` option make the property optional and allow `null`; `@IsUndefinable()`
-makes it optional, and `@IsNullable()` allows `null` and keeps it required. With `each`, the conditions are about the
-items: `@IsOptional({ each: true })` allows `null` in the list.
+rules with `each` are among them, and `@AnyOf()` when all its alternatives refuse a missing value. A custom rule counts
+as one that fails, since the generator cannot run its check. `@IsOptional()` and the `skipMissingProperties` option make
+the property optional and allow `null`; `@IsUndefinable()` makes it optional, and `@IsNullable()` allows `null` and
+keeps it required. With `each`, the conditions are about the items: `@IsOptional({ each: true })` allows `null` in the
+list.
 
 A `Date` property, and `@IsDate()`, `@MinDate()` and `@MaxDate()`, are described as a string in the `date-time` format:
 the RFC 3339 date-time with an offset that `@Type(() => Date)` of class-transformer turns into a `Date`. The rules of
@@ -1720,6 +1893,27 @@ date strings, `@IsDateString()` and `@IsISO8601()`, accept a date or a date-time
 
 JSON has no `bigint`: `@IsBigInt()` is described as a string of decimal digits, with or without a sign, which
 `@Type(() => BigInt)` of class-transformer turns into a `bigint`.
+
+`@AnyOf()` is described by an `anyOf` with the schema of each alternative, `@IsTuple()` by the `prefixItems` of its
+positions, and `@ValidateEach()` by the schema that its list gives to the items. For the examples of
+[lists of lists](#lists-of-lists), [tuples](#tuples) and [unions](#one-of-several-rules):
+
+```json
+{
+  "matrix": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
+  "start": {
+    "type": "array",
+    "prefixItems": [
+      { "type": ["number", "string"], "minimum": -90, "maximum": 90 },
+      { "type": ["number", "string"], "minimum": -180, "maximum": 180 },
+      { "type": ["number", "null"] }
+    ],
+    "items": false,
+    "minItems": 2
+  },
+  "words": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] }
+}
+```
 
 `targetConstructorToSchema(Post, options)` returns the schema of one class, as a document of its own: it declares its
 dialect with `"$schema": "https://json-schema.org/draft/2020-12/schema"`, which a `@JSONSchema` on the class can
@@ -1731,35 +1925,93 @@ no dialect.
 that receives the schema and the options and returns the new one. On a class, it applies to that class only, not to its
 subclasses.
 
-The class of a nested property comes from the `@Type` of class-transformer, through its `defaultMetadataStorage`.
-Without it, the items of `tags` above would be described as objects, and nothing more. A rule with `each: 'record'`
-describes an object whose `additionalProperties` are its values. A property that `@Expose({ path })` of
-class-transformer reads from a nested object is described at that place, inside objects that are required when a
-property under them is; two properties that take one place throw the `TypeError` of class-transformer. With
+A rule with `each: 'record'` describes an object whose `additionalProperties` are its values. With
 `experimentalDecorators`, `emitDecoratorMetadata` and a `Reflect.getMetadata` polyfill such as reflect-metadata loaded
-by your application, the declared types of the properties are read too. `@Exclude` and `@Expose` apply as
-class-transformer applies them in the direction of the schema, which the `direction` option gives: a property is left
-out when its class or an ancestor excludes it in that direction, and takes the name of the nearest `@Expose` that
-applies there.
+by your application, the declared types of the properties are read too.
 
 With standard decorators, the rules of a class reach the store when the class is first validated or described. Pass your
 classes in the `classes` option: without it, `validationMetadatasToSchemas` describes only the classes the store already
 knows.
 
+### Schemas with class-transformer
+
+With the `defaultMetadataStorage` of class-transformer, as above, the schemas describe the plain objects that it reads
+or writes. The `direction` option says which: `'input'`, the default, is what `plainToInstance` reads, such as the body
+of a request, and `'output'` what `instanceToPlain` writes, such as a response.
+
+- The class of a nested property is that of its `@Type()`. Without the storage, the items of `tags` above would be
+  described as objects, and nothing more, and so is a property whose `@Type()` reads the value to choose the class.
+- A property has the name or the path that `@Expose()` gives it in that direction, and is left out where `@Exclude()`
+  leaves it out. The objects that a path goes through are required when a property under them is.
+- One value of the input may fill two properties: it is described by both, in an `allOf`. In the output, the last of two
+  properties with one name is the one written. The other cases throw the `TypeError` of class-transformer: two paths
+  that meet in the output, and a naming policy that gives two properties one name.
+- A property that a condition of `@Exclude({ if })` may leave out of the output is not required there.
+
+The options of the transformation decide these things too. Pass those that you give to `plainToInstance` or to
+`instanceToPlain`:
+
+```typescript
+import { Expose, defaultMetadataStorage, snakeCaseNaming } from '@kken94/class-transformer';
+import { IsBoolean, IsString } from '@kken94/class-validator';
+import { targetConstructorToSchema } from '@kken94/class-validator/json-schema';
+
+export class CreateUser {
+  @IsString()
+  firstName!: string;
+
+  @Expose({ groups: ['admin'] })
+  @IsBoolean()
+  isActive!: boolean;
+}
+
+export const schema = targetConstructorToSchema(CreateUser, {
+  classTransformerMetadataStorage: defaultMetadataStorage,
+  classTransformerOptions: { namingPolicy: snakeCaseNaming, groups: ['admin'] },
+});
+// the properties first_name and is_active, and without the group only first_name
+```
+
+With `exposeNullFields: false`, class-transformer writes no `null`, and takes one that it reads for a missing value: the
+output has no `null`, and a property that may be `null` is not required there. The `namingPolicy` and `exposeNullFields`
+work without the storage too.
+
+A class with `@Discriminator()` has a schema of its own, which the others refer to, with one alternative for each of its
+subtypes:
+
+```json
+{
+  "Shape": {
+    "oneOf": [
+      { "$ref": "#/components/schemas/Circle", "properties": { "kind": { "const": "circle" } }, "required": ["kind"] },
+      { "$ref": "#/components/schemas/Square", "properties": { "kind": { "const": "square" } }, "required": ["kind"] }
+    ],
+    "discriminator": {
+      "propertyName": "kind",
+      "mapping": { "circle": "#/components/schemas/Circle", "square": "#/components/schemas/Square" }
+    }
+  }
+}
+```
+
+The schema of `Circle` has the property `kind` too, which only the output requires, since `instanceToPlain` always
+writes it. A `fallback` is one more alternative, for the other names and for none; the `discriminator` keyword, which
+would refuse them, is then left out. The discriminator of a `@Type()` gives the same `oneOf`, in the property itself.
+
 ### Schema options
 
-| Option                             | Default      | Description                                                                                                             |
-| ---------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `classes`                          | none         | The classes to describe, with the classes they refer to. Without it, every named class the store knows.                 |
-| `refPointerPrefix`                 | `'#/$defs/'` | The `$ref` of a schema: a prefix of its name, or a function of its name.                                                |
-| `classTransformerMetadataStorage`  | none         | The `defaultMetadataStorage` of `@kken94/class-transformer`, for `@Type`, `@Exclude` and `@Expose`.                     |
-| `direction`                        | `'input'`    | `'output'` follows the `toPlainOnly` options of `@Exclude` and `@Expose`, for responses; `'input'` their `toClassOnly`. |
-| `additionalConverters`             | none         | Schemas for rules, by rule name; see [Converters](#converters).                                                         |
-| `groups`, `always`, `strictGroups` | none         | Select the rules as validation does.                                                                                    |
-| `skipMissingProperties`            | `false`      | Makes every property optional, except those with `@IsDefined`.                                                          |
-| `inline`                           | `false`      | Writes the schemas of nested classes in place, instead of a `$ref`.                                                     |
-| `schemaNameField`                  | none         | A static property whose string names the schema of a class, instead of the class name.                                  |
-| `namingPolicy`                     | none         | Names the properties as class-transformer's option of the same name writes them; the `name` of `@Expose` wins.          |
+| Option                             | Default      | Description                                                                                                                         |
+| ---------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `classes`                          | none         | The classes to describe, with the classes they refer to. Without it, every named class the store knows.                             |
+| `refPointerPrefix`                 | `'#/$defs/'` | The `$ref` of a schema: a prefix of its name, or a function of its name.                                                            |
+| `classTransformerMetadataStorage`  | none         | The `defaultMetadataStorage` of `@kken94/class-transformer`; see [Schemas with class-transformer](#schemas-with-class-transformer). |
+| `classTransformerOptions`          | none         | The options of the transformation that decide its plain objects, such as `groups`, `version` and `namingPolicy`.                    |
+| `direction`                        | `'input'`    | `'output'` describes what `instanceToPlain` writes, for responses, and `'input'` what `plainToInstance` reads.                      |
+| `additionalConverters`             | none         | Schemas for rules, by rule name; see [Converters](#converters).                                                                     |
+| `groups`, `always`, `strictGroups` | none         | Select the rules as validation does.                                                                                                |
+| `skipMissingProperties`            | `false`      | Makes every property optional, except those with `@IsDefined`.                                                                      |
+| `inline`                           | `false`      | Writes the schemas of nested classes in place, instead of a `$ref`.                                                                 |
+| `schemaNameField`                  | none         | A static property whose string names the schema of a class, instead of the class name.                                              |
 
 Two classes with the same schema name throw a `TypeError`, and so does an anonymous class that needs a `$ref`. When a
 rule of another class reaches the class, such as `@ValidateNested()`, the error thrown is an `Error` that names that
@@ -1785,9 +2037,10 @@ const schema = targetConstructorToSchema(Page, {
 
 A converter is a schema, or a function of the rule's metadata, the options and a context, which returns a schema or
 `undefined` for none. The context gives `target`, the class described, and `schemaOf(cls)`, which returns a `$ref` to
-another class and adds that class to the result. A custom rule without a converter describes the declared type of the
-property, when there is one other than `Object`, which TypeScript also declares for unions, interfaces, `unknown` and
-`any`.
+another class and adds that class to the result. For a rule made of lists, such as that of `@AnyOf()`,
+`listsOf(metadata)` gives the `schema` of each list, and whether it is `required`, which is whether the list refuses a
+missing value. A custom rule without a converter describes the declared type of the property, when there is one other
+than `Object`, which TypeScript also declares for unions, interfaces, `unknown` and `any`.
 
 ### Using the schemas with Ajv
 
@@ -1796,14 +2049,34 @@ them. The default class of Ajv reads draft-07: it refuses the schemas of `target
 names 2020-12, with the error `no schema with key or ref "https://json-schema.org/draft/2020-12/schema"`. Schemas with a
 class-transformer discriminator carry OpenAPI's `discriminator` keyword with a `mapping`, which the `discriminator`
 option of Ajv rejects. Declare it as a plain keyword instead, with `ajv.addKeyword('discriminator')`: the `oneOf` beside
-it does the validation.
+it does the validation. The strict mode of Ajv warns about a tuple whose last positions may be missing, and with
+`strict: true` refuses it: set `strictTuples: false`.
 
 ### AsyncAPI
 
 AsyncAPI 3 reads the payloads of its messages as JSON Schema draft-07, its default schema format. Put the schemas of
 `validationMetadatasToSchemas` in `components.schemas`, generated with `refPointerPrefix: '#/components/schemas/'` as
 for OpenAPI. Draft-07 ignores the keywords next to a `$ref`, such as the `description` that `@JSONSchema()` gives a
-nested property: a `@JSONSchema()` function can move the reference into an `allOf`, next to which they apply.
+nested property, or the names that tell the subtypes of a discriminator apart: a `@JSONSchema()` function can move the
+reference into an `allOf`, next to which they apply.
+
+Draft-07 has no `prefixItems`, and reads the `items: false` next to it as a list that must be empty: no tuple passes. A
+converter of yours can describe the items without their positions:
+
+```typescript
+import { IS_TUPLE } from '@kken94/class-validator';
+import { validationMetadatasToSchemas } from '@kken94/class-validator/json-schema';
+
+export const schemas = validationMetadatasToSchemas({
+  refPointerPrefix: '#/components/schemas/',
+  additionalConverters: {
+    [IS_TUPLE]: (metadata, _options, { listsOf }) => {
+      const positions = listsOf(metadata).map(({ schema }) => schema);
+      return { type: 'array', items: { anyOf: positions }, maxItems: positions.length };
+    },
+  },
+});
+```
 
 ### Limits
 
@@ -1813,7 +2086,7 @@ a validator in front of your API, must accept what validation accepts, replace t
 
 - The conditions of `@ValidateIf`, `@AllowIf` and the `validateIf` option cannot be written in a schema: those
   properties are not required, unless the condition is about their items, and their rules are described as if they
-  always applied.
+  always applied. The input is also described as if no `@Exclude({ if })` left anything out of it.
 - A custom rule makes its property required, even when its check accepts `undefined`. `@IsOptional()`, or a
   `@JSONSchema` function on the class that edits `required`, lifts that.
 - Formats are annotations, which some validators check. They follow their standards, not validator.js:
@@ -1833,9 +2106,12 @@ a validator in front of your API, must accept what validation accepts, replace t
   number, without the limit when it is a `bigint`, as in `@Max(10n)`.
 - `@ArrayUnique()` compares the items by identity, or by what its identifier returns, and `uniqueItems` by value: an
   array of two equal objects passes validation and fails the schema.
-- `@IsInstance(Child)` refers to the schema of `Child`, whose rules validation checks only with `@ValidateNested()`.
-- With a class-transformer discriminator, the schema accepts the listed subtypes only. For another value of the
-  discriminator, class-transformer creates the base class, which validation may accept.
+- `@IsInstance(Child)` refers to the schema of `Child`, whose rules validation checks only with `@ValidateNested()`. For
+  a class without rules, such as the `ObjectId` of a database driver, the schema accepts anything, since the JSON of its
+  instances is not known. Say it on the property with a function, which replaces the schema, as in
+  `@JSONSchema(() => ({ type: 'string' }))`.
+- The path of an `@Expose({ path })` is described as objects, all the way. Where the input has something else,
+  class-transformer reads a missing property, which passes when it is optional and fails the schema.
 - A pattern of `@Matches` or `@NotMatches` without the `u` flag reads a character outside the Basic Multilingual Plane,
   such as an emoji, as two, and the same pattern in a schema as one: `.`, `\S` and negated classes then match
   differently.
@@ -1866,6 +2142,7 @@ in [Validation functions](#validation-functions).
 | `@IsNotEmpty()`                                            | is not `''`, `null` or `undefined`.                                                                                                                                |
 | `@IsIn(values: readonly unknown[])`                        | is one of `values`.                                                                                                                                                |
 | `@IsNotIn(values: readonly unknown[])`                     | is none of `values`.                                                                                                                                               |
+| `@AnyOf(alternatives: RuleList[])`                         | passes one of `alternatives`, each a decorator or a list of decorators; see [One of several rules](#one-of-several-rules).                                         |
 | **Type**                                                   |                                                                                                                                                                    |
 | `@IsBoolean()`                                             | is a `boolean`; a `Boolean` object is not.                                                                                                                         |
 | `@IsDate()`                                                | is a `Date` that holds a time, not an invalid date.                                                                                                                |
@@ -1981,6 +2258,8 @@ in [Validation functions](#validation-functions).
 | `@ArrayNotEmpty()`                                         | is an array with at least one element.                                                                                                                             |
 | `@ArrayMinSize(min: number)`                               | is an array with at least `min` elements.                                                                                                                          |
 | `@ArrayMaxSize(max: number)`                               | is an array with at most `max` elements.                                                                                                                           |
+| `@IsTuple(positions: RuleList[])`                          | is an array whose items follow the rules of their positions; see [Tuples](#tuples).                                                                                |
+| `@ValidateEach(rules: RuleList)`                           | is an array, a Set or a Map whose items follow `rules`, or a record with `each: 'record'`; see [Lists of lists](#lists-of-lists).                                  |
 | `@ArrayUnique(identifier?: (item) => unknown)`             | is an array without repeated elements, compared as they are or by what `identifier` returns.                                                                       |
 | **Objects**                                                |                                                                                                                                                                    |
 | `@IsNotEmptyObject(options?: { nullable?: boolean })`      | is an object with at least one key; with `nullable: false`, one whose value is not `null` or `undefined`.                                                          |
@@ -2001,7 +2280,9 @@ classes of [custom validation classes](#custom-validation-classes).
 The key of a failed rule in `constraints` is the name of its function, except `isFqdn` for `@IsFQDN`, `IsFirebasePushId`
 for `@IsFirebasePushId`, `isIp` for `@IsIP`, `isIsbn` for `@IsISBN`, `isIsin` for `@IsISIN`, `isIso8601` for
 `@IsISO8601`, `isJson` for `@IsJSON`, `isJwt` for `@IsJWT`, `isMacAddress` for `@IsMACAddress`, `isUuid` for `@IsUUID`,
-`isUrl` for `@IsUrl` and `isLength` for `@Length`. `@EqualsProperty` has no function, and its key is `equalsProperty`.
+`isUrl` for `@IsUrl` and `isLength` for `@Length`. Three rules have no function, since they look at another property or
+run other rules: `@EqualsProperty()`, `@AnyOf()` and `@IsTuple()`, whose keys are `equalsProperty`, `anyOf` and
+`isTuple`. `@ValidateEach()` has no key either: the errors are those of the rules in its list.
 
 ## The metadata storage
 
@@ -2016,8 +2297,14 @@ const rules = getMetadataStorage().getTargetValidationMetadatas(Post, false, fal
 ```
 
 Each rule is a plain object, a `ValidationMetadata`, with the `propertyName`, the `type` and `name` of the rule, its
-`constraints`, its `groups` and its options. The rules of [`@ValidateObject()`](#object-rules) are listed apart, by
+`constraints`, its `groups` and its options. A rule [made of lists of rules](#what-a-list-may-hold), such as that of
+`@AnyOf()`, holds them in `rules`. The rules of [`@ValidateObject()`](#object-rules) are listed apart, by
 `getTargetObjectValidationMetadatas`, which takes the same arguments.
+
+`nestedClassesOf(rule)` returns the classes of the objects that a rule validates, such as `[Circle, Square]` for the
+`@AnyOf()` of [the drawing above](#one-of-several-rules), so that a framework can check them when it starts. `undefined`
+in the list is the class that the property declares, which `findDeclaredType` of class-transformer gives:
+`@ValidateNested()` returns `[undefined]`, and a rule that only checks its value an empty list.
 
 The rules are plain data on `globalThis`, under `Symbol.for('@kken94/class-validator.metadata-storage.v2')`, which every
 copy of this major version loaded in one process shares, such as the ESM and the CommonJS build, or two installs of 2.x.

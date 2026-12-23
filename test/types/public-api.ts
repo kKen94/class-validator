@@ -7,6 +7,7 @@ import {
   ValidationFailedError,
   ValidationTypes,
   getMetadataStorage,
+  nestedClassesOf,
   registerDecorator,
   validate,
   validateOrReject,
@@ -81,6 +82,8 @@ export const rule: ValidationMetadata = {
   groups: [],
   each: 'record',
 };
+expectType<readonly (AnyClass | undefined)[]>(nestedClassesOf(rule));
+expectType<readonly (readonly ValidationMetadata[])[] | undefined>(rule.rules);
 export const ruleConstraintsAreUnknown: Equal<typeof rule.constraints, unknown[]> = true;
 export const ruleContextIsUnknown: Equal<typeof rule.context, unknown> = true;
 export const constraintMetadataIsData: Equal<

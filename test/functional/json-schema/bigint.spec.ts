@@ -1,3 +1,4 @@
+import { Type, defaultMetadataStorage } from '@kken94/class-transformer';
 import {
   ArrayContains,
   Equals,
@@ -15,7 +16,6 @@ import {
   NotEquals,
 } from '../../../src';
 import { targetConstructorToSchema } from '../../../src/json-schema';
-import { FakeTransformerStorage } from './fake-class-transformer';
 
 /** The decimal digits of a bigint, with or without a sign, as class-transformer reads and writes them. */
 const DIGITS = { type: 'string', pattern: '^[+-]?\\d+$' };
@@ -84,16 +84,16 @@ describe('the schema of @IsBigInt()', () => {
   it('is the same next to a @Type() of BigInt, which class-transformer needs to make the bigint', () => {
     class Account {
       @IsBigInt()
+      @Type(() => BigInt)
       balance: bigint;
 
       @IsBigInt({ each: true })
+      @Type(() => BigInt, { collection: Set })
       movements: Set<bigint>;
     }
-    const storage = new FakeTransformerStorage()
-      .type(Account, 'balance', () => BigInt)
-      .type(Account, 'movements', () => BigInt, { collection: Set });
 
-    const { properties } = targetConstructorToSchema(Account, { classTransformerMetadataStorage: storage });
+    const options = { classTransformerMetadataStorage: defaultMetadataStorage };
+    const { properties } = targetConstructorToSchema(Account, options);
     expect(properties).toEqual({ balance: DIGITS, movements: { type: 'array', uniqueItems: true, items: DIGITS } });
   });
 });

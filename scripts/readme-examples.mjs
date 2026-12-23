@@ -50,24 +50,6 @@ declare module '@nestjs/common' {
     });
   }
 }
-declare module '@kken94/class-transformer' {
-  export enum TransformationType {
-    PLAIN_TO_CLASS,
-    CLASS_TO_PLAIN,
-    CLASS_TO_CLASS,
-  }
-  export function plainToInstance<T>(cls: abstract new (...args: never[]) => T, plain: object): T;
-  export function instanceToPlain(object: unknown): Record<string, unknown>;
-  export function Expose(options?: { name?: string; path?: string[] }): (target: any, context: any) => void;
-  export function Type(typeFunction: () => abstract new (...args: any[]) => unknown): (target: any, context: any) => void;
-  export const defaultMetadataStorage: import('@kken94/class-validator/json-schema').ClassTransformerMetadataStorage & {
-    findPlainPlace(
-      target: abstract new (...args: never[]) => unknown,
-      propertyName: string,
-      transformationType: TransformationType,
-    ): { readonly path: readonly string[] } | undefined;
-  };
-}
 declare module 'typedi' {
   export const Container: { get<T>(type: new (...args: any[]) => T): T };
 }

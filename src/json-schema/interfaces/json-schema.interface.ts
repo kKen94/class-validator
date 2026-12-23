@@ -2,6 +2,7 @@
 
 import type { AnyClass } from '../../interfaces/class-constructor.type.js';
 import type { ValidationMetadata } from '../../metadata/validation-metadata.js';
+import type { ClassTransformerMetadataStorage, ClassTransformerOptions } from './class-transformer.interface.js';
 
 /**
  * The type names of JSON Schema.
@@ -133,6 +134,17 @@ export interface SchemaConverterContext {
    * gives an empty schema.
    */
   schemaOf(type: unknown): JsonSchema;
+
+  /**
+   * The lists of rules that a rule is made of: the alternatives of `@AnyOf()`, the positions of `@IsTuple()`, the one list
+   * of `@ValidateEach()`. Empty for any other rule.
+   */
+  listsOf(metadata: ValidationMetadata): {
+    /** The schema of the values that the rules of the list accept. */
+    schema: JsonSchema;
+    /** Whether a missing value fails the rules of the list. */
+    required: boolean;
+  }[];
 }
 
 /**
@@ -160,89 +172,6 @@ export type SchemaConverters = Record<string, SchemaConverter | JsonSchema>;
 export type DecoratorSchema = JsonSchema | ((schema: JsonSchema, options: JsonSchemaOptions) => JsonSchema);
 
 /**
- * Options of a class-transformer transformation that apply to one direction only.
- */
-export interface ClassTransformerDirectionOptions {
-  /** Whether the decorator applies only when a plain object is transformed into a class instance. */
-  toClassOnly?: boolean;
-
-  /** Whether the decorator applies only when a class instance is transformed into a plain object. */
-  toPlainOnly?: boolean;
-}
-
-/**
- * The `@Type` metadata of a property, as class-transformer keeps it.
- */
-export interface ClassTransformerTypeMetadata {
-  /** The type the property was declared with, or the collection given in the options. */
-  reflectedType?: unknown;
-
-  /** Returns the class of the values. */
-  typeFunction(options: { newObject: unknown; object: Record<string, unknown>; property: string }): unknown;
-
-  /** The options given to `@Type`. */
-  options?: {
-    /** The collection, such as Map or Set, that holds the values; Object for a record, a plain object of values. */
-    collection?: unknown;
-    /** Chooses the class of each value by a property of the plain object. */
-    discriminator?: {
-      /** The property of the plain object that names the class of the value. */
-      property: string;
-      /** The classes that the values can have, each with the name that the property gives it. */
-      subTypes: readonly {
-        /** The value of the property for this class. */
-        name: string | number;
-        /** The class. */
-        value: unknown;
-      }[];
-    };
-  };
-}
-
-/**
- * The part of class-transformer's metadata storage that the schemas read: `@Type` for nested classes and collections,
- * `@Exclude` and `@Expose` for the properties and their names. Pass `defaultMetadataStorage` of
- * @kken94/class-transformer.
- */
-export interface ClassTransformerMetadataStorage {
-  /** The `@Type` of a property, from the class or else from its nearest ancestor that has one. */
-  findTypeMetadata(target: AnyClass, propertyName: string): ClassTransformerTypeMetadata | undefined;
-
-  /** The `@Exclude` of a property, from the class or else from its nearest ancestor that has one. */
-  findExcludeMetadata(
-    target: AnyClass,
-    propertyName: string,
-  ):
-    | {
-        /** The options given to `@Exclude`. */
-        options?: ClassTransformerDirectionOptions;
-      }
-    | undefined;
-
-  /** The `@Expose` of a property, from the class or else from its nearest ancestor that has one. */
-  findExposeMetadata(
-    target: AnyClass,
-    propertyName: string,
-  ):
-    | {
-        /** The options given to `@Expose`. */
-        options?: ClassTransformerDirectionOptions & {
-          /** The name of the property in plain objects. */
-          name?: string;
-          /** The keys of the place of the property in plain objects, when it sits in nested objects. */
-          path?: readonly string[];
-        };
-      }
-    | undefined;
-
-  /**
-   * 'excludeAll' when only the properties with `@Expose` are transformed: the class has `@Exclude()` alone on it, or
-   * has neither `@Expose()` nor `@Exclude()` on it and its nearest ancestor with either has `@Exclude()` alone.
-   */
-  getStrategy(target: AnyClass): string;
-}
-
-/**
  * Options of the schema generation.
  */
 export interface JsonSchemaOptions {
@@ -260,26 +189,23 @@ export interface JsonSchemaOptions {
   additionalConverters?: SchemaConverters;
 
   /**
-   * The metadata storage of class-transformer. With it, `@Type` gives the class of nested values and their collection,
-   * `@Exclude` leaves properties out, `@Expose({ name })` renames them and `@Expose({ path })` nests them.
+   * The `defaultMetadataStorage` of class-transformer. With it, the schemas describe the plain objects that
+   * class-transformer reads or writes: each property at its place, the classes of the nested values, and the subtypes
+   * of a discriminator.
    */
   classTransformerMetadataStorage?: ClassTransformerMetadataStorage;
 
   /**
-   * Names the properties as class-transformer's option of the same name writes them in plain objects, such as its
-   * `snakeCaseNaming`: in `properties` and in `required`. The name of `@Expose({ name })` wins over it, and it leaves
-   * the keys of `@Expose({ path })` as they are written. Two properties that it gives one name throw a TypeError, as
-   * class-transformer does.
+   * The options that class-transformer gets for the plain objects that the schemas describe: the schemas leave out the
+   * properties that it leaves out, and name the others as it does. The `namingPolicy` and `exposeNullFields` work without
+   * its storage too.
    */
-  namingPolicy?: {
-    /** The name that a property takes in plain objects. */
-    toPlain(propertyName: string): string;
-  };
+  classTransformerOptions?: ClassTransformerOptions;
 
   /**
    * Which plain object the schema describes: the one transformed into a class instance, such as a request body
-   * ('input', the default), or the one an instance is transformed into, such as a response ('output'). It decides
-   * which `@Exclude` and `@Expose` with `toClassOnly` or `toPlainOnly` apply.
+   * ('input', the default), or the one an instance is transformed into, such as a response ('output'). It decides which
+   * decorators of class-transformer with `toClassOnly` or `toPlainOnly` apply, and which properties are required.
    */
   direction?: 'input' | 'output';
 

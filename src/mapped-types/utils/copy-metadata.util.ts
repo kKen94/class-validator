@@ -6,11 +6,13 @@ import type { SchemaEntry } from '../../json-schema/interfaces/decorator-schemas
 import { getMetadataStorage } from '../../metadata/metadata-storage.js';
 import { defineDecoratorMetadata, ENTRIES, type StandardEntry } from '../../metadata/standard-metadata.js';
 import type { ValidationMetadata } from '../../metadata/validation-metadata.js';
-import type { ClassTransformerEntry } from '../interfaces/class-transformer-data.interface.js';
+import type { ClassTransformerEntry, ClassTransformerKind } from '../interfaces/class-transformer-data.interface.js';
 import type { MappedType } from '../interfaces/mapped-type.interface.js';
 import {
-  type PropertyTransformerEntries,
+  PROPERTY_KINDS,
+  type PropertyEntries,
   resolveTransformerMetadata,
+  type TransformerMetadata,
   TRANSFORMER_ENTRIES,
 } from './class-transformer-data.util.js';
 import { copyInitialValues, type MappedSource } from './initial-values.util.js';
@@ -110,7 +112,7 @@ function propertyRules(definition: MappedTypeDefinition): Map<string, Map<AnyCla
   const byProperty = new Map<string, Map<AnyClass, ValidationMetadata[]>>();
   for (const { cls, takes } of definition.sources) {
     const grouped = storage.groupByPropertyName(storage.getTargetValidationMetadatas(cls, false, false));
-    for (const [property, rules] of Object.entries(grouped)) {
+    for (const [property, rules] of grouped) {
       if (!takes(property)) continue;
       const ordered = [...rules].sort((first, second) => Number(first.target === cls) - Number(second.target === cls));
       const classes = byProperty.get(property) ?? new Map<AnyClass, ValidationMetadata[]>();
@@ -166,65 +168,61 @@ function schemaEntries(sources: readonly MappedSource[]): Map<string, SchemaEntr
 }
 
 /**
- * The entries of class-transformer of a property, in the order class-transformer reads them: its type, expose, exclude
- * and transforms. A property exposed with a different `@Expose()` in each direction throws: the class of a mapped type
- * holds one `@Expose()` per property, which would then expose it as the source does in one direction only.
+ * Throws unless the classes agree on how `@Expose()` or `@Exclude()` on them, or on their ancestors, treats their
+ * properties: a merged strategy would expose a property that one of them hides, or hide one that another exposes.
  */
-function entriesOfProperty(
-  helper: string,
-  property: string,
-  entries: PropertyTransformerEntries,
-): ClassTransformerEntry[] {
-  const { type, expose, exclude, transforms } = entries;
-  if (expose !== undefined && 'splitIn' in expose) {
+function checkStrategies(helper: string, sources: readonly (TransformerMetadata & { readonly cls: AnyClass })[]): void {
+  const [first] = sources;
+  const other = sources.find(
+    ({ strategy, strategyLimits }) => strategy !== first?.strategy || strategyLimits !== first.strategyLimits,
+  );
+  if (first === undefined || other === undefined) return;
+  if (first.strategy === other.strategy) {
     throw new TypeError(
-      `${helper}: ${expose.splitIn.name} gives ${property} one @Expose() to transform to a class and another to ` +
-        'transform to a plain object, and a mapped type can copy only one. Give it one @Expose() for both ' +
-        'directions, or leave it out with PickType or OmitType first.',
+      `${helper}: the @Expose() and @Exclude() on ${first.strategyFrom.name} and those on ${other.strategyFrom.name} ` +
+        'are for different transformations, by their toClassOnly, toPlainOnly, groups, since or until.',
     );
   }
-  return [type, expose, exclude, ...transforms].filter((entry): entry is ClassTransformerEntry => entry !== undefined);
+  const [subject, rest] = first.strategy === 'none' ? [other, first] : [first, other];
+  const where = subject.strategyFrom === subject.cls ? 'the class' : `its ancestor ${subject.strategyFrom.name}`;
+  const what =
+    subject.strategy === 'excludeAll'
+      ? `excludes its properties by default (@Exclude() on ${where})`
+      : `exposes its properties by default (@Expose() on ${where})`;
+  throw new TypeError(`${helper}: ${subject.cls.name} ${what} and ${rest.cls.name} does not.`);
 }
 
 /**
  * The entries of class-transformer: for each property and kind, those of the last class that has some, and the class
- * entries of the first class, which give the mapped type its strategy. The classes must agree on the strategy that
- * `@Expose()` or `@Exclude()` on them or on their ancestors gives: a merged strategy would expose a property that one
- * of them hides, or hide one that another exposes.
+ * entries of the first class, which give the mapped type its strategy. The `@Discriminator()` of a class stays with it:
+ * the mapped type is none of its subtypes.
  */
 function transformerEntries(definition: MappedTypeDefinition): {
   byProperty: Map<string, ClassTransformerEntry[]>;
   classEntries: readonly ClassTransformerEntry[];
 } {
-  const resolved = definition.sources.map(({ cls, takes }) => ({ cls, takes, ...resolveTransformerMetadata(cls) }));
-  const [first] = resolved;
-  const other = resolved.find(source => source.strategy !== first?.strategy);
-  if (first !== undefined && other !== undefined) {
-    const [subject, rest] = first.strategy === 'none' ? [other, first] : [first, other];
-    const where = subject.strategyFrom === subject.cls ? 'the class' : `its ancestor ${subject.strategyFrom.name}`;
-    const what =
-      subject.strategy === 'excludeAll'
-        ? `excludes its properties by default (@Exclude() on ${where})`
-        : `exposes its properties by default (@Expose() on ${where})`;
-    throw new TypeError(`${definition.helper}: ${subject.cls.name} ${what} and ${rest.cls.name} does not.`);
-  }
-  const merged = new Map<string, PropertyTransformerEntries>();
+  const { helper, sources } = definition;
+  const resolved = sources.map(({ cls, takes }) => ({ cls, takes, ...resolveTransformerMetadata(helper, cls) }));
+  checkStrategies(helper, resolved);
+  const merged = new Map<string, PropertyEntries>();
   for (const { properties, takes } of resolved) {
     for (const [property, entries] of properties) {
       if (!takes(property)) continue;
-      const kept = merged.get(property) ?? { transforms: [] };
+      const kept = merged.get(property) ?? entries;
+      const last = (kind: ClassTransformerKind): readonly ClassTransformerEntry[] =>
+        entries[kind].length > 0 ? entries[kind] : kept[kind];
       merged.set(property, {
-        type: entries.type ?? kept.type,
-        expose: entries.expose ?? kept.expose,
-        exclude: entries.exclude ?? kept.exclude,
-        transforms: entries.transforms.length > 0 ? entries.transforms : kept.transforms,
+        type: last('type'),
+        expose: last('expose'),
+        exclude: last('exclude'),
+        transform: last('transform'),
       });
     }
   }
   const byProperty = new Map(
-    [...merged].map(([property, entries]) => [property, entriesOfProperty(definition.helper, property, entries)]),
+    [...merged].map(([property, entries]) => [property, PROPERTY_KINDS.flatMap(kind => entries[kind])]),
   );
-  return { byProperty, classEntries: resolved.slice(0, 1).flatMap(source => source.classEntries) };
+  return { byProperty, classEntries: resolved.slice(0, 1).flatMap(({ classEntries }) => classEntries) };
 }
 
 /** Gives the prototype of the mapped type the declared type of each property it takes, when reflect-metadata is loaded. */

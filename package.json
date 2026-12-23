@@ -141,6 +141,7 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
+    "@kken94/class-transformer": "^2.0.0",
     "@standard-schema/spec": "^1.1.0",
     "@stryker-mutator/core": "^10.2.0",
     "@stryker-mutator/jest-runner": "^10.2.0",

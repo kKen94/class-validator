@@ -43,6 +43,13 @@ export function isCollection(value: unknown): value is Collection {
   return Array.isArray(value) || (typeof value === 'object' && value !== null && (isSet(value) || isMap(value)));
 }
 
+/**
+ * Tells whether a value is an array with no more items than a tuple of the length given: it may have fewer.
+ */
+export function isTupleOf(value: unknown, length: number): value is readonly unknown[] {
+  return Array.isArray(value) && value.length <= length;
+}
+
 /** A value that holds items: a collection, or a record, whose items a rule with `each: 'record'` checks. */
 type ItemHolder = Collection | Readonly<Record<string, unknown>>;
 

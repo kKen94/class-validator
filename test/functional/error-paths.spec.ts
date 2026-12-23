@@ -1,8 +1,10 @@
 import * as fc from 'fast-check';
 import {
+  AnyOf,
   IsInt,
   IsOptional,
   ValidateBy,
+  ValidateEach,
   ValidateNested,
   isInt,
   registerDecorator,
@@ -224,6 +226,7 @@ describe('the errors of a large collection', () => {
     @isNever(true) items: unknown = [];
     @isNever('record') values: unknown = {};
     @ValidateNested({ each: true }) nodes: unknown = [];
+    @AnyOf([isNever(true), IsInt()]) either: unknown = 1;
   }
   const numbers = Array.from({ length: COUNT }, (_, index) => index);
 
@@ -236,6 +239,7 @@ describe('the errors of a large collection', () => {
     ['a Set', { items: new Set(numbers) }],
     ['a Map', { items: new Map(numbers.map(index => [`key${index}`, index])) }],
     ['a record', { values: Object.fromEntries(numbers.map(index => [`key${index}`, index])) }],
+    ['an alternative of @AnyOf()', { either: numbers }],
   ])(
     'stop at the limit for %s, whose other items are not visited, and are all there without a limit',
     (_name, values) => {
@@ -263,5 +267,17 @@ describe('the errors of a large collection', () => {
     const errors = validateSync(holder, { validationError: { value: false } });
 
     expect(JSON.stringify(errors).length).toBeLessThan(100_000);
+  });
+
+  it('answer with a text that does not repeat a long key of the client for each item below it', () => {
+    class Request {
+      @ValidateEach([IsInt({ each: true })], { each: 'record' }) headers: unknown = {
+        ['k'.repeat(100_000)]: Array(1_000).fill('x'),
+      };
+    }
+    const errors = validateSync(new Request(), { validationError: { value: false } });
+
+    expect(errors[0]?.children?.[0]?.children).toHaveLength(1_000);
+    expect(JSON.stringify(errors).length).toBeLessThan(1_000_000);
   });
 });

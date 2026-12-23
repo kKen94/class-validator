@@ -1,151 +1,62 @@
 /* Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
 
+import { ValidationTypes } from '../constants/validation-types.constant.js';
 import type { AnyClass } from '../interfaces/class-constructor.type.js';
 import { usedConstraintClassOf } from '../metadata/constraint-class.js';
 import { getMetadataStorage, type MetadataStorage } from '../metadata/metadata-storage.js';
-import { checksValue, requiresValue } from '../metadata/rule-kinds.js';
+import { checksValue } from '../metadata/rule-kinds.js';
+import { ANY_OF, itemRulesOf, VALIDATE_EACH } from '../metadata/rule-lists.js';
 import type { ValidationMetadata } from '../metadata/validation-metadata.js';
-import { ValidationTypes } from '../constants/validation-types.constant.js';
+import { unknownTransformerShape } from '../utils/transformer-shape.util.js';
 import { defaultConverters } from './constants/default-converters.constant.js';
-import { type CollectionKind, collectionSchema, propertyKind } from './utils/declared-type.util.js';
 import { DecoratorSchemas } from './decorator-schemas.js';
-import { allowNull, clone, intersect, override } from './utils/merge.util.js';
-import { type PlacedProperty, placeProperties } from './utils/plain-places.util.js';
+import type { ClassTransformerMetadataStorage } from './interfaces/class-transformer.interface.js';
 import type {
-  ClassTransformerDirectionOptions,
   DecoratorSchema,
   JsonSchema,
   JsonSchemaOptions,
   SchemaConverterContext,
   SchemaConverters,
 } from './interfaces/json-schema.interface.js';
+import { acceptsNull, propertyRefuses, refuses, skipsNull } from './utils/absent-values.util.js';
+import { builtInSchema } from './utils/built-in-types.util.js';
+import { type CollectionKind, collectionSchema, propertyKind } from './utils/declared-type.util.js';
+import { discriminatorSchema, ownNameSchema } from './utils/discriminator-schema.util.js';
+import { allowNull, clone, intersect, override } from './utils/merge.util.js';
+import { type PlacedProperty, placeProperties } from './utils/plain-places.util.js';
 
 const DEFAULT_REF_PREFIX = '#/$defs/';
 
 /** The names of the rules that hold a number to a limit. */
 const LIMITS: ReadonlySet<string | undefined> = new Set(['min', 'max', 'isPositive', 'isNegative', 'isDivisibleBy']);
 
+/** The numbers that class-transformer gives to its transformations: `plainToInstance` and `instanceToPlain`. */
+const TRANSFORMATION_TYPES = { input: 0, output: 1 } as const;
+
 type ResolvedOptions = JsonSchemaOptions &
   Required<Pick<JsonSchemaOptions, 'refPointerPrefix' | 'schemaNameField' | 'direction'>>;
 
-function isSubclassOf(type: AnyClass, base: AnyClass): boolean {
-  return type === base || (type.prototype as unknown) instanceof base;
+type PlainPlace = Pick<PlacedProperty, 'path'> & {
+  /** Whether the property may be missing from a plain object that class-transformer writes. */
+  readonly conditional: boolean;
+};
+
+/** What decides the schema of the value of a property, besides the rules. */
+interface PropertyValue {
+  /** The declared collection, which chooses the schema of the items of `each: true`. */
+  readonly kind: CollectionKind | 'value' | undefined;
+  /** Whether the value may be null, as the options say; undefined when its conditions decide. */
+  readonly nullable: boolean | undefined;
 }
 
 /**
- * The schema of a built-in type, which is never referenced: its values have a JSON shape of their own, or none.
+ * The rules of a list, without the `@ValidateNested()` next to an `@IsInstance()` that names the class of the object:
+ * the class that the property declares is not the one of this list.
  */
-function builtInSchema(type: AnyClass): JsonSchema | undefined {
-  if (type === String) return { type: 'string' };
-  if (type === Number) return { type: 'number' };
-  if (type === Boolean) return { type: 'boolean' };
-  if (type === Object) return { type: 'object' };
-  if (isSubclassOf(type, Array)) return { type: 'array' };
-  if (isSubclassOf(type, Set)) return { type: 'array', uniqueItems: true };
-  if (isSubclassOf(type, Map)) return { type: 'object' };
-  if (isSubclassOf(type, Date)) return { type: 'string', format: 'date-time' };
-  // Promise, RegExp, the typed arrays and the other globals: a promise is described by the rules of its value.
-  if (Reflect.get(globalThis, type.name) === type) return {};
-  return undefined;
-}
-
-/**
- * The rules grouped by property, the properties of the ancestors first, from the root of the hierarchy down. The
- * storage lists the rules of the class itself first, then those of its ancestors from the root down.
- */
-function byProperty(target: AnyClass, rules: ValidationMetadata[]): Map<string, ValidationMetadata[]> {
-  const inherited = rules.filter(rule => rule.target !== target);
-  const own = rules.filter(rule => rule.target === target);
-  const grouped = new Map<string, ValidationMetadata[]>();
-  for (const rule of [...inherited, ...own]) {
-    const list = grouped.get(rule.propertyName);
-    if (list) list.push(rule);
-    else grouped.set(rule.propertyName, [rule]);
-  }
-  return grouped;
-}
-
-/**
- * Whether a missing value fails one of the rules. `@ValidatePromise` and `@Allow` accept it, and so do the rules that
- * `@IsOptional`, `@IsUndefinable`, `@ValidateIf`, `@AllowIf` or a `validateIf` option may skip. `@IsNullable` skips them
- * only for null, and a condition with `each` is about the items.
- */
-function isRequired(rules: readonly ValidationMetadata[], options: JsonSchemaOptions): boolean {
-  const own = rules.filter(rule => !rule.each);
-  if (own.some(rule => rule.type === ValidationTypes.CONDITIONAL_VALIDATION && rule.name !== 'isNullable')) {
-    return false;
-  }
-  if (own.some(rule => rule.type === ValidationTypes.IS_DEFINED && !rule.validateIf)) return true;
-  // With skipMissingProperties, only @IsDefined runs on a missing value.
-  if (options.skipMissingProperties === true) return false;
-  return rules.some(rule => failsOnUndefined(rule, options));
-}
-
-function failsOnUndefined(rule: ValidationMetadata, options: JsonSchemaOptions): boolean {
-  if (rule.validateIf) return false;
-  // A nested object must be there, and so must a collection whose items have rules.
-  if (rule.each) return checksValue(rule) && requiresValue(rule, options);
-  if (rule.type === ValidationTypes.NESTED_VALIDATION) return requiresValue(rule, options);
-  if (rule.type !== ValidationTypes.CUSTOM_VALIDATION) return false;
-  const [first] = rule.constraints;
-  switch (rule.name) {
-    case 'isEmpty':
-      return false;
-    case 'equals':
-      return first !== undefined;
-    case 'notEquals':
-      return first === undefined;
-    case 'isIn':
-      return !(Array.isArray(first) && first.includes(undefined));
-    case 'isNotIn':
-      return Array.isArray(first) && first.includes(undefined);
-    default:
-      return true;
-  }
-}
-
-/**
- * Whether a value may be null: `@IsOptional()` and `@IsNullable()` skip every rule then, and so does
- * `skipMissingProperties` for a property, except for `@IsDefined()`.
- *
- * @param rules - The rules about the value itself, without those about its items.
- */
-function acceptsNull(rules: readonly ValidationMetadata[], skipsMissing: boolean): boolean {
-  const skipsNull = (rule: ValidationMetadata): boolean =>
-    rule.type === ValidationTypes.CONDITIONAL_VALIDATION && (rule.name === 'isOptional' || rule.name === 'isNullable');
-  return rules.some(skipsNull) || (skipsMissing && !rules.some(rule => rule.type === ValidationTypes.IS_DEFINED));
-}
-
-/** Whether `@Exclude` or `@Expose` with `toClassOnly` or `toPlainOnly` applies in the direction of the schema. */
-function appliesTo(options: ClassTransformerDirectionOptions | undefined, direction: 'input' | 'output'): boolean {
-  const toClassOnly = options?.toClassOnly === true;
-  const toPlainOnly = options?.toPlainOnly === true;
-  if (toClassOnly === toPlainOnly) return true;
-  return toClassOnly ? direction === 'input' : direction === 'output';
-}
-
-/**
- * The nearest `@Exclude` or `@Expose` of a property that applies in the direction of the schema, as class-transformer
- * takes it in that direction. The storage finds the nearest one of the class or of its ancestors, whatever its
- * direction: when that one does not apply, an ancestor further up may hold one that does.
- *
- * @param find - Finds the nearest decorator of the property, from a class up.
- */
-function applyingIn<T extends { options?: ClassTransformerDirectionOptions }>(
-  find: (target: AnyClass) => T | undefined,
-  target: AnyClass,
-  direction: 'input' | 'output',
-): T | undefined {
-  for (
-    let current: unknown = target;
-    typeof current === 'function' && (current as { prototype?: unknown }).prototype !== undefined;
-    current = Object.getPrototypeOf(current)
-  ) {
-    const found = find(current as AnyClass);
-    if (found === undefined) return undefined;
-    if (appliesTo(found.options, direction)) return found;
-  }
-  return undefined;
+function describedRules(rules: readonly ValidationMetadata[]): readonly ValidationMetadata[] {
+  const isNamed = (nested: ValidationMetadata): boolean =>
+    rules.some(rule => rule.name === 'isInstance' && rule.each === nested.each);
+  return rules.filter(rule => rule.type !== ValidationTypes.NESTED_VALIDATION || !isNamed(rule));
 }
 
 /**
@@ -177,6 +88,9 @@ class SchemaGenerator {
   readonly #describesStorage: boolean;
 
   constructor(options: JsonSchemaOptions, describesStorage = false) {
+    const storage: Partial<ClassTransformerMetadataStorage> | undefined = options.classTransformerMetadataStorage;
+    // The storage of class-transformer 1.x: read as this one, it would leave out what its decorators say.
+    if (storage !== undefined && typeof storage.findPlainPlace !== 'function') throw unknownTransformerShape();
     this.#describesStorage = describesStorage;
     this.#options = {
       ...options,
@@ -246,18 +160,7 @@ class SchemaGenerator {
   build(target: AnyClass): JsonSchema {
     this.#building.add(target);
     try {
-      const { always = false, strictGroups = false, groups } = this.#options;
-      const rules = this.#storage.getTargetValidationMetadatas(target, always, strictGroups, groups);
-      const context: SchemaConverterContext = { target, schemaOf: type => this.#schemaOf(type) };
-      const placed: PlacedProperty[] = [];
-      for (const [property, propertyRules] of byProperty(target, rules)) {
-        const place = this.#plainPlace(target, property);
-        if (place === undefined) continue;
-        const schema = this.#propertySchema(context, property, propertyRules);
-        placed.push({ property, place, schema, required: isRequired(propertyRules, this.#options) });
-      }
-      const uniqueNames = this.#options.namingPolicy !== undefined;
-      let schema: JsonSchema = { type: 'object', ...placeProperties(target, placed, uniqueNames) };
+      let schema = this.#classSchema(target);
       for (const decoratorSchema of this.#decorators.classSchemas(target)) {
         schema = this.#apply(decoratorSchema, schema, target.name);
       }
@@ -267,11 +170,104 @@ class SchemaGenerator {
     }
   }
 
-  #propertySchema(context: SchemaConverterContext, propertyName: string, rules: ValidationMetadata[]): JsonSchema {
-    const kind = propertyKind(this.#options, context.target, propertyName);
-    let schema = this.#valueSchema(context, rules, false, kind);
-    for (const decoratorSchema of this.#decorators.propertySchemas(context.target, propertyName)) {
-      schema = this.#apply(decoratorSchema, schema, `${context.target.name}.${propertyName}`);
+  /**
+   * The schema of the objects of a class. When its discriminator names other classes, that is one of theirs; when it
+   * names the class alone, that of the class, with the name.
+   */
+  #classSchema(target: AnyClass): JsonSchema {
+    const discriminator = this.#options.classTransformerMetadataStorage?.findDiscriminator(target);
+    const own = (): JsonSchema => this.#objectSchema(target);
+    if (discriminator === undefined) return own();
+    const { subTypes, fallback } = discriminator;
+    const classes = [...subTypes.map(({ value }) => value), ...(fallback === undefined ? [] : [fallback])];
+    if (classes.some(cls => cls !== target)) {
+      return discriminatorSchema(discriminator, cls => (cls === target ? own() : this.#schemaOf(cls)));
+    }
+    // Where the class is its own fallback too, any name will do. A class that its discriminator does not list has none.
+    if (fallback !== undefined || subTypes.length === 0) return own();
+    return intersect(own(), ownNameSchema(discriminator, this.#options.direction === 'output'));
+  }
+
+  #objectSchema(target: AnyClass): JsonSchema {
+    const { always = false, strictGroups = false, groups, direction } = this.#options;
+    const rules = this.#storage.getTargetValidationMetadatas(target, always, strictGroups, groups);
+    // The storage lists the rules of the class itself first, then those of its ancestors from the root down. The
+    // properties of the ancestors come first here.
+    const inherited = rules.filter(rule => rule.target !== target);
+    const own = rules.filter(rule => rule.target === target);
+    const placed: PlacedProperty[] = [];
+    for (const [property, propertyRules] of this.#storage.groupByPropertyName([...inherited, ...own])) {
+      const place = this.#placeOf(target, property);
+      if (place === undefined) continue;
+      const mayBeLeftOut = direction === 'output' && this.#mayBeLeftOut(propertyRules, place);
+      const required = !mayBeLeftOut && propertyRefuses(undefined, propertyRules, this.#options);
+      const schema = this.#propertySchema(target, property, propertyRules, required);
+      const isNamedByPolicy = this.#isNamedByPolicy(target, property);
+      placed.push({ property, path: place.path, isNamedByPolicy, schema, required, mayBeLeftOut });
+    }
+    return { type: 'object', ...placeProperties(target, placed, direction) };
+  }
+
+  /** Where a property is in the plain objects described; undefined when class-transformer leaves it out. */
+  #placeOf(
+    target: AnyClass,
+    propertyName: string,
+    options = this.#options.classTransformerOptions,
+  ): PlainPlace | undefined {
+    const { classTransformerMetadataStorage: storage, direction } = this.#options;
+    if (storage === undefined) {
+      return { path: [options?.namingPolicy?.toPlain(propertyName) ?? propertyName], conditional: false };
+    }
+    return storage.findPlainPlace(target, propertyName, TRANSFORMATION_TYPES[direction], options);
+  }
+
+  /**
+   * Whether the naming policy gives a property its name, rather than a decorator: without the policy, it has its own. The
+   * storage of class-transformer cannot tell that two of them take one name when it has a decorator of neither.
+   */
+  #isNamedByPolicy(target: AnyClass, propertyName: string): boolean {
+    const { namingPolicy, ...options } = this.#options.classTransformerOptions ?? {};
+    if (namingPolicy === undefined) return false;
+    const path = this.#placeOf(target, propertyName, options)?.path ?? [propertyName];
+    return path.length === 1 && path[0] === propertyName;
+  }
+
+  /**
+   * Whether class-transformer may leave a property out of the objects that it writes, though its rules accept the
+   * object: by a condition of `@Exclude()`, or because it is null.
+   */
+  #mayBeLeftOut(rules: readonly ValidationMetadata[], { conditional }: PlainPlace): boolean {
+    if (conditional) return true;
+    const leavesNullOut = this.#options.classTransformerOptions?.exposeNullFields === false;
+    return leavesNullOut && !propertyRefuses(null, rules, this.#options);
+  }
+
+  /** Whether the options let a property be null, or never do; undefined when its conditions decide. */
+  #nullableByOptions(rules: readonly ValidationMetadata[], required: boolean): boolean | undefined {
+    const { direction, classTransformerOptions } = this.#options;
+    // class-transformer then writes no null, and takes one that it reads for a missing value.
+    if (classTransformerOptions?.exposeNullFields === false) return direction === 'input' && !required;
+    return skipsNull(rules, this.#options) ? true : undefined;
+  }
+
+  #propertySchema(
+    target: AnyClass,
+    propertyName: string,
+    rules: readonly ValidationMetadata[],
+    required: boolean,
+  ): JsonSchema {
+    const value: PropertyValue = {
+      kind: propertyKind(this.#options, target, propertyName),
+      nullable: this.#nullableByOptions(rules, required),
+    };
+    const context: SchemaConverterContext = {
+      target,
+      schemaOf: type => this.#schemaOf(type),
+      listsOf: rule => this.#listsOf(context, rule, value),
+    };
+    let schema = this.#valueSchema(context, rules, value);
+    for (const decoratorSchema of this.#decorators.propertySchemas(target, propertyName)) {
+      schema = this.#apply(decoratorSchema, schema, `${target.name}.${propertyName}`);
     }
     return schema;
   }
@@ -280,33 +276,62 @@ class SchemaGenerator {
    * The schema of a value, a property or an item of a collection: that of the rules about it, joined, and of its items
    * when rules with `each` describe them.
    *
-   * @param isItem - Whether the value is an item: its rules then reach their converters with `each: true`.
-   * @param kind - The declared collection of a property, which chooses the schema of the items of `each: true`.
+   * @param property - What decides the schema of the value of a property; undefined for an item, whose rules reach their
+   * converters with `each: true`.
    */
   #valueSchema(
     context: SchemaConverterContext,
     rules: readonly ValidationMetadata[],
-    isItem: boolean,
-    kind: CollectionKind | 'value' = 'value',
+    property?: PropertyValue,
   ): JsonSchema {
+    const { kind = 'value', nullable } = property ?? {};
     let schema: JsonSchema = {};
     const isBigInt = rules.some(rule => !rule.each && rule.name === 'isBigInt');
     // JSON carries a bigint as a string, about which the limits of a number say nothing.
     const own = rules.filter(rule => !rule.each && !(isBigInt && LIMITS.has(rule.name)));
     for (const rule of own) {
-      const fragment = this.#convert(context, isItem ? { ...rule, each: true } : rule);
+      const fragment = this.#convert(context, property === undefined ? { ...rule, each: true } : rule);
       if (fragment !== undefined) schema = intersect(schema, fragment);
     }
     for (const each of [true, 'record'] as const) {
       const ofItems = rules.filter(rule => rule.each === each);
       // Rules that check nothing, such as conditions without a rule to skip, ask for no collection.
       if (!ofItems.some(checksValue)) continue;
-      const items = ofItems.map(rule => ({ ...rule, each: false }));
       const collection = each === 'record' ? each : kind === 'value' ? 'array' : kind;
-      schema = intersect(schema, collectionSchema(collection, this.#valueSchema(context, items, true)));
+      schema = intersect(schema, collectionSchema(collection, this.#valueSchema(context, this.#itemRules(ofItems))));
     }
-    // The skip options are about properties, never about items.
-    return acceptsNull(own, !isItem && this.#options.skipMissingProperties === true) ? allowNull(schema) : schema;
+    return (nullable ?? acceptsNull(own)) ? allowNull(schema) : schema;
+  }
+
+  /**
+   * The rules of the items of a collection, as rules about one item. Those that `@ValidateEach()` holds join the others,
+   * as they do in the validation: its conditions skip them all. An application may convert the rule of
+   * `@ValidateEach()` itself, which then stays whole.
+   */
+  #itemRules(rules: readonly ValidationMetadata[]): readonly ValidationMetadata[] {
+    const isWhole = this.#converters[VALIDATE_EACH] !== defaultConverters[VALIDATE_EACH];
+    return rules.flatMap(rule => {
+      const listed = isWhole ? undefined : itemRulesOf(rule);
+      return listed === undefined ? [{ ...rule, each: false }] : describedRules(listed);
+    });
+  }
+
+  /**
+   * The lists of a rule made of them, for its converter. The alternatives of `@AnyOf()` are about the value of the rule,
+   * and the lists of the others about items.
+   */
+  #listsOf(
+    context: SchemaConverterContext,
+    rule: ValidationMetadata,
+    property: PropertyValue,
+  ): ReturnType<SchemaConverterContext['listsOf']> {
+    // The options that let the property be null skip all its rules: they add nothing to one alternative.
+    const nullable = property.nullable === false ? false : undefined;
+    const value = rule.name === ANY_OF && !rule.each ? { ...property, nullable } : undefined;
+    return (rule.rules ?? []).map(list => ({
+      schema: this.#valueSchema(context, describedRules(list), value),
+      required: refuses(undefined, list, this.#options),
+    }));
   }
 
   /**
@@ -329,36 +354,15 @@ class SchemaGenerator {
   }
 
   #schemaOf(type: unknown): JsonSchema {
-    if (typeof type !== 'function') return {};
-    const target = type as AnyClass;
-    const builtIn = builtInSchema(target);
+    const builtIn = builtInSchema(type);
     if (builtIn) return builtIn;
+    const target = type as AnyClass;
     if (this.#options.inline === true && !this.#building.has(target)) return this.build(target);
     const name = this.nameOf(target);
     this.enqueue(target);
     const prefix = this.#options.refPointerPrefix;
     if (typeof prefix === 'function') return { $ref: prefix(name) };
     return { $ref: prefix + (prefix.includes('#') ? pointerTo(name) : encodeURIComponent(name)) };
-  }
-
-  /**
-   * The keys that lead to the value of a property in the plain object: the path of `@Expose({ path })`, else its name,
-   * which `@Expose({ name })` or the naming policy gives. Undefined when class-transformer leaves it out.
-   */
-  #plainPlace(target: AnyClass, propertyName: string): readonly string[] | undefined {
-    const { classTransformerMetadataStorage: storage, direction, namingPolicy } = this.#options;
-    let exposeOptions: { name?: string; path?: readonly string[] } | undefined;
-    if (storage !== undefined) {
-      const expose = applyingIn(cls => storage.findExposeMetadata(cls, propertyName), target, direction);
-      if (expose === undefined && storage.getStrategy(target) === 'excludeAll') return undefined;
-      // class-transformer leaves a property out in a direction where any class of the hierarchy excludes it.
-      if (applyingIn(cls => storage.findExcludeMetadata(cls, propertyName), target, direction)) return undefined;
-      exposeOptions = expose?.options;
-    }
-    const { name, path } = exposeOptions ?? {};
-    if (path !== undefined && path.length > 0) return [...path];
-    if (name !== undefined && name !== '') return [name];
-    return [namingPolicy ? namingPolicy.toPlain(propertyName) : propertyName];
   }
 
   #apply(decoratorSchema: DecoratorSchema, schema: JsonSchema, where: string): JsonSchema {

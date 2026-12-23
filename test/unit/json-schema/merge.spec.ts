@@ -7,6 +7,7 @@ import {
   override,
   typeValue,
 } from '../../../src/json-schema/utils/merge.util';
+import type { JsonSchema } from '../../../src/json-schema';
 
 describe('isPlainObject', () => {
   it('accepts the objects of a JSON schema only', () => {
@@ -113,6 +114,29 @@ describe('intersect', () => {
     ).toEqual({ patternProperties: { '^a': { minLength: 1, maxLength: 3 } } });
   });
 
+  it('joins what both schemas say of each position of a tuple, and of the items after them', () => {
+    const pair: JsonSchema = { prefixItems: [{ type: 'number' }, {}], items: false };
+
+    expect(intersect(pair, { items: { maximum: 5 }, maxItems: 2 })).toEqual({
+      prefixItems: [{ type: 'number', maximum: 5 }, { maximum: 5 }],
+      items: false,
+      maxItems: 2,
+    });
+    expect(intersect({ items: { maximum: 5 } }, pair)).toEqual({
+      prefixItems: [{ type: 'number', maximum: 5 }, { maximum: 5 }],
+      items: false,
+    });
+    // A position that one of them does not describe is one of its other items.
+    expect(intersect({ prefixItems: [{ minimum: 1 }] }, pair)).toEqual({
+      prefixItems: [{ type: 'number', minimum: 1 }, {}],
+      items: false,
+    });
+    expect(intersect(pair, { prefixItems: [{}, {}, { type: 'string' }], items: { type: 'string' } })).toEqual({
+      prefixItems: [{ type: 'number' }, {}, false],
+      items: false,
+    });
+  });
+
   it('applies both values of a keyword whose values cannot combine', () => {
     expect(intersect({ pattern: 'a' }, { pattern: 'b' })).toEqual({ pattern: 'a', allOf: [{ pattern: 'b' }] });
     expect(intersect({ enum: ['a'] }, { enum: 'b' } as never)).toEqual({ enum: ['a'], allOf: [{ enum: 'b' }] });
@@ -189,6 +213,17 @@ describe('allowNull', () => {
     expect(allowNull({ minLength: 1, not: { type: 'null' } })).toEqual({ minLength: 1 });
     expect(allowNull({})).toEqual({});
     expect(allowNull({ minLength: 1 })).toEqual({ minLength: 1 });
+  });
+
+  it('adds null to the alternatives of a union that says nothing else', () => {
+    const anyOf: JsonSchema[] = [{ type: 'string' }, { type: 'integer' }];
+
+    expect(allowNull({ anyOf, description: 'A code' })).toEqual({
+      description: 'A code',
+      anyOf: [...anyOf, { type: 'null' }],
+    });
+    // Next to another keyword, the union would let null in alone.
+    expect(allowNull({ anyOf, maxLength: 3 })).toEqual({ anyOf: [{ anyOf, maxLength: 3 }, { type: 'null' }] });
   });
 
   it('accepts null next to a schema that cannot list it, with the annotations outside', () => {

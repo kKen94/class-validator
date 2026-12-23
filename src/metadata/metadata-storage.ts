@@ -143,12 +143,15 @@ export class MetadataStorage {
   }
 
   /**
-   * Groups metadata by their property names. The record has no prototype, so that property names such as
-   * `__proto__` or `toString` find only their own rules.
+   * Groups rules by the names of their properties, which come in the order of their first rules.
    */
-  groupByPropertyName(metadata: ValidationMetadata[]): Record<string, ValidationMetadata[]> {
-    const grouped = Object.create(null) as Record<string, ValidationMetadata[]>;
-    for (const item of metadata) (grouped[item.propertyName] ??= []).push(item);
+  groupByPropertyName(metadata: readonly ValidationMetadata[]): Map<string, ValidationMetadata[]> {
+    const grouped = new Map<string, ValidationMetadata[]>();
+    for (const item of metadata) {
+      const list = grouped.get(item.propertyName);
+      if (list === undefined) grouped.set(item.propertyName, [item]);
+      else list.push(item);
+    }
     return grouped;
   }
 

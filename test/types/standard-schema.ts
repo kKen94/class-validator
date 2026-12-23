@@ -43,6 +43,16 @@ export const outputIsUser: Equal<StandardSchemaV1.InferOutput<typeof userSchema>
 export const inputIsUnknown: Equal<StandardSchemaV1.InferInput<typeof userSchema>, unknown> = true;
 export const transformMayBeAsync: StandardSchemaOptions<User> = { transform: plain => Promise.resolve(plain as User) };
 
+// An abstract class, such as the one that the classes of a hierarchy extend, when the transform builds its subclasses.
+abstract class Shape {
+  @IsString()
+  kind = '';
+}
+class Circle extends Shape {}
+export const shapeSchema: StandardSchemaV1<unknown, Shape> = toStandardSchema(Shape, {
+  transform: plain => Object.assign(new Circle(), plain),
+});
+
 // @ts-expect-error: the transform builds an instance of the class.
 toStandardSchema(User, { transform: () => 'Ann' });
 // @ts-expect-error: the transform receives an object, which validation never gives it otherwise.

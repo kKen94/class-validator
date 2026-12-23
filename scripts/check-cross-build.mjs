@@ -113,6 +113,32 @@ for (const apply of [applyLegacy, applyStandard]) {
     assert(issues === '7', `${mode}, toStandardSchema with decorators of both builds: ${issues} instead of 7 issues.`);
   }
 
+  // The rules made of others take the decorators of either build, and either one validates them.
+  for (const [composing, listed, direction] of directions) {
+    class Order {
+      code = true;
+      line = { sku: 1 };
+      size = ['a', 'b'];
+      names = [['Ada'], [1]];
+    }
+    class Line {
+      sku = 1;
+    }
+    apply(Line, 'sku', [listed.IsString()]);
+    apply(Order, 'code', [composing.AnyOf([listed.IsInt(), [listed.IsString(), composing.MinLength(3)]])]);
+    apply(Order, 'line', [composing.AnyOf([listed.IsInt(), listed.ValidateNested()])]);
+    apply(Order, 'size', [composing.IsTuple([listed.IsInt(), listed.IsString()])]);
+    apply(Order, 'names', [composing.ValidateEach([listed.IsString({ each: true })])]);
+    const order = Object.assign(new Order(), { line: new Line() });
+    for (const validating of [esm, cjs]) {
+      const result = failures(validating.validateSync(order));
+      assert(
+        result === 'code: anyOf; line.sku: isString; names.1.0: isString; size.0: isInt',
+        `${mode}, ${direction}, rules made of others: ${result || 'no errors'}.`,
+      );
+    }
+  }
+
   // A class or an enum given to the decorators of one build as an arrow function is read by the other.
   for (const [decorating, validating, direction] of directions) {
     class IsShort {

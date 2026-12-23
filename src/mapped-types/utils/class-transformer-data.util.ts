@@ -1,19 +1,28 @@
 import type { AnyClass } from '../../interfaces/class-constructor.type.js';
 import { getOwnMetadataValue } from '../../metadata/standard-metadata.js';
+import { unknownTransformerShape } from '../../utils/transformer-shape.util.js';
 import type {
   ClassTransformerEntry,
   ClassTransformerKind,
-  ClassTransformerRecord,
   ClassTransformerSharedData,
 } from '../interfaces/class-transformer-data.interface.js';
 
 /** The key of the shared data of class-transformer on the global object. */
-const SHARED_DATA = Symbol.for('@kken94/class-transformer.metadata-storage.v1');
+const SHARED_DATA = Symbol.for('@kken94/class-transformer.metadata-storage.v2');
 
 /** The key of the entries of class-transformer in the decorator metadata of a class. */
-export const TRANSFORMER_ENTRIES: symbol = Symbol.for('@kken94/class-transformer.decorator-entries.v1');
+export const TRANSFORMER_ENTRIES: symbol = Symbol.for('@kken94/class-transformer.decorator-entries.v2');
 
-const KINDS: ReadonlySet<string> = new Set<ClassTransformerKind>(['type', 'transform', 'expose', 'exclude']);
+// Where class-transformer 1.x keeps its metadata, in a shape that this version cannot read: maps by class on the global
+// object, and entries in the decorator metadata of a class.
+const EARLIER_SHARED_DATA = Symbol.for('@kken94/class-transformer.metadata-storage.v1');
+const EARLIER_ENTRIES = Symbol.for('@kken94/class-transformer.decorator-entries.v1');
+
+/** The kinds of the decorators of a property, in the order in which a mapped type writes them. */
+export const PROPERTY_KINDS: readonly ClassTransformerKind[] = ['type', 'expose', 'exclude', 'transform'];
+
+/** The kinds of the decorators that a class itself takes. */
+const CLASS_KINDS: ReadonlySet<unknown> = new Set(['expose', 'exclude', 'discriminator']);
 
 /** How `@Expose()` or `@Exclude()` on a class treats its properties, and those of its subclasses without either. */
 type TransformerStrategy = 'excludeAll' | 'exposeAll' | 'none';
@@ -24,31 +33,21 @@ type TransformerStrategy = 'excludeAll' | 'exposeAll' | 'none';
  */
 type Direction = 'toClass' | 'toPlain';
 
-/** A property that a class exposes with a different `@Expose()` in each direction, which no entry can stand for. */
-interface SplitExpose {
-  /** The class whose hierarchy holds the two decorators. */
-  readonly splitIn: AnyClass;
-}
+const DIRECTIONS: readonly Direction[] = ['toClass', 'toPlain'];
 
-/** What class-transformer says about one property of a class, as entries of decorators. */
-export interface PropertyTransformerEntries {
-  type?: ClassTransformerEntry;
-  /** The `@Expose()` that stands for those of the class and its ancestors, or the class when none can. */
-  expose?: ClassTransformerEntry | SplitExpose;
-  /** The `@Exclude()` that leaves the property out in every direction where the class or an ancestor does. */
-  exclude?: ClassTransformerEntry;
-  /** The `@Transform()` entries of the class, then those of its ancestors, the nearest first. */
-  transforms: ClassTransformerEntry[];
-}
+/** What class-transformer says about one property of a class: for each kind, the entries that say it on one class. */
+export type PropertyEntries = Readonly<Record<ClassTransformerKind, readonly ClassTransformerEntry[]>>;
 
 /** What class-transformer says about a class, resolved as its storage resolves it. */
 export interface TransformerMetadata {
-  /** The entries of each property that the class or one of its ancestors decorates. */
-  readonly properties: ReadonlyMap<string, PropertyTransformerEntries>;
+  /** The entries of each property that the class or one of its ancestors decorates, in the order they are written. */
+  readonly properties: ReadonlyMap<string, PropertyEntries>;
   /** The entries of `@Expose()` and `@Exclude()` on the class that gives the strategy. */
   readonly classEntries: readonly ClassTransformerEntry[];
   /** The strategy of the class: 'none' with both decorators, and when no class of the chain has either. */
   readonly strategy: TransformerStrategy;
+  /** What limits the strategy to some transformations, as a text to compare; empty when nothing does. */
+  readonly strategyLimits: string;
   /**
    * The class whose `@Expose()` or `@Exclude()` gives the strategy: the class itself, or else its nearest ancestor with
    * either. The class itself when no class of the chain has them.
@@ -56,233 +55,193 @@ export interface TransformerMetadata {
   readonly strategyFrom: AnyClass;
 }
 
-/** The records that a class gives itself, from the shared data and then from its own entries. */
-interface OwnRecords {
-  readonly types: Map<string, ClassTransformerRecord>;
-  readonly transforms: Map<string, ClassTransformerRecord[]>;
-  readonly exposes: Map<string | undefined, ClassTransformerRecord>;
-  readonly excludes: Map<string | undefined, ClassTransformerRecord>;
-}
-
-/** The records of one property in the class and its ancestors, the nearest class first. */
-interface ChainRecords {
-  type?: ClassTransformerRecord;
-  readonly exposes: ClassTransformerRecord[];
-  readonly excludes: ClassTransformerRecord[];
-  readonly transforms: ClassTransformerRecord[];
-}
-
-function unknownShape(): TypeError {
-  return new TypeError(
-    '@kken94/class-transformer keeps its metadata in a shape that this version of @kken94/class-validator does not ' +
-      'know: use versions of the two packages released together.',
-  );
+/** A class of a hierarchy, with its own entries in the order in which its decorators were applied. */
+interface ChainLink {
+  readonly cls: AnyClass;
+  readonly entries: readonly ClassTransformerEntry[];
 }
 
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null;
 }
 
-/** Tells the shared data of class-transformer 1.x: an object of version 1 whose four maps have a `get` method. */
+/** Tells the shared data of class-transformer 2.x. */
 function isSharedData(value: unknown): value is ClassTransformerSharedData {
-  const isMap = (field: unknown): boolean => isObject(field) && typeof field.get === 'function';
-  return (
-    isObject(value) &&
-    value.version === 1 &&
-    [value.types, value.transforms, value.exposes, value.excludes].every(isMap)
-  );
+  return isObject(value) && value.version === 2 && isObject(value.entries) && typeof value.entries.get === 'function';
 }
 
 /**
- * The shared data of class-transformer: undefined when it is not loaded. A shape of another version throws, since the
- * mapped types would otherwise make classes without its decorators.
+ * The shared data of class-transformer; undefined when it is not loaded. Data of another version alone throws, since
+ * the mapped types would otherwise make classes without its decorators.
  */
 function sharedData(): ClassTransformerSharedData | undefined {
   const data: unknown = Reflect.get(globalThis, SHARED_DATA);
-  if (data === undefined || isSharedData(data)) return data;
-  throw unknownShape();
+  if (isSharedData(data)) return data;
+  if (data === undefined && Reflect.get(globalThis, EARLIER_SHARED_DATA) === undefined) return undefined;
+  throw unknownTransformerShape();
 }
 
-/**
- * Tells an entry in the shape of version 1, as far as the mapped types read it: a known kind, and metadata that names
- * its property, which only `@Expose()` and `@Exclude()` on the class itself leave out, as class-transformer requires.
- */
+/** Tells a class that class-transformer 1.x decorated, next to a 2.x that is loaded too. */
+function hasEarlierEntries(cls: AnyClass): boolean {
+  if (getOwnMetadataValue(cls, EARLIER_ENTRIES) !== undefined) return true;
+  const data: unknown = Reflect.get(globalThis, EARLIER_SHARED_DATA);
+  return isObject(data) && Object.values(data).some(field => field instanceof Map && field.has(cls));
+}
+
+/** Tells an entry that class-transformer 2.x can read, as far as the mapped types read it. */
 function isEntry(value: unknown): value is ClassTransformerEntry {
-  if (!isObject(value) || typeof value.kind !== 'string' || !KINDS.has(value.kind) || !isObject(value.metadata)) {
-    return false;
-  }
-  const name = value.metadata.propertyName;
-  return typeof name === 'string' || (name === undefined && (value.kind === 'expose' || value.kind === 'exclude'));
+  if (!isObject(value) || !isObject(value.metadata) || !isObject(value.metadata.options)) return false;
+  const { propertyName } = value.metadata;
+  if (typeof propertyName === 'string') return PROPERTY_KINDS.some(kind => kind === value.kind);
+  return propertyName === undefined && CLASS_KINDS.has(value.kind);
 }
 
-/** The entries that standard decorators, or a mapped type, gave a class itself. */
-function ownEntries(cls: AnyClass): readonly ClassTransformerEntry[] {
-  const list = getOwnMetadataValue(cls, TRANSFORMER_ENTRIES);
-  if (list === undefined) return [];
-  if (!Array.isArray(list) || !(list as unknown[]).every(isEntry)) throw unknownShape();
-  return list as ClassTransformerEntry[];
-}
-
-/** A record of the shared data as the metadata of an entry: without its class. */
-function withoutTarget(record: ClassTransformerRecord): ClassTransformerRecord {
-  return Object.fromEntries(Object.entries(record).filter(([field]) => field !== 'target'));
-}
-
-function getOrCreate<K, V>(map: Map<K, V>, key: K, create: () => V): V {
-  let value = map.get(key);
-  if (value === undefined) {
-    value = create();
-    map.set(key, value);
-  }
-  return value;
-}
-
-/** The records of a class: those of the shared data, then those of its entries, which replace them for a property. */
-function ownRecords(data: ClassTransformerSharedData | undefined, cls: AnyClass): OwnRecords {
-  const records: OwnRecords = { types: new Map(), transforms: new Map(), exposes: new Map(), excludes: new Map() };
-  for (const [name, record] of data?.types.get(cls) ?? []) records.types.set(name, withoutTarget(record));
-  for (const [name, list] of data?.transforms.get(cls) ?? []) records.transforms.set(name, list.map(withoutTarget));
-  for (const [name, record] of data?.exposes.get(cls) ?? []) records.exposes.set(name, withoutTarget(record));
-  for (const [name, record] of data?.excludes.get(cls) ?? []) records.excludes.set(name, withoutTarget(record));
-  for (const { kind, metadata } of ownEntries(cls)) {
-    const name = metadata.propertyName;
-    // ownEntries checked that the entry of a type or a transform names its property.
-    if (kind === 'expose' || kind === 'exclude') records[`${kind}s`].set(name, metadata);
-    else if (kind === 'type') records.types.set(String(name), metadata);
-    else getOrCreate(records.transforms, String(name), () => []).push(metadata);
-  }
-  return records;
+/** The entries of a class itself: those of the shared data, then those of its decorator metadata. */
+function entriesOf(cls: AnyClass): ClassTransformerEntry[] {
+  if (hasEarlierEntries(cls)) throw unknownTransformerShape();
+  return [sharedData()?.entries.get(cls), getOwnMetadataValue(cls, TRANSFORMER_ENTRIES)].flatMap(list => {
+    if (list === undefined) return [];
+    if (!Array.isArray(list) || !(list as unknown[]).every(isEntry)) throw unknownTransformerShape();
+    return list as ClassTransformerEntry[];
+  });
 }
 
 /** The class and its ancestors, the nearest first, as class-transformer walks them. */
-function chainOf(cls: AnyClass): AnyClass[] {
-  const chain = [cls];
+function chainOf(cls: AnyClass): ChainLink[] {
+  const chain: ChainLink[] = [];
   for (
-    let base: unknown = Object.getPrototypeOf(cls);
-    typeof base === 'function' && (base as { prototype?: unknown }).prototype !== undefined;
-    base = Object.getPrototypeOf(base)
+    let link: unknown = cls;
+    typeof link === 'function' && (link as { prototype?: unknown }).prototype !== undefined;
+    link = Object.getPrototypeOf(link)
   ) {
-    chain.push(base as AnyClass);
+    chain.push({ cls: link as AnyClass, entries: entriesOf(link as AnyClass) });
   }
   return chain;
 }
 
-/** The options of a record, or none. */
-function optionsOf(record: ClassTransformerRecord): Readonly<Record<string, unknown>> {
-  return isObject(record.options) ? record.options : {};
-}
-
 /**
- * Whether the record of an `@Expose()` or an `@Exclude()` applies in a direction, as class-transformer tells it:
- * `toClassOnly` or `toPlainOnly` limits it to one direction, while both, like neither, apply it in both.
+ * Whether an `@Expose()` or an `@Exclude()` applies in a direction, as class-transformer tells it: `toClassOnly` or
+ * `toPlainOnly` limits it to one, while both, like neither, apply it in both.
  */
-function appliesIn(record: ClassTransformerRecord, direction: Direction): boolean {
-  const options = optionsOf(record);
+function appliesIn({ metadata: { options } }: ClassTransformerEntry, direction: Direction): boolean {
   const toClassOnly = options.toClassOnly === true;
   const toPlainOnly = options.toPlainOnly === true;
-  if (toClassOnly === toPlainOnly) return true;
-  return direction === 'toClass' ? toClassOnly : toPlainOnly;
-}
-
-/** A copy of a record that applies in both directions: without `toClassOnly` and `toPlainOnly` in its options. */
-function inBothDirections(record: ClassTransformerRecord): ClassTransformerRecord {
-  const options = Object.entries(optionsOf(record)).filter(
-    ([name]) => name !== 'toClassOnly' && name !== 'toPlainOnly',
-  );
-  return { ...record, options: Object.fromEntries(options) };
+  return toClassOnly === toPlainOnly || (direction === 'toClass' ? toClassOnly : toPlainOnly);
 }
 
 /**
- * Whether two values that decorators keep in their records are the same: equal primitives, or objects and arrays whose
- * values are the same, where a key whose value is undefined counts as a missing key.
- */
-function sameValue(first: unknown, second: unknown): boolean {
-  if (Object.is(first, second)) return true;
-  if (!isObject(first) || !isObject(second)) return false;
-  const keysOf = (value: Readonly<Record<string, unknown>>): string[] =>
-    Object.keys(value).filter(key => value[key] !== undefined);
-  const keys = keysOf(first);
-  return keys.length === keysOf(second).length && keys.every(key => sameValue(first[key], second[key]));
-}
-
-/**
- * The `@Exclude()` of a property as one record: class-transformer leaves the property out in every direction where a
- * class of the hierarchy excludes it. That is the nearest record that applies in exactly those directions, or, when the
- * classes exclude the property in one direction each, the nearest record made to apply in both.
+ * The `@Expose()`s that a property has in each direction: those of the nearest class that gives it one there. One that a
+ * nearer class replaces in the other direction is limited to its own.
  *
- * @param records - The records of the property, the nearest class first.
+ * @param classes - The `@Expose()`s of the property on the class, then on its ancestors, the nearest first.
  */
-function excludeOf(records: readonly ClassTransformerRecord[]): ClassTransformerRecord | undefined {
-  const [nearest] = records;
-  if (nearest === undefined) return undefined;
-  const toClass = records.some(record => appliesIn(record, 'toClass'));
-  const toPlain = records.some(record => appliesIn(record, 'toPlain'));
-  const exact = records.find(
-    record => appliesIn(record, 'toClass') === toClass && appliesIn(record, 'toPlain') === toPlain,
+function nearestExposes(classes: readonly (readonly ClassTransformerEntry[])[]): ClassTransformerEntry[] {
+  const holderOf = (direction: Direction): number =>
+    classes.findIndex(entries => entries.some(entry => appliesIn(entry, direction)));
+  const holders = { toClass: holderOf('toClass'), toPlain: holderOf('toPlain') };
+  return classes.flatMap((entries, index) =>
+    entries.flatMap(entry => {
+      const isTaken = (direction: Direction): boolean => holders[direction] === index && appliesIn(entry, direction);
+      const toClassOnly = isTaken('toClass');
+      const toPlainOnly = isTaken('toPlain');
+      if (!toClassOnly && !toPlainOnly) return [];
+      if (toClassOnly === appliesIn(entry, 'toClass') && toPlainOnly === appliesIn(entry, 'toPlain')) return [entry];
+      const { metadata } = entry;
+      return [{ ...entry, metadata: { ...metadata, options: { ...metadata.options, toClassOnly, toPlainOnly } } }];
+    }),
   );
-  return exact ?? inBothDirections(nearest);
 }
 
 /**
- * The `@Expose()` of a property as one entry: in each direction, class-transformer takes the nearest record that
- * applies there. One entry stands for both when they are one record, when one direction has none, or when the two
- * differ only in their direction; otherwise the property is split.
+ * The entries of a property on one class that say what those of a class and of its ancestors say together: the top
+ * `@Type()` of the nearest class that has one, the nearest `@Expose()`s of each direction, and every `@Exclude()` and
+ * `@Transform()`. class-transformer runs the functions of the last entry first, so those of the ancestors are the last.
  *
- * @param cls - The class, which a split names.
- * @param records - The records of the property, the nearest class first.
+ * @param classes - The entries of the property on the class, then on its ancestors, the nearest first.
  */
-function exposeOf(cls: AnyClass, records: readonly ClassTransformerRecord[]): PropertyTransformerEntries['expose'] {
-  const toClass = records.find(record => appliesIn(record, 'toClass'));
-  const toPlain = records.find(record => appliesIn(record, 'toPlain'));
-  if (toClass === undefined || toPlain === undefined || toClass === toPlain) {
-    const metadata = toClass ?? toPlain;
-    return metadata === undefined ? undefined : { kind: 'expose', metadata };
-  }
-  const both = inBothDirections(toClass);
-  return sameValue(both, inBothDirections(toPlain)) ? { kind: 'expose', metadata: both } : { splitIn: cls };
-}
-
-/** The entries of a property, from its records in the class and its ancestors. */
-function resolveProperty(cls: AnyClass, records: ChainRecords): PropertyTransformerEntries {
-  const entries: PropertyTransformerEntries = {
-    transforms: records.transforms.map(metadata => ({ kind: 'transform', metadata })),
+function resolveProperty(classes: readonly (readonly ClassTransformerEntry[])[]): PropertyEntries {
+  const ofKind = (kind: ClassTransformerKind): ClassTransformerEntry[][] =>
+    classes.map(entries => entries.filter(entry => entry.kind === kind));
+  return {
+    type: (ofKind('type').find(entries => entries.length > 0) ?? []).slice(-1),
+    expose: nearestExposes(ofKind('expose')),
+    exclude: ofKind('exclude').reverse().flat(),
+    transform: ofKind('transform').flat(),
   };
-  if (records.type !== undefined) entries.type = { kind: 'type', metadata: records.type };
-  const expose = exposeOf(cls, records.exposes);
-  if (expose !== undefined) entries.expose = expose;
-  const exclude = excludeOf(records.excludes);
-  if (exclude !== undefined) entries.exclude = { kind: 'exclude', metadata: exclude };
-  return entries;
+}
+
+/** What limits an `@Expose()` or an `@Exclude()` to some transformations, as a text; undefined when nothing does. */
+function limitsOf(entry: ClassTransformerEntry): string | undefined {
+  const { groups, since, until } = entry.metadata.options;
+  const directions = DIRECTIONS.filter(direction => appliesIn(entry, direction));
+  const isLimited = directions.length === 1 || [groups, since, until].some(limit => limit !== undefined);
+  return isLimited ? JSON.stringify([entry.kind, directions, groups, since, until]) : undefined;
 }
 
 /**
- * What class-transformer says about a class, read from its shared data and from the entries of the classes, and
- * resolved as its storage resolves it. For each property: the `@Type()` of the class or else of its nearest ancestor
- * that has one; in each direction, the nearest `@Expose()` that applies there; the `@Exclude()` of every class of the
- * hierarchy, each in its directions; and the `@Transform()` of the class and of every ancestor. The strategy is the one
- * that `@Expose()` or `@Exclude()` on the class gives or, when it has neither, the one of its nearest ancestor with
- * either: 'none' when that class has both. Without class-transformer, only entries count.
+ * The `@Expose()` and `@Exclude()` that a class takes its strategy from: its own, or else those of its nearest ancestor
+ * with any. When all of them are limited to some transformations, the others take the strategy of an ancestor farther
+ * up, if any has one: the class of a mapped type, which extends nothing, cannot say it.
  */
-export function resolveTransformerMetadata(cls: AnyClass): TransformerMetadata {
-  const data = sharedData();
-  const chain = chainOf(cls);
-  const own = chain.map(link => ownRecords(data, link));
-  const chainRecords = new Map<string, ChainRecords>();
-  const recordsOf = (name: string): ChainRecords =>
-    getOrCreate(chainRecords, name, () => ({ exposes: [], excludes: [], transforms: [] }));
-  for (const records of own) {
-    for (const [name, record] of records.types) recordsOf(name).type ??= record;
-    for (const [name, list] of records.transforms) recordsOf(name).transforms.push(...list);
-    for (const [name, record] of records.exposes) if (name !== undefined) recordsOf(name).exposes.push(record);
-    for (const [name, record] of records.excludes) if (name !== undefined) recordsOf(name).excludes.push(record);
+function resolveStrategy(
+  helper: string,
+  cls: AnyClass,
+  chain: readonly ChainLink[],
+): Omit<TransformerMetadata, 'properties'> {
+  const [nearest, farther] = chain
+    .map(link => ({
+      cls: link.cls,
+      classEntries: link.entries.filter(
+        ({ kind, metadata }) => metadata.propertyName === undefined && kind !== 'discriminator',
+      ),
+    }))
+    .filter(({ classEntries }) => classEntries.length > 0);
+  if (nearest === undefined) return { classEntries: [], strategy: 'none', strategyLimits: '', strategyFrom: cls };
+  const { classEntries } = nearest;
+  const limits = classEntries.map(limitsOf).filter(limit => limit !== undefined);
+  if (farther !== undefined && limits.length === classEntries.length) {
+    throw new TypeError(
+      `${helper}: the @Expose() or @Exclude() on ${nearest.cls.name} is for some transformations only, and the others ` +
+        `take the one on ${farther.cls.name}, which one class cannot say. Give ${nearest.cls.name} one without ` +
+        'toClassOnly, toPlainOnly, groups, since or until.',
+    );
   }
-  const properties = new Map([...chainRecords].map(([name, records]) => [name, resolveProperty(cls, records)]));
-  const holder = own.findIndex(records => records.exposes.has(undefined) || records.excludes.has(undefined));
-  const expose = own[holder]?.exposes.get(undefined);
-  const exclude = own[holder]?.excludes.get(undefined);
-  const classEntries: ClassTransformerEntry[] = [];
-  if (expose) classEntries.push({ kind: 'expose', metadata: expose });
-  if (exclude) classEntries.push({ kind: 'exclude', metadata: exclude });
-  const strategy = (expose === undefined) === (exclude === undefined) ? 'none' : exclude ? 'excludeAll' : 'exposeAll';
-  return { properties, classEntries, strategy, strategyFrom: chain[holder] ?? cls };
+  const exposes = classEntries.some(({ kind }) => kind === 'expose');
+  const excludes = classEntries.some(({ kind }) => kind === 'exclude');
+  return {
+    classEntries,
+    strategy: exposes === excludes ? 'none' : exposes ? 'exposeAll' : 'excludeAll',
+    strategyLimits: limits.sort().join(),
+    strategyFrom: nearest.cls,
+  };
+}
+
+/**
+ * The names of the properties that the classes decorate, in the order in which class-transformer writes them: by their
+ * first `@Expose()` in that direction, those of the ancestors before those of the class. Of two properties that share a
+ * name in plain objects, the last one gives the value.
+ */
+function propertyNames(chain: readonly ChainLink[]): Set<string> {
+  const written = [...chain.slice(1), ...chain.slice(0, 1)]
+    .flatMap(({ entries }) => entries)
+    .filter(entry => entry.kind === 'expose' && appliesIn(entry, 'toPlain'));
+  const all = [...written, ...chain.flatMap(({ entries }) => entries)];
+  return new Set(all.flatMap(({ metadata: { propertyName } }) => propertyName ?? []));
+}
+
+/**
+ * What class-transformer says about a class, read from its shared data and from the decorator metadata of the classes,
+ * and resolved as its storage resolves it, so that one class without ancestors can say it.
+ *
+ * @param helper - The call of the mapped type, for the errors.
+ */
+export function resolveTransformerMetadata(helper: string, cls: AnyClass): TransformerMetadata {
+  const chain = chainOf(cls);
+  const properties = new Map(
+    [...propertyNames(chain)].map(name => [
+      name,
+      resolveProperty(chain.map(({ entries }) => entries.filter(({ metadata }) => metadata.propertyName === name))),
+    ]),
+  );
+  return { properties, ...resolveStrategy(helper, cls, chain) };
 }

@@ -17,6 +17,7 @@ describe('package exports', () => {
       'ValidationFailedError',
       'ValidationTypes',
       'getMetadataStorage',
+      'nestedClassesOf',
       'registerDecorator',
       'toStandardSchema',
       'useContainer',

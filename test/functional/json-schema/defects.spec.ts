@@ -1,3 +1,4 @@
+import { Exclude, Expose, Type, defaultMetadataStorage } from '@kken94/class-transformer';
 import {
   Allow,
   Contains,
@@ -29,7 +30,6 @@ import {
 } from '../../../src';
 import type { ValidatorConstraintInterface } from '../../../src';
 import { JSONSchema, targetConstructorToSchema, validationMetadatasToSchemas } from '../../../src/json-schema';
-import { FakeTransformerStorage } from './fake-class-transformer';
 
 // The defects of class-validator-jsonschema 5.2.0 that the fold-in fixes, each with the reproduction that showed it.
 
@@ -142,10 +142,11 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
       }
     }
     class Parent {
-      @ValidateNested() child: Child;
+      @ValidateNested() @Type(() => Child) child: Child;
     }
-    const storage = new FakeTransformerStorage().type(Parent, 'child', () => Child, {}, Child);
-    expect(() => targetConstructorToSchema(Parent, { classTransformerMetadataStorage: storage })).not.toThrow();
+    expect(() =>
+      targetConstructorToSchema(Parent, { classTransformerMetadataStorage: defaultMetadataStorage }),
+    ).not.toThrow();
     expect(constructed).toBe(0);
   });
 
@@ -222,15 +223,15 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
 
   it('the generation never renames the rules of the storage for @Expose, so validation still checks them', () => {
     class Keyed {
-      @IsString() domainId: string;
+      @IsString() @Expose({ name: 'domain_id' }) domainId: string;
     }
     const keyed = Object.assign(new Keyed(), { domainId: 'x' });
     expect(validateSync(keyed)).toHaveLength(0);
 
-    const storage = new FakeTransformerStorage().expose(Keyed, 'domainId', { name: 'domain_id' });
-    expect(
-      Object.keys(targetConstructorToSchema(Keyed, { classTransformerMetadataStorage: storage }).properties ?? {}),
-    ).toEqual(['domain_id']);
+    const { properties } = targetConstructorToSchema(Keyed, {
+      classTransformerMetadataStorage: defaultMetadataStorage,
+    });
+    expect(Object.keys(properties ?? {})).toEqual(['domain_id']);
 
     expect(validateSync(keyed)).toHaveLength(0);
     expect(
@@ -263,14 +264,12 @@ describe('defects of class-validator-jsonschema 5.2.0', () => {
   it('@Exclude({ toPlainOnly: true }) keeps the property in the schema of a request body', () => {
     class Credentials {
       @IsString() visible: string;
-      @IsString() password: string;
+      @IsString() @Exclude({ toPlainOnly: true }) password: string;
     }
-    const storage = new FakeTransformerStorage().exclude(Credentials, 'password', { toPlainOnly: true });
-    expect(
-      Object.keys(
-        targetConstructorToSchema(Credentials, { classTransformerMetadataStorage: storage }).properties ?? {},
-      ),
-    ).toEqual(['visible', 'password']);
+    const { properties } = targetConstructorToSchema(Credentials, {
+      classTransformerMetadataStorage: defaultMetadataStorage,
+    });
+    expect(Object.keys(properties ?? {})).toEqual(['visible', 'password']);
   });
 
   it('@Allow() alone does not make a property required, since the validator accepts a missing value', () => {
@@ -368,12 +367,12 @@ describe('issues of class-validator-jsonschema 5.2.0', () => {
     class Node {
       @IsString() label: string;
       // A standard decorator cannot name its own class, which is not defined yet: @Type gives it later.
-      @IsOptional() @ValidateNested() parent: Node;
+      @IsOptional() @ValidateNested() @Type(() => Node) parent: unknown;
       @IsOptional() @IsInstance(Leaf) leaf: Leaf;
     }
-    const storage = new FakeTransformerStorage().type(Node, 'parent', () => Node);
+    const options = { inline: true, classTransformerMetadataStorage: defaultMetadataStorage };
 
-    expect(targetConstructorToSchema(Node, { inline: true, classTransformerMetadataStorage: storage })).toEqual({
+    expect(targetConstructorToSchema(Node, options)).toEqual({
       $schema: 'https://json-schema.org/draft/2020-12/schema',
       type: 'object',
       properties: {
@@ -496,6 +495,7 @@ describe('issues of class-validator-jsonschema 5.2.0', () => {
 
   it('refuses an anonymous class that a schema references, which it cannot name', () => {
     const Anonymous = (() => class {})();
+    registerDecorator({ target: Anonymous, propertyName: 'name', validator: { validate: () => true } });
     class Holder {
       @IsInstance(Anonymous) value: unknown;
     }

@@ -1,8 +1,12 @@
 import {
   AllowIf,
+  AnyOf,
+  IsArray,
   IsInt,
   IsString,
+  IsTuple,
   Validate,
+  ValidateEach,
   ValidationDepthExceededError,
   ValidationError,
   ValidationFailedError,
@@ -122,6 +126,36 @@ describe('the rules of another build', () => {
     expect(other).toEqual(errors);
     expect(await theirs.validate(new Order(), options)).toEqual(errors);
     expect(other[0]).toBeInstanceOf(ValidationError);
+  });
+
+  it('are read inside the rules made of others, whichever build made either', async () => {
+    class Line {
+      @IsString() code: unknown = 1;
+    }
+    class Order {
+      @AnyOf([theirs.IsInt(), [theirs.IsOptional(), theirs.IsString()]]) mine: unknown = true;
+      @theirs.AnyOf([IsInt(), IsArray(), theirs.IsString()]) other: unknown = true;
+      @theirs.AnyOf([IsInt(), theirs.ValidateNested()]) line: unknown = new Line();
+      @IsTuple([theirs.IsString(), theirs.IsInt()]) pair: unknown = ['a', 'b'];
+      @theirs.IsTuple([IsString()], { each: true }) pairs: unknown = [['a'], [1]];
+      @ValidateEach([theirs.IsString(), theirs.IsArray({ each: true })]) words: unknown = ['a'];
+    }
+    const errors = await errorsOf(() => new Order());
+
+    expect(failuresOf(errors)).toEqual([
+      'mine: anyOf',
+      'other: anyOf',
+      'line.code: isString',
+      'pair.1: isInt',
+      'pairs.1.0: isString',
+      'words.0: isArray',
+    ]);
+    expect(theirs.validateSync(new Order())).toEqual(errors);
+    expect(await theirs.validate(new Order())).toEqual(errors);
+    expect(targetConstructorToSchema(Order).properties).toMatchObject({
+      mine: { anyOf: [{ type: 'integer' }, { type: ['string', 'null'] }] },
+      pair: { prefixItems: [{ type: 'string' }, { type: 'integer' }] },
+    });
   });
 
   it('give this build the classes and the enums that their decorators got as arrow functions', async () => {

@@ -1,4 +1,5 @@
 // The types of the JSON Schema entry, with the strict settings of the library and either implementation of decorators.
+import { defaultMetadataStorage, snakeCaseNaming, type ClassTransformOptions } from '@kken94/class-transformer';
 import { IsString } from '../../src/index.js';
 import type { AnyClass, ValidationMetadata } from '../../src/index.js';
 import {
@@ -8,7 +9,9 @@ import {
   validationMetadatasToSchemas,
 } from '../../src/json-schema/index.js';
 import type {
+  ClassTransformerDiscriminator,
   ClassTransformerMetadataStorage,
+  ClassTransformerOptions,
   DecoratorSchema,
   JsonSchema,
   JsonSchemaOptions,
@@ -72,6 +75,7 @@ const converter: SchemaConverter = (metadata, options, context) => {
   expectType<JsonSchemaOptions>(options);
   expectType<SchemaConverterContext>(context);
   expectType<AnyClass>(context.target);
+  expectType<{ schema: JsonSchema; required: boolean }[]>(context.listsOf(metadata));
   return context.schemaOf(String);
 };
 validationMetadatasToSchemas({ additionalConverters: { isName: converter, isCode: { type: 'string' } } });
@@ -83,60 +87,26 @@ defaultConverters.isString = converter;
 const decoratorSchema: DecoratorSchema = (current, options) => ({ ...current, title: options.schemaNameField });
 expectType<DecoratorSchema>(decoratorSchema);
 
-/**
- * The public methods of the metadata storage of @kken94/class-transformer 1.0.0 that the generation reads, with
- * their types, as that package declares them. Its defaultMetadataStorage must fit the option.
- */
-declare class ClassTransformerStorage {
-  findTypeMetadata(
-    target: AnyClass,
-    propertyName: string,
-  ):
-    | {
-        target: AnyClass;
-        propertyName: string;
-        reflectedType: AnyClass | undefined;
-        typeFunction: (options: {
-          newObject: unknown;
-          object: Record<string, unknown>;
-          property: string | undefined;
-        }) => AnyClass;
-        options: {
-          discriminator?: {
-            property: string;
-            subTypes: { name: string | number; value: new (...args: never[]) => unknown }[];
-          };
-          keepDiscriminatorProperty?: boolean;
-          collection?: MapConstructor | ObjectConstructor | (new () => Set<unknown> | unknown[]);
-        };
-      }
-    | undefined;
-  findExcludeMetadata(
-    target: AnyClass,
-    propertyName: string,
-  ):
-    | { target: AnyClass; propertyName: string | undefined; options: { toClassOnly?: boolean; toPlainOnly?: boolean } }
-    | undefined;
-  findExposeMetadata(
-    target: AnyClass,
-    propertyName: string,
-  ):
-    | {
-        target: AnyClass;
-        propertyName: string | undefined;
-        options: {
-          name?: string;
-          path?: readonly string[];
-          since?: number;
-          until?: number;
-          groups?: string[];
-          toClassOnly?: boolean;
-          toPlainOnly?: boolean;
-        };
-      }
-    | undefined;
-  getStrategy(target: AnyClass): 'excludeAll' | 'exposeAll' | 'none';
-}
-declare const defaultMetadataStorage: ClassTransformerStorage;
+// The storage of class-transformer fits the option, and so do the options of its transformations.
 const storage: ClassTransformerMetadataStorage = defaultMetadataStorage;
-targetConstructorToSchema(Profile, { classTransformerMetadataStorage: storage });
+expectType<ClassTransformerDiscriminator | undefined>(storage.findDiscriminator(Profile));
+const transformOptions: ClassTransformOptions = {
+  groups: ['admin'],
+  version: 2,
+  strategy: 'excludeAll',
+  excludePrefixes: ['_'],
+  exposeNullFields: false,
+  namingPolicy: snakeCaseNaming,
+};
+targetConstructorToSchema(Profile, {
+  classTransformerMetadataStorage: defaultMetadataStorage,
+  classTransformerOptions: transformOptions,
+});
+// Its type function may give BigInt, whose constructor cannot be called with new.
+expectType<AnyClass | BigIntConstructor | undefined>(storage.findDeclaredType(Profile, 'name')?.type);
+
+// Without the storage, a naming policy is enough.
+const options: ClassTransformerOptions = { namingPolicy: { toPlain: name => name.toUpperCase() } };
+targetConstructorToSchema(Profile, { classTransformerOptions: options });
+// @ts-expect-error: the naming policy is one of the options of class-transformer.
+targetConstructorToSchema(Profile, { namingPolicy: snakeCaseNaming });

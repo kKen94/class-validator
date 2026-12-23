@@ -1,14 +1,17 @@
 /* Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
 
-import type { ValidationMetadata } from '../../metadata/validation-metadata.js';
+import type { AnyClass } from '../../interfaces/class-constructor.type.js';
 import { ValidationTypes } from '../../constants/validation-types.constant.js';
-import { getDeclaredType, getDesignType, getTypeMetadata, propertyKind } from '../utils/declared-type.util.js';
-import { intersect, typeValue } from '../utils/merge.util.js';
-import { constraintOf, finite } from '../utils/rule-constraints.util.js';
+import { builtInSchema } from '../utils/built-in-types.util.js';
+import { getDesignType, propertyKind } from '../utils/declared-type.util.js';
+import { isDescribed } from '../utils/described-classes.util.js';
+import { discriminatorSchema } from '../utils/discriminator-schema.util.js';
+import { typeValue } from '../utils/merge.util.js';
+import { constraintOf, finite, listOf } from '../utils/rule-constraints.util.js';
 import { stringConverters } from './string-converters.constant.js';
 import type {
-  ClassTransformerTypeMetadata,
   JsonSchema,
+  JsonSchemaOptions,
   JsonSchemaTypeName,
   SchemaConverter,
   SchemaConverterContext,
@@ -20,11 +23,6 @@ import type {
 
 type JsonPrimitive = string | number | boolean | null;
 
-function listOf(metadata: ValidationMetadata, index: number): unknown[] {
-  const list = constraintOf(metadata, index);
-  return Array.isArray(list) ? (list as unknown[]) : [];
-}
-
 /** Values that JSON can carry, and that the validators compare with ===, as JSON Schema compares them. */
 function isJsonPrimitive(value: unknown): value is JsonPrimitive {
   return (
@@ -35,7 +33,7 @@ function isJsonPrimitive(value: unknown): value is JsonPrimitive {
   );
 }
 
-function jsonPrimitives(values: unknown[]): JsonPrimitive[] {
+function jsonPrimitives(values: readonly unknown[]): JsonPrimitive[] {
   return [...new Set(values.filter(isJsonPrimitive))];
 }
 
@@ -71,60 +69,25 @@ const dateBound =
   };
 
 /**
- * The class of the values of a property that `@Type` gives. A type function may read the plain object to choose the
- * class: it gets an empty one, and a function that throws on it describes nothing.
+ * The schema of the objects of a property: those of the subtypes that the discriminator of its `@Type` names, or else of
+ * the class that `@Type` gives, or else of the declared type. Empty when nothing says the class, as for a type function
+ * that chooses it from the value: the declared type of a collection says nothing about its items.
  */
-function typeFunctionResult(typeMetadata: ClassTransformerTypeMetadata, propertyName: string): unknown {
-  try {
-    return typeMetadata.typeFunction({ newObject: undefined, object: {}, property: propertyName });
-  } catch {
-    return undefined;
+function nestedSchema(propertyName: string, options: JsonSchemaOptions, context: SchemaConverterContext): JsonSchema {
+  const { classTransformerMetadataStorage: storage } = options;
+  const discriminator = storage?.findDiscriminator(context.target, propertyName);
+  if (discriminator !== undefined && (discriminator.subTypes.length > 0 || discriminator.fallback !== undefined)) {
+    return discriminatorSchema(discriminator, type => context.schemaOf(type));
   }
+  const declared = storage?.findDeclaredType(context.target, propertyName);
+  if (declared !== undefined) return context.schemaOf(declared.type);
+  const isObject = propertyKind(options, context.target, propertyName) === 'value';
+  return isObject ? context.schemaOf(getDesignType(context.target, propertyName)) : {};
 }
 
-/**
- * The schema of a value that `@Type` describes. With a discriminator, the value is one of the subtypes, chosen by a
- * property of the plain object: each alternative pins that property, so that exactly one applies, and the OpenAPI
- * `discriminator` keyword maps the values to the schemas.
- */
-function typeSchema(
-  typeMetadata: ClassTransformerTypeMetadata,
-  propertyName: string,
-  context: SchemaConverterContext,
-): JsonSchema {
-  const discriminator = typeMetadata.options?.discriminator;
-  if (discriminator && discriminator.subTypes.length > 0) {
-    const property = discriminator.property;
-    const alternatives = discriminator.subTypes.map(subType =>
-      intersect(context.schemaOf(subType.value), {
-        properties: { [property]: { const: subType.name } },
-        required: [property],
-      }),
-    );
-    const mapping = discriminator.subTypes.flatMap((subType, index) => {
-      const ref = alternatives[index]?.$ref;
-      return typeof ref === 'string' ? [[String(subType.name), ref] as const] : [];
-    });
-    const keyword: Record<string, unknown> = { propertyName: property };
-    if (mapping.length > 0) keyword.mapping = Object.fromEntries(mapping);
-    return { oneOf: alternatives, discriminator: keyword };
-  }
-  return context.schemaOf(typeFunctionResult(typeMetadata, propertyName));
-}
-
-/**
- * `@ValidateNested()`: one object, of the class that `@Type` gives, else the declared type. The declared type of a
- * collection says nothing about its items, and an object whose class is not known is still an object.
- */
+/** `@ValidateNested()`: one object, which is still an object when its class is not known. */
 const nestedValidation: SchemaConverter = (metadata, options, context) => {
-  const { propertyName } = metadata;
-  const typeMetadata = getTypeMetadata(options, context.target, propertyName);
-  let schema: JsonSchema = {};
-  if (typeMetadata) {
-    schema = typeSchema(typeMetadata, propertyName, context);
-  } else if (propertyKind(options, context.target, propertyName) === 'value') {
-    schema = context.schemaOf(getDeclaredType(options, context.target, propertyName));
-  }
+  const schema = nestedSchema(metadata.propertyName, options, context);
   return Object.keys(schema).length > 0 ? schema : { type: 'object' };
 };
 
@@ -138,6 +101,19 @@ const customValidation: SchemaConverter = (metadata, _options, context) => {
   const declared = metadata.each ? undefined : getDesignType(context.target, metadata.propertyName);
   return declared === Object ? {} : context.schemaOf(declared);
 };
+
+type ListSchema = ReturnType<SchemaConverterContext['listsOf']>[number];
+
+/**
+ * A rule made of lists of rules, from the schemas of its lists. A rule of the application may have the same name and no
+ * lists: it is then as any other rule without a converter of its own.
+ */
+const fromLists =
+  (toSchema: (lists: readonly [ListSchema, ...ListSchema[]]) => JsonSchema): SchemaConverter =>
+  (metadata, options, context) => {
+    const [first, ...others] = context.listsOf(metadata);
+    return first === undefined ? customValidation(metadata, options, context) : toSchema([first, ...others]);
+  };
 
 const empty = (): JsonSchema => ({});
 
@@ -181,6 +157,11 @@ const converters: SchemaConverters = {
     const values = jsonPrimitives(listOf(metadata, 0));
     return values.length > 0 ? { not: { enum: values } } : {};
   },
+  // Not oneOf: a value that two alternatives accept passes.
+  anyOf: fromLists(lists => ({ anyOf: lists.map(({ schema }) => schema) })),
+  // The generation takes the rules of the list as rules of the items, and so does without this converter, unless the
+  // application gives one of its own, which can call it.
+  validateEach: fromLists(([list]) => list.schema),
   isLatitude: () => ({ type: ['number', 'string'], minimum: -90, maximum: 90 }),
   isLongitude: () => ({ type: ['number', 'string'], minimum: -180, maximum: 180 }),
   isLatLong: () => ({ type: 'string' }),
@@ -225,7 +206,11 @@ const converters: SchemaConverters = {
 
   // Objects
   isNotEmptyObject: () => ({ type: 'object', minProperties: 1 }),
-  isInstance: (metadata, _options, context) => context.schemaOf(constraintOf(metadata, 0)),
+  isInstance: (metadata, options, context) => {
+    const type = constraintOf(metadata, 0);
+    const isKnown = builtInSchema(type) !== undefined || isDescribed(type as AnyClass, options);
+    return isKnown ? context.schemaOf(type) : {};
+  },
 
   // Arrays
   arrayContains: metadata => {
@@ -248,6 +233,12 @@ const converters: SchemaConverters = {
     return maxItems === undefined ? { type: 'array' } : { type: 'array', maxItems };
   },
   arrayUnique: () => ({ type: 'array', uniqueItems: true }),
+  isTuple: fromLists(positions => {
+    // The positions up to the last that refuses undefined: those after it may be missing.
+    const minItems = positions.map(({ required }) => required).lastIndexOf(true) + 1;
+    const schema: JsonSchema = { type: 'array', prefixItems: positions.map(position => position.schema), items: false };
+    return minItems > 0 ? { ...schema, minItems } : schema;
+  }),
 };
 
 /**

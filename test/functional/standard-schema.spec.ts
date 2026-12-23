@@ -1,4 +1,11 @@
 import {
+  Discriminator,
+  DiscriminatorError,
+  MaxDepthExceededError,
+  Type,
+  plainToInstance,
+} from '@kken94/class-transformer';
+import {
   ArrayMaxSize,
   IsNotEmpty,
   IsOptional,
@@ -6,6 +13,7 @@ import {
   Max,
   MinLength,
   Validate,
+  ValidateBy,
   ValidateNested,
   ValidatePromise,
   ValidatorConstraint,
@@ -307,6 +315,153 @@ describe('toStandardSchema', () => {
       { message: 'property extra should not exist', path: ['extra'] },
       { message: 'password must be longer than or equal to 8 characters', path: ['password'] },
     ]);
+  });
+
+  describe('the errors of class-transformer', () => {
+    @Discriminator({
+      property: 'kind',
+      subTypes: () => [
+        { name: 'circle', value: Circle },
+        { name: 'square', value: Square },
+      ],
+    })
+    abstract class Shape {
+      @IsString()
+      label: string;
+    }
+    class Circle extends Shape {
+      @Max(10)
+      radius: number;
+    }
+    class Square extends Shape {
+      @Max(10)
+      side: number;
+    }
+    class Drawing {
+      @ValidateNested({ each: true })
+      @Type(() => Shape)
+      shapes: Shape[];
+    }
+    class Folder {
+      @IsOptional()
+      @ValidateNested()
+      @Type(() => Folder)
+      inner?: unknown;
+    }
+    const wrongKind = {
+      shapes: [
+        { kind: 'circle', label: 'a', radius: 1 },
+        { kind: 'star', label: 'b' },
+      ],
+    };
+    const tooDeep = { inner: { inner: { inner: {} } } };
+
+    it('validate the instance of the subclass that an abstract class with a discriminator gives', () => {
+      const schema = toStandardSchema(Shape, { transform: plain => plainToInstance(Shape, plain) });
+
+      const valid = schema['~standard'].validate({ kind: 'square', label: 'a', side: 2 });
+      expect(valid).toEqual({ value: { label: 'a', side: 2 } });
+      expect((valid as StandardSchemaV1.SuccessResult<Shape>).value).toBeInstanceOf(Square);
+      expect(schema['~standard'].validate({ kind: 'square', label: 'a', side: 20 })).toEqual({
+        issues: [{ message: 'side must not be greater than 10', path: ['side'] }],
+      });
+    });
+
+    it('become an issue for a name that the discriminator does not know, with the path of the name', () => {
+      expect(() => plainToInstance(Drawing, wrongKind)).toThrow(DiscriminatorError);
+
+      const schema = toStandardSchema(Drawing, { transform: plain => plainToInstance(Drawing, plain) });
+      expect(schema['~standard'].validate(wrongKind)).toEqual({
+        issues: [{ message: 'kind must be one of the following values: circle, square', path: ['shapes', 1, 'kind'] }],
+      });
+      const shape = toStandardSchema(Shape, { transform: plain => plainToInstance(Shape, plain) });
+      expect(shape['~standard'].validate({ label: 'a' })).toEqual({
+        issues: [{ message: 'kind must be one of the following values: circle, square', path: ['kind'] }],
+      });
+    });
+
+    it('become an issue without a path for a value nested too deep', () => {
+      const transform = (plain: object): Folder => plainToInstance(Folder, plain, { maxDepth: 2 });
+      expect(() => transform(tooDeep)).toThrow(MaxDepthExceededError);
+
+      expect(toStandardSchema(Folder, { transform })['~standard'].validate(tooDeep)).toEqual({
+        issues: [{ message: 'The value is nested more than 2 levels deep, the limit of the maxDepth option.' }],
+      });
+    });
+
+    it('become the same issues when the transform rejects with them', async () => {
+      const drawing = toStandardSchema(Drawing, {
+        transform: async plain => Promise.resolve(plainToInstance(Drawing, plain)),
+      });
+      const folder = toStandardSchema(Folder, {
+        transform: async plain => Promise.resolve(plainToInstance(Folder, plain, { maxDepth: 2 })),
+      });
+
+      await expect(drawing['~standard'].validate(wrongKind)).resolves.toEqual({
+        issues: [{ message: 'kind must be one of the following values: circle, square', path: ['shapes', 1, 'kind'] }],
+      });
+      await expect(folder['~standard'].validate(tooDeep)).resolves.toEqual({
+        issues: [{ message: 'The value is nested more than 2 levels deep, the limit of the maxDepth option.' }],
+      });
+    });
+
+    it('leave validate() when a validator throws them, for a value of its own', () => {
+      class Settings {
+        @ValidateBy({
+          name: 'holdsShape',
+          validator: { validate: value => plainToInstance(Shape, JSON.parse(String(value)) as object) !== undefined },
+        })
+        shape = '{ "kind": "star" }';
+      }
+
+      expect(() => toStandardSchema(Settings)['~standard'].validate(new Settings())).toThrow(DiscriminatorError);
+    });
+
+    it('leave validate() when they are any other, whatever is thrown', async () => {
+      for (const thrown of [new TypeError('A wrong declaration.'), 'a text', undefined, null]) {
+        const throws = toStandardSchema(Drawing, {
+          transform: () => {
+            // eslint-disable-next-line @typescript-eslint/only-throw-error -- an application may throw any value.
+            throw thrown;
+          },
+        });
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- and reject with any value.
+        const rejects = toStandardSchema(Drawing, { transform: () => Promise.reject(thrown) });
+
+        let caught: unknown = 'nothing';
+        try {
+          void throws['~standard'].validate({});
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught).toBe(thrown);
+        await expect(rejects['~standard'].validate({})).rejects.toBe(thrown);
+      }
+    });
+  });
+
+  it('gives an issue without a path to a value nested deeper than the validation walks, at once or later', async () => {
+    class Folder {
+      @IsOptional()
+      @ValidateNested()
+      inner?: Folder;
+
+      @IsOptional()
+      @ValidatePromise()
+      @ValidateNested()
+      later?: Promise<Folder>;
+    }
+    const chain = (levels: number): Folder =>
+      Object.assign(new Folder(), levels > 1 ? { inner: chain(levels - 1) } : {});
+    const schema = toStandardSchema(Folder, { validator: { maxDepth: 2 } });
+    const tooDeep = {
+      issues: [{ message: 'The value is nested more than 2 levels deep, the limit of the maxDepth option.' }],
+    };
+
+    expect(schema['~standard'].validate(chain(2))).toEqual({ value: chain(2) });
+    expect(schema['~standard'].validate(chain(3))).toEqual(tooDeep);
+    const later = Object.assign(new Folder(), { later: Promise.resolve(chain(2)) });
+    await expect(schema['~standard'].validate(later)).resolves.toEqual(tooDeep);
   });
 
   it('throws the error of a validator, and rejects with it once the pending validators have settled', async () => {

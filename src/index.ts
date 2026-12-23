@@ -11,6 +11,7 @@ export type { ValidationCondition, ValidationOptions } from './interfaces/valida
 export type { ConstraintMetadata } from './metadata/constraint-metadata.js';
 export { getMetadataStorage } from './metadata/metadata-storage.js';
 export type { MetadataStorage } from './metadata/metadata-storage.js';
+export { nestedClassesOf } from './metadata/nested-classes.js';
 export type { ValidationMetadata } from './metadata/validation-metadata.js';
 export { registerDecorator } from './metadata/register-decorator.js';
 export type { ValidationDecoratorOptions } from './metadata/register-decorator.js';

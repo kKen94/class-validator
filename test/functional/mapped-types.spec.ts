@@ -1,16 +1,20 @@
 import {
+  AnyOf,
   EqualsProperty,
   IsArray,
   IsDate,
   IsDefined,
   IsEmail,
+  IsEnum,
   IsInstance,
   IsInt,
   IsOptional,
   IsString,
+  IsTuple,
   MinLength,
   Validate,
   ValidateBy,
+  ValidateEach,
   ValidateIf,
   ValidateNested,
   ValidateObject,
@@ -168,6 +172,45 @@ describe('the classes of the mapped types', () => {
       expect(errors.filter(line => !line.startsWith('name'))).toEqual(['labels.it: isString', 'sizes.2: isInt']);
       expect(settings.plugin).toEqual({ name: 'a', extra: 1 });
     }
+  });
+
+  it('keep the lists of rules of @AnyOf(), @IsTuple() and @ValidateEach(), without calling their functions', () => {
+    let calls = 0;
+    const levels = (): object => {
+      calls++;
+      return { low: 1, high: 2 };
+    };
+    class Card {
+      @IsString() number: unknown = '1';
+    }
+    class Order {
+      @AnyOf([[IsInstance(Card), ValidateNested()], IsEnum(levels)]) payment: unknown = 'cash';
+      @IsTuple([IsInt(), [IsOptional(), IsString()]]) size: unknown = ['a', null];
+      @ValidateEach([IsInt({ each: true })]) rows: unknown = [[1], [2, 'x']];
+      @IsString() note: unknown = 'a';
+    }
+    const mapped = [
+      PickType(Order, ['payment', 'size', 'rows']),
+      OmitType(Order, ['note']),
+      PartialType(Order),
+      IntersectionType(Order, Card),
+    ];
+    // A cycle of imports may leave the enum undefined until the modules are loaded.
+    expect(calls).toBe(0);
+
+    const expected = failures(validateSync(new Order()));
+    expect(expected).toEqual(['payment: anyOf', 'rows.1.1: isInt', 'size.0: isInt']);
+    for (const Mapped of mapped) {
+      expect(failures(validateSync(new Mapped()))).toEqual(expected);
+      const card = Object.assign(new Card(), { number: 1 });
+      const errors = failures(validateSync(Object.assign(new Mapped(), { payment: card })));
+      expect(errors.filter(line => line.startsWith('payment'))).toEqual(['payment.number: isString']);
+    }
+    expect(calls).toBe(1);
+
+    const { note, ...kept } = targetConstructorToSchema(Order).properties ?? {};
+    expect(note).toEqual({ type: 'string' });
+    expect(targetConstructorToSchema(OmitType(Order, ['note'])).properties).toEqual(kept);
   });
 
   it('keep the message, the context, the validateIf option and always of the rules', () => {

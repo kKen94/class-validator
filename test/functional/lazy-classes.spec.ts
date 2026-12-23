@@ -1,4 +1,5 @@
 import {
+  Allow,
   IsEnum,
   IsInstance,
   IsString,
@@ -19,7 +20,7 @@ import { Member, Role } from '../fixtures/import-cycle/member';
 import { Team, seenByTeam } from '../fixtures/import-cycle/team';
 
 class Address {
-  street: unknown;
+  @Allow() street: unknown;
 }
 
 @ValidatorConstraint({ name: 'isShort' })

@@ -26,11 +26,12 @@ export function namesOf(options: ValidatorOptions, run: Run): MessageNames {
     const [first, ...others] = clientKeys(options, run.object, property);
     return others.reduce(placeInside, quoteName(first));
   };
-  const own = (current: Run): string => {
-    if (current.kind === 'property') return placeOf(current.property);
+  const own = ({ kind, property, key, holder }: Run): string => {
+    if (kind === 'property') return placeOf(property);
+    if (kind === 'item' && holder !== undefined) return placeInside(own(holder), key);
+    if (kind === 'alternative' && holder !== undefined) return own(holder);
     // An object as a whole has no name.
-    if (current.kind !== 'item' || current.holder === undefined) return quoteName('');
-    return placeInside(own(current.holder), current.key);
+    return quoteName('');
   };
   return { own: () => own(run), of: placeOf };
 }

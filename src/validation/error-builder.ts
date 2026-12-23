@@ -9,13 +9,15 @@ import type { Failure, Run } from './validation-run.js';
 /** An error that receives children. */
 interface ErrorPlace {
   readonly error: ValidationError;
-  /** The properties among its children, by the key of the client: only with the `propertyPath` option. */
-  byKey?: Map<string, ErrorPlace>;
+  /** The values among its children, by the key of the property or of the item. */
+  byKey?: Map<unknown, ErrorPlace>;
 }
 
 /**
- * Makes the errors of the values that failed. With the `propertyPath` option they follow the document of the client:
- * a property has an error for each key that leads to it, and the properties that share a key share its error.
+ * Makes the errors of the values that failed, one for each place: an item that several rules of its collection
+ * validate, such as those of `@IsTuple()` and one with `each`, has one error. With the `propertyPath` option they
+ * follow the document of the client: a property has an error for each key that leads to it, and the properties that
+ * share a key share its error.
  */
 export class ErrorBuilder {
   readonly #options: ValidatorOptions;
@@ -47,7 +49,11 @@ export class ErrorBuilder {
   #addChildren({ children = [] }: Run, place: ErrorPlace): void {
     // What fails first depends on the promises, and on the rules of the whole object, which run last.
     children.sort((first, second) => first.order - second.order);
-    for (const child of children) if (this.#isTold(child)) this.#add(child, place);
+    for (const child of children) {
+      // An alternative of @AnyOf(), or an object that they share, is the value of the run once more.
+      if (child.kind === 'alternative' || child.kind === 'shared') this.#addChildren(child, place);
+      else if (this.#isTold(child)) this.#add(child, place);
+    }
   }
 
   /**
@@ -68,27 +74,12 @@ export class ErrorBuilder {
   }
 
   #placeOf(run: Run, parent: ErrorPlace): ErrorPlace {
-    if (run.kind === 'property') return this.#propertyPlace(run, parent);
-    // The error of an object as a whole has an empty property, and no key of its own.
-    const error = addChild(parent.error, run.kind === 'item' ? String(run.key) : '');
-    if (run.kind === 'item') setSegment(error, run.key);
-    return { error };
-  }
-
-  /** The place of a property under the keys of the client, one level for each key. */
-  #propertyPlace(run: Run, parent: ErrorPlace): ErrorPlace {
-    let place = parent;
-    for (const key of clientKeys(this.#options, run.object, run.property)) {
-      let next = place.byKey?.get(key);
-      if (next === undefined) {
-        next = { error: addChild(place.error, key) };
-        setSegment(next.error, key);
-        // A Map finds a key at once, however many the client sent. Without the option, each property has its own key.
-        if (this.#options.propertyPath !== undefined) (place.byKey ??= new Map()).set(key, next);
-      }
-      place = next;
+    if (run.kind === 'property') {
+      return clientKeys(this.#options, run.object, run.property).reduce<ErrorPlace>(placeOfKey, parent);
     }
-    return place;
+    if (run.kind === 'item') return placeOfKey(parent, run.key);
+    // The error of an object as a whole has an empty property, and no key of its own.
+    return addChild(parent.error, '');
   }
 
   #describe(error: ValidationError, run: Run): void {
@@ -114,11 +105,23 @@ export class ErrorBuilder {
   }
 }
 
-function addChild(parent: ValidationError, property: string): ValidationError {
+function addChild(parent: ValidationError, property: string): ErrorPlace {
   const error = new ValidationError();
   error.property = property;
   (parent.children ??= []).push(error);
-  return error;
+  return { error };
+}
+
+/** The place of a key inside another one. A Map finds it at once, however many the client sent. */
+function placeOfKey(parent: ErrorPlace, key: unknown): ErrorPlace {
+  const byKey = (parent.byKey ??= new Map<unknown, ErrorPlace>());
+  let place = byKey.get(key);
+  if (place === undefined) {
+    place = addChild(parent.error, String(key));
+    setSegment(place.error, key);
+    byKey.set(key, place);
+  }
+  return place;
 }
 
 /** Keeps the constraints of the rule whose message stays under a key: a later one without any leaves none. */

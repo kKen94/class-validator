@@ -1,0 +1,419 @@
+# Migrating to class-validator 2.0
+
+Two guides, each straight to 2.0:
+
+- [From 0.15](#from-015), for the original `class-validator`;
+- [From 1.x](#from-1x), for the earlier versions of `@kken94/class-validator`.
+
+The [changelog](CHANGELOG.md) lists every change, and the [README](README.md) describes the library as it is now.
+
+## From 0.15
+
+### Install and compile
+
+1. You need Node.js 22.12 or later, and TypeScript 5.2 or later. Install the package in place of the original one:
+
+   ```bash
+   npm uninstall class-validator
+   npm install @kken94/class-validator
+   ```
+
+2. Change your imports from `class-validator` to `@kken94/class-validator`. Libraries built on the original package keep
+   using it: [Installation](README.md#installation) names the packages that take their place. With NestJS, pass this
+   package to the `ValidationPipe`: see [NestJS](README.md#nestjs). If you use class-transformer, move to
+   `@kken94/class-transformer` too, with [its own guide][class-transformer-from-05].
+3. If you use `@IsPhoneNumber` or `isPhoneNumber`, install libphonenumber-js and import them from
+   `@kken94/class-validator/phone`.
+4. Replace the removed APIs:
+
+   | 0.15                                                  | 2.0                                                                         |
+   | ----------------------------------------------------- | --------------------------------------------------------------------------- |
+   | `new Validator().validate(object)`                    | `validate(object)`                                                          |
+   | `registerSchema(schema)` and `validate(name, object)` | classes with decorators, or `registerDecorator` for classes you cannot edit |
+   | `getFromContainer(MetadataStorage)`                   | `getMetadataStorage()`                                                      |
+   | `useContainer(container, { fallback: true })`         | `useContainer(container)`: `undefined` and `null` results fall back         |
+   | `error.toString(true, false, '', true)`               | `error.toString({ decorate: true, showConstraintMessages: true })`          |
+   | `IsMACAddress(validationOptions)`                     | `IsMACAddress(undefined, validationOptions)`                                |
+   | `ValidationTypes.isValid(type)`                       | `Object.values<string>(ValidationTypes).includes(type)`                     |
+   | `enableDebugMessages: true`                           | nothing: the library no longer logs                                         |
+
+5. Compile, and go through [Signatures](#signatures), whose changes hold for 0.15 too. The compiler also finds these:
+   - What a validator, a condition or an error receives is typed `unknown`: the `value` and the `constraints` of
+     `ValidationArguments`, the parameters of the conditions of `@ValidateIf()` and `validateIf`, and the `value` and
+     `contexts` of `ValidationError`. Check their types, or declare them, as in `(post: Post) => post.published` and
+     `args.constraints as [number, number]`.
+   - `isObject`, `isArray` and `ArrayUnique` have no type parameters.
+   - Code that builds `ValidationArguments` itself, such as a test that calls the `validate` of a constraint class, adds
+     `root` and `context`.
+   - The type of a decorator is `MemberDecorator`: use it for your own too.
+
+### Start the program
+
+A decorator that cannot work throws an error when its class is defined:
+
+1. Give `@ValidatorConstraint` to every class used with `@Validate`, `ValidateBy` or `registerDecorator`.
+2. Where a cycle of imports leaves a class or an enum `undefined`, give an arrow function, as in
+   `@Validate(() => IsUnique)`, `@IsEnum(() => Role)` and `@IsInstance(() => Team)`.
+3. Move decorators off `static` members, members named with a symbol, methods and classes.
+4. With a service container, register the constraint classes that need injection, and pass `fallbackOnErrors: true` if
+   it throws for the others: TypeDI throws for classes without `@Service()`, and NestJS for classes that are not
+   providers.
+
+### Look for these changes
+
+None of them gives an error when you compile. Four hold for 1.x too, and have a section below:
+[lists, records and single objects](#lists-records-and-single-objects),
+[missing nested objects](#missing-nested-objects), [the errors of the items](#the-errors-of-the-items) and
+[the limits](#the-limits). A record, such as a `Record<string, number>`, has rules for its values only since 1.0: write
+them with `each: 'record'`.
+
+In the rules that apply:
+
+- **Subclasses that decorate a property of their parent.** The rules of the parent now apply too, except the same
+  decorator, which the subclass replaces, also for its own subclasses. Remove the rules of the parent that should not
+  apply to the subclass. The conditions of the parent, such as `@IsOptional()`, no longer apply there: a subclass that
+  adds a rule to an optional property repeats the condition, or the property is required. Look at the classes that
+  extend a `PartialType(…)` first.
+- **Groups.** The properties with `@IsOptional`, `@ValidateIf`, `@ValidateNested`, `@ValidatePromise` or `@Allow` and no
+  groups of their own now apply to every group: optional properties stay optional, nested values are validated, and
+  `whitelist` keeps those properties. Give them groups to limit them. A `@ValidateNested()` without groups does not
+  require its object in a validation with groups.
+- **The order.** The rules of a property run in the order in which you read its decorators, from the top down, and the
+  keys of `constraints` have that order; the rules with `each` come after those about the value itself. With
+  `stopAtFirstError`, put the cheap checks first and the costly asynchronous ones, such as lookups in a database, last:
+  they no longer run for values that an earlier rule rejected. Custom decorators of `experimentalDecorators` that call
+  `registerDecorator` run after the built-in decorators of their property: build them on `ValidateBy` to keep them in
+  place.
+- **`@ValidatePromise()` with `@IsOptional()`.** A promise of `null` or `undefined` now skips the rules of its property.
+  To keep checking such a promise, replace `@IsOptional()` with a `@ValidateIf()` that reads the property, which holds
+  the promise, as in `@ValidateIf((order: Order) => order.quantity != null)`. The JSON Schema of the property then no
+  longer allows `null`, since a schema cannot hold that condition (see [Limits](README.md#limits)): allow it again with
+  `@JSONSchema()`, as in `@JSONSchema({ type: ['number', 'null'] })`.
+- **Checks.** These changed: boxed strings and booleans, the names of numeric enums, `@IsDivisibleBy` with a divisor
+  that is not an integer, `@ValidateNested` with `validateIf`, which now applies, messages that print dates or the
+  `$target` of nested values, offsets in `@IsTimeZone`, and the numbers with an exponent and the strings with blanks or
+  parentheses in `@IsLatitude` and `@IsLongitude`. So did some of validator.js between 13.15.22, the version that 0.15
+  required, and 13.15.35:
+  - `@IsPassportNumber('MX')` takes a letter and 8 digits instead of 10 or 11 digits;
+  - `@IsIBAN` takes more Iranian IBANs, and `@IsTaxId('pt-BR')` a formatted CPF, such as `529.982.247-25`, and the
+    alphanumeric CNPJ;
+  - `@IsMobilePhone('fr-DJ')` and `@IsPostalCode('MC')` take the numbers of Djibouti and the postal codes of Monaco;
+  - `@IsUrl` rejects a script hidden before an `@` when it is percent-encoded.
+
+In what you get back:
+
+- **`validateOrReject`** rejects with a `ValidationFailedError`: read its `errors`, instead of treating it as the list.
+- **`error.target`** is there only with `{ validationError: { target: true } }`.
+- **A value nested deeper than 64 levels** throws a `ValidationDepthExceededError`. Catch it where you validate input,
+  and answer it as a bad request; pass `maxDepth` for data that is deeper.
+- **Names in messages.** Those that are not identifiers, or hold control characters, are quoted and escaped in the
+  messages and in `toString()`. `error.property` has the raw name.
+- **A `context` that is not a plain object**, such as an error code given as a string, is in `contexts` as it is.
+
+### Other packages
+
+- **class-validator-jsonschema.** Import from `@kken94/class-validator/json-schema`, and uninstall it. Read the JSON
+  Schema part of [the changes of 1.0.0](CHANGELOG.md#100---2026-12-17) too.
+  - References move from `#/definitions/` to `#/$defs/`: pass `refPointerPrefix` for OpenAPI documents.
+  - Validate the schemas of `targetConstructorToSchema` with `Ajv2020`, since they declare JSON Schema 2020-12, and
+    expect `format: 'date-time'` for `Date` properties.
+  - Helpers that make classes with one name, such as the mapped types or a generic `Paginated(Item)`, make
+    `validationMetadatasToSchemas()` without `classes` throw a `TypeError`, since two schemas cannot share a name: pass
+    the classes of your requests and responses in `classes`, which collects the classes they refer to, instead of
+    generating every class and deleting the ones you do not need. A class that reaches two classes of one name still
+    throws: give each a class of its own, as in `class UserName extends PickType(User, ['name']) {}`.
+- **`@nestjs/mapped-types`** copies no rules of this package: import `PartialType`, `PickType`, `OmitType` and
+  `IntersectionType` from `@kken94/class-validator/mapped-types`. Their classes do not keep the methods of the classes
+  they come from, and `IntersectionType` keeps the initial value of the last class that gives one, not the first.
+
+### Standard decorators
+
+You can stay on `experimentalDecorators`. To move to standard decorators, remove it from `tsconfig.json`, give an
+initializer to the fields that a subclass declares again (`override password = '';`), build your custom decorators on
+`ValidateBy`, and pass the `classes` option to `validationMetadatasToSchemas`.
+
+## From 1.x
+
+1. Still on 1.x, run [the script](#conditions-of-subclasses) that finds the optional properties that will be required.
+2. Install the packages that you use at 2.0 with one command, since each asks for the others at that version:
+
+   ```bash
+   npm install @kken94/class-validator@2 @kken94/class-transformer@2 @kken94/routing-controllers@2
+   ```
+
+3. Run `npm ls @kken94/class-validator`: no dependency may bring 1.x. The two versions do not know each other's rules,
+   and 2.0 throws a `TypeError` that names a class decorated with 1.x.
+4. Compile and start the program: [Signatures](#signatures) has what they report.
+5. Go through the sections after it. Their changes give no error before a value comes in.
+
+### Signatures
+
+Every decorator that takes options of its check has them before the validation options:
+
+| Before                                                                                           | Now                                                      |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| `@IsHexColor({ each: true })`, and so `@IsJSON()`, `@IsBase32()` and `@IsCreditCard()`           | `@IsHexColor(undefined, { each: true })`                 |
+| `@IsAlpha('it-IT', { each: true })`, and so `@IsAlphanumeric()`                                  | `@IsAlpha('it-IT', undefined, { each: true })`           |
+| `@IsRgbColor(false)`                                                                             | `@IsRgbColor({ includePercentValues: false })`           |
+| `isRgbColor(value, false)`                                                                       | `isRgbColor(value, { includePercentValues: false })`     |
+| `@IsUrl({ max_allowed_length: false })`, which failed every URL                                  | `@IsUrl({ validate_length: false })`                     |
+| `defaultMessage: buildMessage(prefix => prefix + '$property must be a slug', validationOptions)` | `defaultMessage: () => '$property must be a slug'`       |
+| `args.each`, in the function of the `messages` option                                            | `args.key !== undefined`                                 |
+| `namingPolicy` in the options of the schemas                                                     | `classTransformerOptions: { namingPolicy }`              |
+| `ValidatorJS.IsEmailOptions` and the other types of `@types/validator`                           | `IsEmailOptions` and so on, exported from the root       |
+| `ValidatorJS.IsNumericOptions` and `ValidatorJS.StrongPasswordOptions`                           | `IsNumberStringOptions` and `IsStrongPasswordOptions`    |
+| `{ require_tld: undefined }`, with `exactOptionalPropertyTypes`                                  | `{}`: leave the option out                               |
+| an object of type `ValidationArguments` that you build, such as in a test                        | the same with a `context`, which can be `undefined`      |
+| `rule.each === true`, in code that reads the rules of a class                                    | `rule.each !== false`, since it can be `'record'` too    |
+| `new rule.constraintCls()`, in such code                                                         | `constraintCls` can be a function that returns the class |
+
+**In JavaScript nothing refuses the old calls.** `@IsHexColor({ each: true })` takes the object for the options of the
+check: the rule loses `each`, and `groups` or a `message` in the same way. A `namingPolicy` in its old place is ignored.
+Search for them:
+
+```bash
+grep -rnE '@?Is(HexColor|JSON|Base32|CreditCard|RgbColor|Alpha|Alphanumeric)\([^)]' src
+grep -rnE 'namingPolicy|buildMessage' src
+```
+
+`@types/validator` no longer comes along with the package. If your own code imports validator.js, or names
+`ValidatorJS`, run `npm install --save-dev @types/validator`.
+
+Some locales no longer compile, since they never worked: `es-AR` in `@IsAlpha()` and `@IsAlphanumeric()`, for which
+validator.js throws, and `es-AR`, `he` and `sk-SK` in `@IsNumberString()`, which let `1n5` pass.
+
+These throw a `TypeError` when the class is defined:
+
+- `@IsEnum(Role)` and `@IsInstance(Team)` where a cycle of imports leaves the enum or the class `undefined`: give a
+  function, as in `@IsEnum(() => Role)`. Before, every value failed `@IsInstance()`.
+- `@IsEnum(['draft', 'published'])`: use `@IsIn(['draft', 'published'])`.
+- `ValidateBy` and `registerDecorator` with a `validator` that is `undefined`. Before, the rule never ran.
+
+`isInstance(value, undefined)` throws where it is called.
+
+### Lists, records and single objects
+
+A rule with `each: true` takes an array, a Set or a Map, and `@ValidateNested()` without `each` takes one object. Any
+other value fails. Before, it was checked as something else, so that `'a'` passed `@IsString({ each: true })`. Look at
+these rules:
+
+```bash
+grep -rnE 'each: true|ValidateNested\(' src
+```
+
+| What the property holds                                                    | What 2.0 says                 | What to do                                                         |
+| -------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------ |
+| one value in place of a list, such as the `?tags=a` of a query             | `tags must be an array`       | make a list of it before the validation, as below                  |
+| a record, also one built with `@Type(() => Photo, { collection: Object })` | `photos must be an array`     | write `each: 'record'` in all the rules of its values              |
+| a list, with `@ValidateNested()`                                           | `photos must be an object`    | write `@ValidateNested({ each: true })`                            |
+| a list of objects where some may be `null` or `undefined`                  | `photos[1] must be an object` | add `@IsOptional({ each: true })`                                  |
+| a list of lists of objects, with `@ValidateNested({ each: true })`         | `grid[0] must be an object`   | write `@ValidateEach([IsArray(), ValidateNested({ each: true })])` |
+
+The skip options, such as `skipMissingProperties`, are about properties only. Before, they also skipped the items that
+are `null` or `undefined`, and an item that is `undefined` always passed.
+
+With class-transformer, a `@Transform` makes a list of one value:
+
+```typescript
+import { Transform } from '@kken94/class-transformer';
+import { IsString } from '@kken94/class-validator';
+
+export class Search {
+  @Transform(({ value }) => (value === undefined || Array.isArray(value) ? value : [value]))
+  @IsString({ each: true })
+  tags!: string[];
+}
+```
+
+### Missing nested objects
+
+`@ValidateNested()` requires its object. Before, a missing one passed, unless the property had `@IsDefined()` too:
+
+```typescript
+import { IsOptional, IsString, ValidateNested } from '@kken94/class-validator';
+
+export class Address {
+  @IsString()
+  city!: string;
+}
+
+export class Order {
+  @ValidateNested()
+  address!: Address; // {} fails with 'address must be an object'
+
+  @IsOptional()
+  @ValidateNested()
+  billing?: Address; // may be missing
+}
+```
+
+Look at the properties with `@ValidateNested()` whose type has a `?`, and give them `@IsOptional()`. An `@IsDefined()`
+next to `@ValidateNested()` can go. With `each: true` a missing list fails too, with `addresses must be an array`.
+
+### Conditions of subclasses
+
+The conditions of a property, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()` and `@ValidateIf()`, come from the
+nearest class that has a rule on it. Before, those of the parent held in the subclass too, so that it could not make the
+property required, not even with `@IsDefined()`:
+
+```typescript
+import { IsOptional, IsString, MaxLength } from '@kken94/class-validator';
+
+export class Draft {
+  @IsOptional()
+  @IsString()
+  title?: string;
+}
+
+export class Article extends Draft {
+  @MaxLength(50) // {} passed; now it fails with 'title must be a string'
+  override title?: string = undefined;
+}
+
+export class Note extends Draft {
+  @IsOptional() // {} still passes
+  @MaxLength(50)
+  override title?: string = undefined;
+}
+```
+
+This script finds the properties to look at, such as `Article.title`. Run it on 1.x, once the modules of your classes
+are loaded; with standard decorators, call `validateSync(new Article())` for each class first, which makes it known:
+
+```typescript
+import { getMetadataStorage, ValidationTypes, type ValidationMetadata } from '@kken94/class-validator';
+
+const storage = getMetadataStorage();
+const isCondition = (rule: ValidationMetadata) => rule.type === ValidationTypes.CONDITIONAL_VALIDATION;
+for (const target of storage.getTargets()) {
+  const rules = storage.getTargetValidationMetadatas(target, false, false);
+  const own = rules.filter(rule => rule.target === target);
+  for (const property of new Set(own.map(rule => rule.propertyName))) {
+    const isConditional = (list: ValidationMetadata[]) =>
+      list.some(rule => rule.propertyName === property && isCondition(rule));
+    if (isConditional(rules) && !isConditional(own)) console.log(`${target.name}.${property}`);
+  }
+}
+```
+
+Most of them are in the classes that extend a `PartialType(…)` and decorate its properties again.
+
+Two more changes of the conditions:
+
+- One that returns a promise makes the validation throw a `TypeError`. Before, any promise counted as `true`. Read what
+  it needs before the validation, and pass it in [the `context` option](README.md#a-context-for-the-rules).
+- With `each`, as in `@IsOptional({ each: true })`, it is about the items. Before, `each` was ignored: write
+  `@IsOptional()` where the list itself may be missing.
+
+### The errors of the items
+
+Each wrong item of a list, a Set, a Map or a record has an error of its own, among the `children` of the error of the
+property. For `@IsString({ each: true }) @MaxLength(5, { each: true })` and the tags `["ok", 5, "too long"]`, before:
+
+```json
+{
+  "property": "tags",
+  "value": ["ok", 5, "too long"],
+  "children": [],
+  "constraints": {
+    "isString": "each value in tags must be a string",
+    "maxLength": "each value in tags must be shorter than or equal to 5 characters"
+  }
+}
+```
+
+and now:
+
+```json
+{
+  "property": "tags",
+  "value": ["ok", 5, "too long"],
+  "children": [
+    {
+      "property": "1",
+      "value": 5,
+      "children": [],
+      "constraints": {
+        "isString": "tags[1] must be a string",
+        "maxLength": "tags[1] must be shorter than or equal to 5 characters"
+      }
+    },
+    {
+      "property": "2",
+      "value": "too long",
+      "children": [],
+      "constraints": { "maxLength": "tags[2] must be shorter than or equal to 5 characters" }
+    }
+  ]
+}
+```
+
+Check these:
+
+- **Code that reads the `constraints` of a list**, such as a form that shows them under the field. They are there only
+  for the rules about the list itself, such as `@ArrayMaxSize()`; the others are in `children`, as those of nested
+  objects always were. This function collects the messages of both:
+
+  ```typescript
+  import type { ValidationError } from '@kken94/class-validator';
+
+  export function messagesOf(errors: ValidationError[]): string[] {
+    return errors.flatMap(({ constraints = {}, children = [] }) => [
+      ...Object.values(constraints),
+      ...messagesOf(children),
+    ]);
+  }
+  ```
+
+- **Translations and tests** that look for `each value in`. The messages name the item instead, as in `tags[1]`.
+- **Message functions and constraint classes.** For a rule with `each`, `args.value` is the item. The whole list is
+  `args.object[args.property]`. In a string message, `$value` is the item too.
+- **The issues of `toStandardSchema()`** have the path of the item, `['tags', 1]`, instead of that of the list.
+- **NestJS.** Its pipe writes the names of the parents before the messages, `tags.tags[1] must be a string`: see
+  [NestJS](README.md#nestjs) for an `exceptionFactory` that leaves them as they are.
+
+### The limits
+
+- After 1,000 failed values the validation looks at no more items, and reports no more unknown properties. A program
+  that lists all the wrong rows of a file passes `maxErrors: Infinity`.
+- Every collection whose items have rules counts as a level of `maxDepth`; before, only those of nested objects did. If
+  you pass a `maxDepth` of your own, raise it by one: a list of objects that hold a list of strings has 4 levels, where
+  it had 3.
+
+### The order of the rules
+
+The rules about a value run before those about its items, wherever they are written: in
+`@IsString({ each: true }) @ArrayMaxSize(10)` the size is checked first. With `stopAtFirstError`, the items of a list
+that is too long are not looked at. The errors have the order of the properties, those with `@ValidatePromise()`
+included, which came last before.
+
+### Schemas and mapped types
+
+Compare the document of your API before and after the upgrade: a client generated from it sees these changes.
+
+- `classTransformerMetadataStorage` takes the `defaultMetadataStorage` of `@kken94/class-transformer` 2.
+- A property with `@Expose({ groups: ['admin'] })` is described only when `classTransformerOptions` has that group, as
+  class-transformer writes it only then. Before, the groups and the versions were ignored.
+- `required` also lists the properties with `@ValidateNested()` and those with rules that have `each`, unless a
+  condition lets them be missing.
+- A record is described by the rules with `each: 'record'`, no longer by the `collection: Object` of `@Type`.
+- `@IsInstance()` of a class without rules, such as an `ObjectId`, gives `{}`, which accepts anything. Before, it gave
+  an object without properties, which refuses the text that such a class has in JSON.
+- The classes of the mapped types keep a different `@Expose()` for each direction, which threw a `TypeError`.
+  `IntersectionType` throws one for classes whose `@Exclude()` or `@Expose()` on the class have different options, such
+  as `toPlainOnly`: see [Mapped types](README.md#mapped-types).
+
+### The other changes
+
+| What you have                                                                  | What 2.0 does                                          | What to do                                                |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------ | --------------------------------------------------------- |
+| functions checked with `@IsObject()`, `@IsNotEmptyObject()` or their functions | refuses them                                           | check `typeof value === 'function'` in a rule of your own |
+| `bigint` values under `@Min()`, `@Max()` and the other rules on numbers        | compares them; before, they failed                     | add `@IsInt()` or `@IsNumber()` where a number is needed  |
+| a rule of your own named `isBigInt`                                            | describes it in the schemas as its own `@IsBigInt()`   | use `@IsBigInt()`, or give the rule another name          |
+| an `@Allow()` written only because `forbidNonWhitelisted` reports empty fields | reports no property that is `undefined`                | remove it                                                 |
+| `$property{…}` in a message, with text in the braces                           | writes the name of the property that the braces name   | put a space before the brace                              |
+| names of more than 100 characters in messages                                  | cuts them; `error.property` has the whole name         | nothing                                                   |
+| code that reads the shared data by its `Symbol.for` key                        | uses keys that end in `.v2`, for data of another shape | read them through `getMetadataStorage()`                  |
+| `getMetadataStorage().groupByPropertyName(rules)`                              | returns a `Map`, no longer an object                   | read it with `get(name)`, or as `[name, rules]` pairs     |
+
+[class-transformer-from-05]: https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md#from-05

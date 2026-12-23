@@ -1,10 +1,12 @@
 import {
+  IsNotEmpty,
   IsString,
   MaxLength,
   Validate,
   ValidationTypes,
   ValidatorConstraint,
   getMetadataStorage,
+  registerDecorator,
   validateSync,
 } from '../../src';
 import type { ValidatorConstraintInterface } from '../../src';
@@ -96,13 +98,33 @@ describe('metadata storage API', () => {
       getMetadataStorage().getTargetValidationMetadatas(Entry, false, false),
     );
 
-    expect(Object.entries(grouped)).toEqual([
+    expect([...grouped]).toEqual([
       ['toString', [expect.objectContaining({ propertyName: 'toString', name: 'isString' })]],
     ]);
-    expect('constructor' in grouped).toBe(false);
     expect(validateSync(new Entry()).map(error => error.constraints)).toEqual([
       { isString: 'toString must be a string' },
     ]);
+  });
+
+  it('groups the rules by property in the order of the class, whatever the names of the properties', () => {
+    class Row {
+      @IsString() name: unknown = 1;
+      @IsString() 1: unknown = 1;
+      @IsNotEmpty() name2: unknown = '';
+      @IsString() ['__proto__']: unknown = 1;
+    }
+    registerDecorator({ target: Row, propertyName: 'name', name: 'isEven', validator: { validate: () => false } });
+    const storage = getMetadataStorage();
+
+    const grouped = storage.groupByPropertyName(storage.getTargetValidationMetadatas(Row, false, false));
+
+    expect([...grouped].map(([property, rules]) => [property, rules.map(rule => rule.name)])).toEqual([
+      ['name', ['isString', 'isEven']],
+      ['1', ['isString']],
+      ['name2', ['isNotEmpty']],
+      ['__proto__', ['isString']],
+    ]);
+    expect(validateSync(new Row()).map(error => error.property)).toEqual(['name', '1', 'name2', '__proto__']);
   });
 
   it('finds no rules for a target that is not a class', () => {

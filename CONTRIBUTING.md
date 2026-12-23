@@ -65,15 +65,18 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
   copy of 2.x loaded in one process shares, whatever its release (`src/metadata/shared-data.ts` and
   `test/functional/shared-data.spec.ts`). Within 2.x a change may only add a field, which a copy adds when it finds the
   data without it: never rename, remove or retype a field, and never change a key. The mapped types read the data that
-  @kken94/class-transformer shares, as its README documents it: `test/fixtures/class-transformer-data.ts` stands for it,
-  and follows any change that class-transformer makes to it.
+  @kken94/class-transformer shares, as its README documents it. The tests use its decorators, and
+  `test/fixtures/class-transformer-data.ts` says where they leave the data: it follows any change that class-transformer
+  makes to it.
 - **Coverage.** The tests run every statement, branch, function and line of `src/`, and Jest fails the run below that: a
   change comes with the tests of the code it adds.
-- **Property tests.** fast-check makes the values of two suites. `test/unit/validator-properties.spec.ts` checks that
+- **Property tests.** fast-check makes the values of three suites. `test/unit/validator-properties.spec.ts` checks that
   the string checks answer as validator.js does for any string, and false for any other value, and that the patterns
-  that the schemas state for some of them match the same strings, and `test/functional/error-paths.spec.ts` that the
-  errors of nested objects and collections name the wrong values, and only them. A failure prints the smallest value
-  that breaks the rule, and the seed that repeats the run.
+  that the schemas state for some of them match the same strings, `test/functional/error-paths.spec.ts` that the errors
+  of nested objects and collections name the wrong values, and only them, and
+  `test/functional/json-schema/accepted-values.spec.ts` that a schema accepts the values that the validation accepts, by
+  the small checker of `test/fixtures/schema-acceptance.ts`. A failure prints the smallest value that breaks the rule,
+  and the seed that repeats the run.
 - **Speed.** `npm run bench` compares validate and validateSync on the build in `dist/` with the previous release, which
   it fetches from npm into a temporary folder, or with the release or the tarball that `npm run bench -- <spec>` names:
   run it before and after a change to the validation or to the metadata storage.
@@ -91,9 +94,9 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
   comment.
 - **Release notes.** CD writes the notes of the GitHub release from the section of the version in CHANGELOG.md and the
   link definitions of the file, and GitHub refuses release notes over 125,000 characters. `scripts/check-changelog.mjs`
-  fails when a section would be longer: a long text goes to a file of its own, which the section links. The migration
-  guide, [Migrating from 0.15](CHANGELOG.md#migrating-from-015), is part of the section of 1.0.0, so it counts toward
-  the limit.
+  fails when a section would be longer: a long text goes to a file of its own, which the section links. The steps of an
+  upgrade are in [MIGRATION.md](MIGRATION.md), which leads to the newest version from 0.15 and from the previous major
+  version: a breaking change adds its own there.
 
 Besides `npm run verify`, CI runs:
 

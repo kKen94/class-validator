@@ -1,13 +1,18 @@
 import {
+  AnyOf,
   IsArray,
+  IsInt,
   IsOptional,
   IsString,
+  IsTuple,
+  ValidateEach,
   ValidateNested,
   ValidatePromise,
   ValidationDepthExceededError,
   validate,
   validateSync,
 } from '../../src';
+import { failuresOf } from '../fixtures/failures';
 
 class Level {
   @IsOptional()
@@ -110,6 +115,18 @@ describe('the maxDepth option', () => {
     expect(items?.children?.map(error => [error.property, error.constraints, error.children])).toEqual([
       ['0', { nestedValidation: 'items[0] must be an object' }, []],
     ]);
+  });
+
+  it('refuses them in the rules made of others too, which look only as deep as they are written', () => {
+    class Body {
+      @ValidateEach([ValidateNested({ each: true })]) lists: unknown;
+      @IsTuple([IsTuple([IsInt()])]) pair: unknown;
+      @AnyOf([IsInt({ each: true }), ValidateEach([IsInt({ each: true })])]) either: unknown;
+    }
+    const nested = JSON.parse('['.repeat(100_000) + ']'.repeat(100_000)) as unknown;
+    const body = Object.assign(new Body(), { lists: nested, pair: nested, either: nested });
+
+    expect(failuresOf(validateSync(body))).toEqual(['lists.0.0: nestedValidation', 'pair.0.0: isInt', 'either: anyOf']);
   });
 
   it('stops a long chain of nested objects before the stack overflows', () => {

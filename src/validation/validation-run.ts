@@ -11,6 +11,8 @@ export interface Failure {
   readonly context: unknown;
   /** The constraints of the rule. */
   readonly constraints: unknown[];
+  /** The place of the rule in the order in which the rules of the value started, whatever settles first. */
+  readonly order: number;
 }
 
 /**
@@ -20,9 +22,10 @@ export interface Failure {
 export interface Run {
   /**
    * What the value is: a property of an object, an item of the collection that `holder` validates, an object as a
-   * whole, or a value whose class has no rules.
+   * whole, or a value whose class has no rules. The last two are the value of `holder` once more: validated by one
+   * alternative of `@AnyOf()`, or as an object whose outcome the alternatives share.
    */
-  readonly kind: 'property' | 'item' | 'object' | 'unknown';
+  readonly kind: 'property' | 'item' | 'object' | 'unknown' | 'alternative' | 'shared';
   /** The name of the class of the object; empty for an object without a class. */
   readonly targetName: string;
   /** The object that holds the property, or the object as a whole. */
@@ -39,10 +42,10 @@ export interface Run {
   /** The objects and collections above the value. */
   readonly path: Path;
   /**
-   * For an item, the rules that their `validateIf` option leaves out, which is asked once, about the collection.
-   * Undefined when it is still to be asked.
+   * For an item, whether its rules apply, for those whose `validateIf` option was asked about the collection: once for
+   * all the items. The option of the other rules is still to be asked.
    */
-  readonly left: ReadonlySet<ValidationMetadata> | undefined;
+  readonly answers: ReadonlyMap<ValidationMetadata, boolean> | undefined;
   /**
    * What the whitelist, which asks the conditions of `@AllowIf()` before the rules run, decided about a property.
    * Undefined when it did not apply.
@@ -58,7 +61,9 @@ export interface Run {
   hasFailed: boolean;
   /** Whether the `maxErrors` option left the value unchecked, or items of it, or a value that it holds. */
   isUnchecked: boolean;
-  /** The failures of its own rules, in the order they failed. */
+  /** The rules of the items by their positions, for each `@IsTuple()` whose shape the value has. */
+  tuples: (readonly ValueRules[])[] | undefined;
+  /** The failures of its own rules, in the order in which they failed. */
   failures: Failure[] | undefined;
   /** The runs of the values that it holds and that failed, in the order in which they failed. */
   children: Run[] | undefined;
@@ -97,11 +102,12 @@ export function objectRun(
     holder,
     rules: NO_RULES,
     path,
-    left: undefined,
+    answers: undefined,
     access: undefined,
-    order: path.counts.runs++,
+    order: path.counts.places++,
     hasFailed: false,
     isUnchecked: false,
+    tuples: undefined,
     failures: undefined,
     children: undefined,
   };
@@ -125,11 +131,12 @@ export function propertyRun(place: ObjectPlace, property: string, rules: ValueRu
     holder,
     rules,
     path,
-    left: undefined,
+    answers: undefined,
     access,
-    order: path.counts.runs++,
+    order: path.counts.places++,
     hasFailed: false,
     isUnchecked: false,
+    tuples: undefined,
     failures: undefined,
     children: undefined,
   };
@@ -142,7 +149,7 @@ export function itemRun(
   value: unknown,
   rules: ValueRules,
   path: Path,
-  left: Run['left'],
+  answers: Run['answers'],
 ): Run {
   const { targetName, object, property } = holder;
   return {
@@ -155,19 +162,62 @@ export function itemRun(
     holder,
     rules,
     path,
-    left,
+    answers,
     access: undefined,
-    order: path.counts.runs++,
+    order: path.counts.places++,
     hasFailed: false,
     isUnchecked: false,
+    tuples: undefined,
     failures: undefined,
     children: undefined,
   };
 }
 
+/**
+ * The run of the value of another one, by one alternative of `@AnyOf()` or as an object that the alternatives share.
+ *
+ * @param order - Its place among the runs that the holder has.
+ */
+export function partRun(
+  kind: 'alternative' | 'shared',
+  holder: Run,
+  rules: ValueRules,
+  path: Path,
+  order: number,
+): Run {
+  const { targetName, object, property, key, value } = holder;
+  return {
+    kind,
+    targetName,
+    object,
+    property,
+    key,
+    value,
+    holder,
+    rules,
+    path,
+    answers: undefined,
+    access: undefined,
+    order,
+    hasFailed: false,
+    isUnchecked: false,
+    tuples: undefined,
+    failures: undefined,
+    children: undefined,
+  };
+}
+
+/**
+ * The run that shares the outcome of another one. An alternative keeps its own to itself: the value fails only when it
+ * passes none.
+ */
+function runAbove(run: Run): Run | undefined {
+  return run.kind === 'alternative' ? undefined : run.holder;
+}
+
 /** Records that the validation leaves a value unchecked, or items of it, and so every value above it too. */
 export function leaveUnchecked(run: Run): void {
-  for (let current: Run | undefined = run; current?.isUnchecked === false; current = current.holder) {
+  for (let current: Run | undefined = run; current?.isUnchecked === false; current = runAbove(current)) {
     current.isUnchecked = true;
   }
 }
@@ -177,12 +227,45 @@ export function hasPassed(run: Run): boolean {
   return !run.hasFailed && !run.isUnchecked;
 }
 
-/** Records the failure of a rule on the run of its value: the value counts once, and every value above it has failed. */
+/** Records that a value failed, and so every value above it, each of which holds the one below. */
+function markFailed(run: Run): void {
+  let current: Run | undefined = run;
+  while (current?.hasFailed === false) {
+    current.hasFailed = true;
+    const above = runAbove(current);
+    if (above !== undefined) (above.children ??= []).push(current);
+    current = above;
+  }
+}
+
+/** Records the failure of a rule on the run of its value: the value counts once. */
 export function addFailure(run: Run, failure: Failure): void {
   if (run.failures === undefined) run.path.counts.failures++;
   (run.failures ??= []).push(failure);
-  for (let current: Run | undefined = run; current?.hasFailed === false; current = current.holder) {
-    current.hasFailed = true;
-    if (current.holder !== undefined) (current.holder.children ??= []).push(current);
-  }
+  markFailed(run);
+}
+
+/** How many values failed in a run, among its own and those that it holds. */
+function countFailures({ failures, children = [] }: Run): number {
+  return children.reduce((count, child) => count + countFailures(child), failures === undefined ? 0 : 1);
+}
+
+/** Gives a value what another run of the same value found: an alternative of `@AnyOf()`, or a shared object. */
+export function adopt(run: Run, part: Run): void {
+  if (!part.hasFailed) return;
+  run.path.counts.failures += countFailures(part);
+  (run.children ??= []).push(part);
+  markFailed(run);
+}
+
+/** The first of the failures or of the children of a run by their places: what fails first depends on the promises. */
+function firstOf<T extends { readonly order: number }>(list: readonly T[]): T {
+  return list.reduce((first, other) => (other.order < first.order ? other : first));
+}
+
+/** The message of the first failure of a run that failed: its own come first, then those of the values that it holds. */
+export function firstMessage({ failures, children }: Run): string {
+  if (failures !== undefined) return firstOf(failures).message;
+  // A run without failures of its own fails for one of its children.
+  return firstMessage(firstOf(children as readonly Run[]));
 }

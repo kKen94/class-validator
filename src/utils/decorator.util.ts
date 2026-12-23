@@ -15,7 +15,7 @@ export function isDecoratorContext(value: unknown): value is DecoratorContext {
   return typeof value === 'object' && value !== null && 'kind' in value;
 }
 
-function rejectMember(decorator: string, member: string, name: string | symbol): never {
+function rejectMember(decorator: string, member: string, name: PropertyKey): never {
   throw new TypeError(
     `${decorator} cannot decorate the ${member} ${String(name)}: only public instance properties are validated.`,
   );
@@ -45,14 +45,15 @@ export function getLegacyMember(
   descriptor: unknown,
 ): { target: AnyClass; propertyName: string } {
   if (key === undefined) throw new TypeError(`${decorator} cannot decorate a class.`);
-  const name = key as string | symbol;
+  const name = key as PropertyKey;
   // A static member gets the class itself, an instance member its prototype.
   if (typeof target === 'function') rejectMember(decorator, 'static member', name);
   if (typeof name === 'symbol') rejectMember(decorator, 'symbol-named member', name);
   if (typeof (descriptor as PropertyDescriptor | undefined)?.value === 'function') {
     rejectMember(decorator, 'method', name);
   }
-  return { target: (target as object).constructor as AnyClass, propertyName: name };
+  // A name written as a number, such as `1`, comes as that number.
+  return { target: (target as object).constructor as AnyClass, propertyName: String(name) };
 }
 
 /**
