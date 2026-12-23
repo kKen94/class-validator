@@ -1,6 +1,7 @@
 import type { ClassConstructor } from '../../interfaces/class-constructor.type.js';
 import type { ValidatorConstraintInterface } from '../../interfaces/validator-constraint.interface.js';
-import { namedValidateBy } from '../../utils/decorator.util.js';
+import { customValidationArgs } from '../../metadata/register-decorator.js';
+import { propertyDecorator } from '../../utils/decorator.util.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 
@@ -58,5 +59,7 @@ export interface ValidateByOptions {
  * ```
  */
 export function ValidateBy(options: ValidateByOptions, validationOptions?: ValidationOptions): MemberDecorator {
-  return namedValidateBy(`@ValidateBy(${options.name ?? ''})`, options, validationOptions);
+  return propertyDecorator(`@ValidateBy(${options.name ?? ''})`, () =>
+    customValidationArgs(options, validationOptions),
+  );
 }

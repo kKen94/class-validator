@@ -8,6 +8,7 @@ import {
   IsArray,
   IsDefined,
   IsEmail,
+  IsIn,
   IsInstance,
   IsInt,
   IsMongoId,
@@ -285,6 +286,18 @@ describe('@AnyOf()', () => {
     expect(await errorsWith(AnyOf([IsInt()], { validateIf }), 'x')).toEqual(['value: anyOf']);
     // Once for each validation: with validateSync, and then with validate.
     expect(asked).toEqual(['y', 'y', 'x', 'x']);
+  });
+
+  it('shows the empty string that an alternative asks for', () => {
+    class Post {
+      @Equals('') note = 'a';
+      @AnyOf([Equals(''), IsIn(['', 'draft'])]) status = 'a';
+    }
+
+    expect(validateSync(new Post()).map(error => error.constraints)).toEqual([
+      { equals: 'note must be equal to ""' },
+      { anyOf: 'status must be equal to "" or status must be one of the following values: "", draft' },
+    ]);
   });
 
   it('gives each item one alternative, not always the same', async () => {

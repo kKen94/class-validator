@@ -262,7 +262,7 @@ describe('class-transformer metadata', () => {
     expect(new Set(received)).toEqual(new Set(['main']));
   });
 
-  it('never constructs the declared type', () => {
+  it('never constructs the declared type for the output', () => {
     let constructed = 0;
     class Child {
       @IsString() name: string;
@@ -275,7 +275,7 @@ describe('class-transformer metadata', () => {
       @ValidateNested() @Type(() => Child) child: Child;
     }
 
-    expect(schemaOf(Parent).properties).toEqual({ child: { $ref: '#/$defs/Child' } });
+    expect(schemaOf(Parent, { direction: 'output' }).properties).toEqual({ child: { $ref: '#/$defs/Child' } });
     expect(constructed).toBe(0);
   });
 

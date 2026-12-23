@@ -44,6 +44,12 @@ export interface ValidationMetadata {
   validator?: ValidatorConstraintInterface;
 
   /**
+   * Whether the validator object is one of this package, which answers at once and calls no code of the application, as
+   * a schema needs to try the default of a property.
+   */
+  builtIn?: boolean;
+
+  /**
    * Whether the validator object returns promises, so that validateSync skips it. A constraint class declares it in
    * `@ValidatorConstraint` instead.
    */
@@ -137,6 +143,7 @@ export function createValidationMetadata(args: ValidationMetadataArgs): Validati
     propertyName,
     constraintCls: args.constraintCls,
     validator: args.validator,
+    builtIn: args.builtIn,
     async: args.async ?? false,
     constraints: args.constraints ?? [],
     message: options?.message,

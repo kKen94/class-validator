@@ -580,7 +580,8 @@ A string message can contain these tokens:
 - `$property{password}`: the name of another property of the same object, `password`, written in the same way;
 - `$target`: the name of the class of the validated object;
 - `$constraint1`, `$constraint2`, ... `$constraintN`: the constraints of the rule, usually the arguments of the
-  decorator. A `Date` prints in ISO 8601 and UTC, and an array as its elements separated by commas.
+  decorator. A `Date` prints in ISO 8601 and UTC, an empty string as `""`, and an array as its elements separated by
+  commas.
 
 With the [`propertyPath`](#names-of-the-client) option, `$property` and `$property{password}` show the names of the
 client.
@@ -942,6 +943,44 @@ export class Drawing {
     [IsInstance(Square), ValidateNested()],
   ])
   shape!: Circle | Square;
+}
+```
+
+Give no rule to the discriminator: class-transformer checks its name, and leaves the property out of the instance. A
+rule on it, such as `@IsString()`, then fails for every body, with `kind must be a string`, unless the discriminator has
+`keepDiscriminatorProperty: true`:
+
+```typescript
+import { Discriminator, Type } from '@kken94/class-transformer';
+import { IsNumber, IsString, ValidateNested } from '@kken94/class-validator';
+
+@Discriminator({
+  property: 'kind',
+  subTypes: () => [
+    { name: 'circle', value: Circle },
+    { name: 'square', value: Square },
+  ],
+  keepDiscriminatorProperty: true, // without it, no body passes the rule of `kind`
+})
+export abstract class Shape {
+  @IsString()
+  kind!: string;
+}
+
+export class Circle extends Shape {
+  @IsNumber()
+  radius!: number;
+}
+
+export class Square extends Shape {
+  @IsNumber()
+  side!: number;
+}
+
+export class Drawing {
+  @ValidateNested()
+  @Type(() => Shape)
+  shape!: Shape;
 }
 ```
 
@@ -1887,6 +1926,37 @@ the property optional and allow `null`; `@IsUndefinable()` makes it optional, an
 keeps it required. With `each`, the conditions are about the items: `@IsOptional({ each: true })` allows `null` in the
 list.
 
+A property with a default in the class is not required in the input, since `plainToInstance` keeps the default of a key
+that the body lacks, and its schema states the default:
+
+```typescript
+import { IsEmail, IsInt, IsString, Min } from '@kken94/class-validator';
+import { targetConstructorToSchema } from '@kken94/class-validator/json-schema';
+
+export class Search {
+  @IsInt()
+  @Min(1)
+  page = 1;
+
+  @IsString()
+  note = '';
+
+  @IsEmail()
+  email = '';
+}
+
+const { properties, required } = targetConstructorToSchema(Search);
+console.log(properties?.page); // { type: 'integer', minimum: 1, default: 1 }
+console.log(required); // ['email']
+```
+
+The default counts when it passes the rules of its property. The empty `email` fails them, as a body without an email
+does: it stays required. To read the defaults, the generation makes one instance of the class, with `new` and no
+arguments; a constructor that throws gives none. It states only strings, finite numbers, booleans and empty arrays, and
+none for a property with a rule that it cannot try: a custom one, `@EqualsProperty()`, `@ValidateIf()`, `@AllowIf()` or
+a `validateIf` option. A `default` in `@JSONSchema()` replaces that of the class, and makes the property optional in the
+input too. An optional property also states its default, and the schemas of the output state none of the class.
+
 A `Date` property, and `@IsDate()`, `@MinDate()` and `@MaxDate()`, are described as a string in the `date-time` format:
 the RFC 3339 date-time with an offset that `@Type(() => Date)` of class-transformer turns into a `Date`. The rules of
 date strings, `@IsDateString()` and `@IsISO8601()`, accept a date or a date-time.
@@ -2089,6 +2159,8 @@ a validator in front of your API, must accept what validation accepts, replace t
   always applied. The input is also described as if no `@Exclude({ if })` left anything out of it.
 - A custom rule makes its property required, even when its check accepts `undefined`. `@IsOptional()`, or a
   `@JSONSchema` function on the class that edits `required`, lifts that.
+- The `default` is the value that the instance has. Where a `@Transform()` makes it from another one, state the value
+  for the body, as in `@JSONSchema({ default: 5 })`.
 - Formats are annotations, which some validators check. They follow their standards, not validator.js:
   - `@IsDateString()` and `@IsISO8601()` accept more forms of ISO 8601 than the `date` and `date-time` formats, which
     follow RFC 3339. A local date-time without an offset, such as `2020-01-01T10:30` from an HTML `datetime-local`

@@ -175,8 +175,8 @@ for (const apply of [applyLegacy, applyStandard]) {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     type: 'object',
     title: 'An article',
-    properties: { title: { type: 'string', description: 'The title' } },
-    required: ['title'],
+    // The default passes a rule that the other build may have made, which each build knows as one of the package.
+    properties: { title: { type: 'string', description: 'The title', default: '' } },
   });
   for (const [describing, name] of /** @type {[typeof esmJsonSchema, string][]} */ ([
     [esmJsonSchema, 'ESM'],

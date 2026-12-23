@@ -396,6 +396,10 @@ Compare the document of your API before and after the upgrade: a client generate
   class-transformer writes it only then. Before, the groups and the versions were ignored.
 - `required` also lists the properties with `@ValidateNested()` and those with rules that have `each`, unless a
   condition lets them be missing.
+- `required` leaves out, in the input, the properties whose default in the class passes their rules, such as `page = 1`
+  with `@IsInt()`, and those with a `default` in `@JSONSchema()`: the schema states the `default`. The generation calls
+  the constructor of each class that has such a property, without arguments. For a property that clients must always
+  send, remove the initializer.
 - A record is described by the rules with `each: 'record'`, no longer by the `collection: Object` of `@Type`.
 - `@IsInstance()` of a class without rules, such as an `ObjectId`, gives `{}`, which accepts anything. Before, it gave
   an object without properties, which refuses the text that such a class has in JSON.

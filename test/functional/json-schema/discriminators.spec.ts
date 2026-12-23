@@ -176,7 +176,7 @@ describe('the discriminator of a class', () => {
 
     const input = schemaOf(Circle);
     expect(input).toMatchObject({ properties });
-    expect(input.required).toEqual(['label', 'radius']);
+    expect(input.required).toBeUndefined();
     expect(plainToInstance(Circle, { label: 'a', radius: 1 })).toBeInstanceOf(Circle);
     expect(() => plainToInstance(Circle, { kind: 'square', label: 'a', radius: 1 })).toThrow(DiscriminatorError);
   });
@@ -293,7 +293,7 @@ describe('the discriminator of a class', () => {
     expect(schemaOf(Triangle)).toMatchObject({
       type: 'object',
       properties: { label: { type: 'string' }, base: { type: 'integer' } },
-      required: ['label', 'base'],
+      required: ['base'],
     });
     expect(schemaOf(Triangle).properties).not.toHaveProperty('kind');
   });

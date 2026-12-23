@@ -32,6 +32,7 @@ export function IsDefined(validationOptions?: ValidationOptions): MemberDecorato
       },
       validationOptions,
     ),
+    builtIn: true,
     // A type of its own makes the executor apply the rule even when skipMissingProperties skips the others.
     type: ValidationTypes.IS_DEFINED,
   }));

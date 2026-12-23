@@ -85,13 +85,13 @@ export function propertyDecorator(
 }
 
 /**
- * ValidateBy with the name of the decorator for the errors of a misplaced one: a built-in decorator is named as it is
- * written, such as `@IsString()`, rather than by the ValidateBy it is built on.
+ * ValidateBy for the decorators of this package: the errors of a misplaced one name it as it is written, such as
+ * `@IsString()`, and its rule says that its validator is built in.
  */
 export function namedValidateBy(
   decorator: string,
   options: ValidateByOptions,
   validationOptions: ValidationOptions | undefined,
 ): MemberDecorator {
-  return propertyDecorator(decorator, () => customValidationArgs(options, validationOptions));
+  return propertyDecorator(decorator, () => ({ ...customValidationArgs(options, validationOptions), builtIn: true }));
 }

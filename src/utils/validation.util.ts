@@ -4,7 +4,7 @@ import { escapeControlCharacters } from './printable-text.util.js';
 
 /**
  * Convert the constraint to a string to be shown in an error. A date is written in ISO 8601, in UTC: the message then
- * reads the same whatever the time zone of the server.
+ * reads the same whatever the time zone of the server. An empty string is written as `""`.
  */
 export function constraintToString(constraint: unknown): string {
   if (Array.isArray(constraint)) {
@@ -12,6 +12,9 @@ export function constraintToString(constraint: unknown): string {
     // symbols.
     return (constraint as unknown[]).map(constraintToString).join(', ');
   }
+
+  // Unquoted, it would leave a hole in the message.
+  if (constraint === '') return '""';
 
   if (typeof constraint === 'symbol') {
     constraint = constraint.description;

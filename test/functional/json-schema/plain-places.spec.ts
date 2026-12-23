@@ -102,14 +102,15 @@ describe('the places of the properties in plain objects', () => {
 
   it('may be left empty in the output by the condition of @Exclude(), and are filled in the input', () => {
     class User {
-      @IsString() name = 'Ada';
-      @IsString() @Exclude({ if: ({ context }) => context !== 'admin' }) email = 'ada@example.com';
+      @IsString() name: string;
+      @IsString() @Exclude({ if: ({ context }) => context !== 'admin' }) email: string;
     }
+    const user = Object.assign(new User(), { name: 'Ada', email: 'ada@example.com' });
 
     const output = schemaOf(User, { direction: 'output' });
     expect(Object.keys(output.properties ?? {})).toEqual(['name', 'email']);
     expect(output.required).toEqual(['name']);
-    expect(instanceToPlain(new User())).toEqual({ name: 'Ada' });
+    expect(instanceToPlain(user)).toEqual({ name: 'Ada' });
     // The rules refuse a missing value, whatever left it out.
     expect(schemaOf(User).required).toEqual(['name', 'email']);
   });
@@ -184,9 +185,18 @@ describe('the places of the properties in plain objects', () => {
         @IsString() @Expose({ name: 'text' }) text = 'b';
       }
 
-      expect(schemaOf(Aliases, { classTransformerOptions }).properties).toEqual({ userid: { type: 'string' } });
+      expect(schemaOf(Aliases, { classTransformerOptions }).properties).toEqual({
+        userid: {
+          allOf: [
+            { type: 'string', default: 'a' },
+            { type: 'string', default: 'b' },
+          ],
+        },
+      });
       expect(instanceToPlain(new Aliases(), classTransformerOptions)).toEqual({ userid: 'b' });
-      expect(schemaOf(OwnName, { classTransformerOptions }).properties).toEqual({ text: { type: 'string' } });
+      expect(schemaOf(OwnName, { classTransformerOptions, direction: 'output' }).properties).toEqual({
+        text: { type: 'string' },
+      });
       expect(instanceToPlain(new OwnName(), classTransformerOptions)).toEqual({ text: 'b' });
     });
 
@@ -423,9 +433,10 @@ describe('the schemas with exposeNullFields: false', () => {
       // @IsNullable() lets a value be null, and refuses a missing one.
       bio: { type: 'string' },
       motto: { type: ['string', 'null'] },
-      name: { type: 'string' },
+      // The class has a value for it.
+      name: { type: ['string', 'null'], default: 'Ada' },
     });
-    expect(schema.required).toEqual(['bio', 'name', 'nothing', 'choice', 'union', 'items']);
+    expect(schema.required).toEqual(['bio', 'nothing', 'choice', 'union', 'items']);
     expect(schemaOf(Profile).properties).toMatchObject({
       bio: { type: ['string', 'null'] },
       motto: { type: 'string' },

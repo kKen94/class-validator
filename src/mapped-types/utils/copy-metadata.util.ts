@@ -61,6 +61,7 @@ function entryOf(rule: ValidationMetadata): StandardEntry {
     propertyName: rule.propertyName,
     constraintCls: rule.constraintCls,
     validator: rule.validator,
+    builtIn: rule.builtIn,
     async: rule.async,
     constraints: rule.constraints,
     validationOptions: {

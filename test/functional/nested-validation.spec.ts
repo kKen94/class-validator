@@ -1,4 +1,13 @@
-import { Contains, IsDefined, IsOptional, MinLength, ValidateNested } from '../../src/decorators/index';
+import { Discriminator, Type, plainToInstance } from '@kken94/class-transformer';
+import {
+  Contains,
+  IsDefined,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MinLength,
+  ValidateNested,
+} from '../../src/decorators/index';
 import { ValidationTypes } from '../../src/constants/validation-types.constant';
 import { validate, validateSync } from '../../src';
 import type { ValidationError } from '../../src';
@@ -501,5 +510,42 @@ describe('nested graphs', () => {
 
     expect(validateSync(new Request(), { forbidUnknownValues: false })).toEqual([]);
     expect(failures(validateSync(new Request()))).toEqual(['meta:unknownValue']);
+  });
+});
+
+describe('a discriminator of class-transformer with a rule', () => {
+  function drawingWith(options: { keepDiscriminatorProperty?: boolean }) {
+    @Discriminator({
+      ...options,
+      property: 'kind',
+      subTypes: () => [
+        { name: 'circle', value: Circle },
+        { name: 'square', value: Square },
+      ],
+    })
+    abstract class Shape {
+      @IsString() kind: string;
+    }
+    class Circle extends Shape {
+      @IsNumber() radius: number;
+    }
+    class Square extends Shape {
+      @IsNumber() side: number;
+    }
+    class Drawing {
+      @ValidateNested() @Type(() => Shape) shape: Shape;
+    }
+    return Drawing;
+  }
+  const body = { shape: { kind: 'circle', radius: 1 } };
+
+  it('fails for every body, since the instance does not have the property', () => {
+    const errors = validateSync(plainToInstance(drawingWith({}), body));
+
+    expect(errors[0]?.children?.map(({ constraints }) => constraints)).toEqual([{ isString: 'kind must be a string' }]);
+  });
+
+  it('passes with keepDiscriminatorProperty', () => {
+    expect(validateSync(plainToInstance(drawingWith({ keepDiscriminatorProperty: true }), body))).toEqual([]);
   });
 });

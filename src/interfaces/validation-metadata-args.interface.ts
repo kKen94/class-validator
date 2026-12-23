@@ -42,6 +42,11 @@ export interface ValidationMetadataArgs {
   validator?: ValidatorConstraintInterface;
 
   /**
+   * Whether the validator object is one of this package.
+   */
+  builtIn?: boolean;
+
+  /**
    * Whether the validator object returns promises.
    */
   async?: boolean;

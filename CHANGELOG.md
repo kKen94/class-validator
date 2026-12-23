@@ -134,6 +134,10 @@ changes give no error when you compile: they show when a value comes in.
 - `required` follows validation: the properties with `@ValidateNested()` or with a rule that has `each` are in it,
   unless a condition or the groups say otherwise. Without a `@Type`, the value of `@ValidateNested()`, or each of its
   items, is described as an object, where it had no description.
+- A default of the class, such as `page = 1`, makes its property optional in the schemas of the input, which state it as
+  `default`, when it passes the rules of the property: a body without the key does too. The generation makes one
+  instance of the class to read it, and `ValidationMetadata.builtIn` tells it the rules of this package. A `default` in
+  `@JSONSchema()` makes the property optional in the input as well.
 - A rule with `each: 'record'` describes a record, no longer the `collection: Object` of class-transformer's `@Type`:
   with `each: true` such a property is described as an array.
 - `classTransformerMetadataStorage` takes the `defaultMetadataStorage` of `@kken94/class-transformer` 2, and throws a
@@ -236,6 +240,8 @@ changes give no error when you compile: they show when a value comes in.
   such as `ja-JP` and `hi-IN`, 18 of `@IsDecimal()`, `fr-DJ` of `@IsMobilePhone()` and `MC` of `@IsPostalCode()`.
 - A name or a key longer than 100 characters is cut in the messages and in `toString()`: the client that sends a long
   one could make every message of a list repeat it. `ValidationError.property` holds it whole.
+- An empty string among the constraints of a rule shows as `""` in the messages, alone and in a list, as in
+  `note must be equal to ""`. Before, it left a hole in the text.
 - The errors have the order of the properties and of the items, whatever settles first. Before, the error of a
   `@ValidatePromise()` property came after those of the properties that wait for nothing.
 

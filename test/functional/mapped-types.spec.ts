@@ -209,7 +209,7 @@ describe('the classes of the mapped types', () => {
     expect(calls).toBe(1);
 
     const { note, ...kept } = targetConstructorToSchema(Order).properties ?? {};
-    expect(note).toEqual({ type: 'string' });
+    expect(note).toEqual({ type: 'string', default: 'a' });
     expect(targetConstructorToSchema(OmitType(Order, ['note'])).properties).toEqual(kept);
   });
 

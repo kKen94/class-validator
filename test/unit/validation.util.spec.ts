@@ -13,6 +13,11 @@ describe('constraintToString', () => {
   it('writes every item of a list, symbols and null included', () => {
     expect(constraintToString([Symbol('draft'), null, ['a', 'b']])).toBe('draft, null, a, b');
   });
+
+  it('writes an empty string in quotes, alone and in a list', () => {
+    expect(constraintToString('')).toBe('""');
+    expect(constraintToString(['', 'draft'])).toBe('"", draft');
+  });
 });
 
 describe('replaceMessageSpecialTokens', () => {

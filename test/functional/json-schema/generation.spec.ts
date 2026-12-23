@@ -391,7 +391,7 @@ describe('@JSONSchema', () => {
     expect(schema.deprecated).toBe(true);
     expect(schema.description).toEqual('A User object');
     expect(schema.examples).toEqual([{ id: '123' }]);
-    expect(schema.required).toEqual(['id', 'tags']);
+    expect(schema.required).toEqual(['tags']);
     expect(schema.type).toEqual('object');
   });
 
@@ -561,14 +561,14 @@ describe('inherited rules', () => {
         password: { type: ['string', 'null'], description: 'Password field', title: 'Password' },
         phone: { not: { type: 'null' }, type: 'string' },
       },
-      required: ['email', 'phone'],
+      required: ['phone'],
     });
 
     expect(schemas.Person).toEqual({
       type: 'object',
       title: 'User object',
       properties: PERSON_PROPERTIES,
-      required: ['email', 'password', 'name', 'welcome'],
+      required: ['password', 'name', 'welcome'],
     });
     expect(Object.keys(schemas.Person?.properties ?? {})).toEqual(['email', 'password', 'phone', 'name', 'welcome']);
   });
@@ -576,8 +576,8 @@ describe('inherited rules', () => {
   it('applies the inherited @IsDefined() with skipMissingProperties, unless an @IsOptional() applies too', () => {
     const schemas = validationMetadatasToSchemas({ classes: [BaseContent, Person], skipMissingProperties: true });
 
-    expect(schemas.BaseContent?.required).toEqual(['email', 'phone']);
-    expect(schemas.Person?.required).toEqual(['email', 'password']);
+    expect(schemas.BaseContent?.required).toEqual(['phone']);
+    expect(schemas.Person?.required).toEqual(['password']);
   });
 
   it('lists the properties from the root of the hierarchy down', () => {
@@ -599,7 +599,7 @@ describe('inherited rules', () => {
       $schema: DIALECT,
       type: 'object',
       properties: PERSON_PROPERTIES,
-      required: ['email', 'password', 'name', 'welcome'],
+      required: ['password', 'name', 'welcome'],
     });
   });
 });

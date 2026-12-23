@@ -8,6 +8,7 @@ import { checksValue } from '../metadata/rule-kinds.js';
 import { ANY_OF, itemRulesOf, VALIDATE_EACH } from '../metadata/rule-lists.js';
 import type { ValidationMetadata } from '../metadata/validation-metadata.js';
 import { unknownTransformerShape } from '../utils/transformer-shape.util.js';
+import { ClassDefaults, type DefaultValue } from './class-defaults.js';
 import { defaultConverters } from './constants/default-converters.constant.js';
 import { DecoratorSchemas } from './decorator-schemas.js';
 import type { ClassTransformerMetadataStorage } from './interfaces/class-transformer.interface.js';
@@ -71,13 +72,15 @@ function pointerTo(name: string): string {
 
 /**
  * Makes the schemas of one call. It resolves the metadata storage and the converters once, and keeps what the call
- * learns: the names of the classes, the classes still to describe and the `@JSONSchema` schemas it has read.
+ * learns: the names of the classes, the classes still to describe, their defaults and the `@JSONSchema` schemas it has
+ * read.
  */
 class SchemaGenerator {
   readonly #options: ResolvedOptions;
   readonly #storage: MetadataStorage = getMetadataStorage();
   readonly #converters: SchemaConverters;
   readonly #decorators = new DecoratorSchemas();
+  readonly #defaults = new ClassDefaults();
   readonly #names = new Map<AnyClass, string>();
   readonly #classesByName = new Map<string, AnyClass>();
   readonly #queue: AnyClass[] = [];
@@ -200,8 +203,13 @@ class SchemaGenerator {
       const place = this.#placeOf(target, property);
       if (place === undefined) continue;
       const mayBeLeftOut = direction === 'output' && this.#mayBeLeftOut(propertyRules, place);
-      const required = !mayBeLeftOut && propertyRefuses(undefined, propertyRules, this.#options);
-      const schema = this.#propertySchema(target, property, propertyRules, required);
+      const initial =
+        direction === 'input' ? this.#defaults.find(target, property, propertyRules, this.#options) : undefined;
+      const isNeeded =
+        !mayBeLeftOut && initial === undefined && propertyRefuses(undefined, propertyRules, this.#options);
+      const schema = this.#propertySchema(target, property, propertyRules, isNeeded, initial);
+      // A default that @JSONSchema() states is one that the application gives to a missing value.
+      const required = isNeeded && (direction === 'output' || schema.default === undefined);
       const isNamedByPolicy = this.#isNamedByPolicy(target, property);
       placed.push({ property, path: place.path, isNamedByPolicy, schema, required, mayBeLeftOut });
     }
@@ -255,6 +263,7 @@ class SchemaGenerator {
     propertyName: string,
     rules: readonly ValidationMetadata[],
     required: boolean,
+    initial: DefaultValue | undefined,
   ): JsonSchema {
     const value: PropertyValue = {
       kind: propertyKind(this.#options, target, propertyName),
@@ -266,6 +275,7 @@ class SchemaGenerator {
       listsOf: rule => this.#listsOf(context, rule, value),
     };
     let schema = this.#valueSchema(context, rules, value);
+    if (initial !== undefined) schema = { ...schema, default: clone(initial) };
     for (const decoratorSchema of this.#decorators.propertySchemas(target, propertyName)) {
       schema = this.#apply(decoratorSchema, schema, `${target.name}.${propertyName}`);
     }
