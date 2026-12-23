@@ -1,7 +1,6 @@
-// The TypeScript examples of README.md, as check-readme.mjs type-checks them against the build in dist/, and as
-// create-consumer.mjs writes them into a project that installs the packed package, for CI to type-check them with
-// each supported version of TypeScript.
-import { readFileSync } from 'node:fs';
+// What the TypeScript examples of the documents need to compile: the names that they share, and the compiler settings.
+// check-examples.mjs type-checks them against the build in dist/, and create-consumer.mjs writes them into a project
+// that installs the packed package, for CI to type-check them with each supported version of TypeScript.
 
 /**
  * The names the examples use without declaring them: the objects and the functions that an application would have,
@@ -17,6 +16,7 @@ declare class Page {
   slug: string;
 }
 declare class AppModule {}
+declare const BodyPipe: typeof import('@nestjs/common').ValidationPipe;
 declare class UserNameFree {
   validate(userName: unknown): Promise<boolean>;
   defaultMessage(): string;
@@ -45,14 +45,22 @@ declare module '@nestjs/common' {
   export interface ArgumentMetadata {
     type: 'body' | 'query' | 'param' | 'custom';
   }
+  interface ValidationPipeOptions {
+    transform?: boolean;
+    groups?: string[];
+    validatorPackage?: object;
+    transformerPackage?: object;
+    forbidUnknownValues?: boolean;
+    exceptionFactory?: (errors: ValidationError[]) => unknown;
+  }
   export class ValidationPipe {
     transform(value: any, metadata: ArgumentMetadata): Promise<any>;
-    constructor(options?: {
-      validatorPackage?: object;
-      transformerPackage?: object;
-      forbidUnknownValues?: boolean;
-      exceptionFactory?: (errors: ValidationError[]) => unknown;
-    });
+    protected toValidate(metadata: ArgumentMetadata): boolean;
+    constructor(options?: ValidationPipeOptions);
+  }
+  export class ParseArrayPipe {
+    protected readonly validationPipe: ValidationPipe;
+    constructor(options?: ValidationPipeOptions & { items?: new (...args: any[]) => unknown; stopAtFirstError?: boolean });
   }
 }
 declare module 'node:async_hooks' {
@@ -100,38 +108,3 @@ export const COMPILER_OPTIONS = {
     emitDecoratorMetadata: true,
   },
 };
-
-const OPENING_FENCE = /^( *)(`{3,}|~{3,})\s*(\S*)/;
-const SKIPPED = /^<!-- not compiled: .+ -->$/;
-
-/**
- * Reads the examples of a Markdown file: its code blocks fenced as `typescript` or `ts`, but the ones that follow a
- * line `<!-- not compiled: <reason> -->`. Blank lines may come between that line and its block, as Prettier puts one
- * there.
- *
- * @param {string} path - The Markdown file.
- * @returns {{ line: number; code: string }[]} Each example with the line of the file where its code starts.
- */
-export function readExamples(path) {
-  const lines = readFileSync(path, 'utf8').split('\n');
-  /** @type {{ line: number; code: string }[]} */
-  const examples = [];
-  for (let index = 0; index < lines.length; index++) {
-    const opening = OPENING_FENCE.exec(lines[index] ?? '');
-    if (!opening) continue;
-    const [, indent = '', fence = '', language] = opening;
-    // The block ends at a line of the same fence character, at least as long as the opening fence.
-    const closing = lines.findIndex((line, after) => {
-      const trimmed = line.trim();
-      return after > index && trimmed.length >= fence.length && [...trimmed].every(char => char === fence[0]);
-    });
-    const end = closing === -1 ? lines.length : closing;
-    const previous = lines.slice(0, index).findLast(line => line.trim() !== '') ?? '';
-    if ((language === 'typescript' || language === 'ts') && !SKIPPED.test(previous.trim())) {
-      const code = lines.slice(index + 1, end).map(line => line.slice(indent.length));
-      examples.push({ line: index + 2, code: code.join('\n') });
-    }
-    index = end;
-  }
-  return examples;
-}

@@ -294,7 +294,7 @@ expectType<MemberDecorator>(IsNullable());
 expectType<MemberDecorator>(IsUndefinable());
 
 // A condition receives the object and the value as an object and an unknown value, and may declare their types, as the
-// README does. The arguments of its rule come third.
+// guides do. The arguments of its rule come third.
 export const conditionParameters: Equal<
   Parameters<ValidationCondition>,
   [object: object, value: unknown, args: ValidationArguments]

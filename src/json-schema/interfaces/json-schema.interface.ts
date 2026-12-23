@@ -177,9 +177,9 @@ export type DecoratorSchema = JsonSchema | ((schema: JsonSchema, options: JsonSc
 export interface JsonSchemaOptions {
   /**
    * The classes that `validationMetadatasToSchemas` describes, with every class they reach through nested rules.
-   * Without it, the result describes the classes that the metadata storage knows: with experimentalDecorators every
-   * decorated class, with standard decorators only those validated or described so far. Pass it with standard
-   * decorators.
+   * Always pass it for the document of an API. Without it, the result has the classes with rules of their own that the
+   * metadata storage knows: with experimentalDecorators every decorated class, but those of the mapped types only once
+   * they are validated or described, and with standard decorators only the classes validated or described so far.
    */
   classes?: readonly AnyClass[];
 

@@ -16,7 +16,7 @@ import type { ValidationError, ValidationMetadata, ValidatorConstraintInterface 
 import type { SharedData } from '../../src/metadata/shared-data';
 
 // The rules that class-validator shares with its other copies in one process, such as its ESM and its CommonJS build
-// or a second install, as the README documents them: plain data under a registered symbol of the global object, which
+// or a second install, as docs/metadata.md documents them: plain data under a registered symbol of the global object, which
 // each copy reads and changes with code of its own.
 const KEY = Symbol.for('@kken94/class-validator.metadata-storage.v2');
 const CONTAINER_KEY = Symbol.for('@kken94/class-validator.container.v2');

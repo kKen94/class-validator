@@ -15,275 +15,161 @@ and its entry under Fixed says so.
 
 ## [Unreleased]
 
-The items of a collection and the nested objects are now values of their own: a wrong item has an error of its own, a
-value of another shape fails instead of passing in silence, and so does a missing nested object. `@AnyOf()` checks a
-value of several kinds, `@IsTuple()` the positions of an array, and `@ValidateEach()` the lists in a list. A validation
-can give its rules a context, name the properties as the client does, and check only some of them. The decorators take
-more of the options of validator.js, lists of locales and of regions, and arrow functions for what a cycle of imports
-leaves undefined, and twelve more checks have a decorator, `@IsBigInt()` among them. The schemas and the mapped types
-follow class-transformer 2.0. validator.js is the only package that comes along with this one.
+In this version a wrong item of a list has an error of its own, and a value of the wrong kind fails instead of passing
+in silence: `"abc"` for a list, or nothing for a nested object. It adds rules for a value of several kinds, a context
+for your rules and the names of the client in the errors, and its schemas follow class-transformer 2.0.
 
-The [migration guide][migration-guide] has the steps, from 1.x and from class-validator 0.15. Most of the breaking
-changes give no error when you compile: they show when a value comes in.
+This section lists the changes from 1.0. From class-validator 0.15, read [its migration guide][from-015] instead, which
+has the changes of 1.0 too. Most projects meet the first four breaking changes and the errors of the items, which give
+no error before a value comes in: [the guide from 1.x][from-1x] has a script that finds the places. Upgrade the
+`@kken94` packages that you use together.
 
 ### Breaking Changes
 
-#### Package
+#### Which values pass
 
-- `@kken94/class-transformer` `^2.0.0` is an optional peer dependency: the JSON Schema generation and the mapped types
-  read its decorators. With an earlier release of it npm stops with an `ERESOLVE` error.
-- The rules, the container and the schemas of `@JSONSchema` are shared under keys that end in `.v2`, such as
-  `Symbol.for('@kken94/class-validator.metadata-storage.v2')`, since the rules have another shape. A copy of 1.x and one
-  of 2.x loaded in one process do not see each other's rules: when 1.x decorated a class or one of its ancestors, the
-  validation, the schemas and the mapped types throw a `TypeError` that names it, because without its rules anything
-  would pass where `forbidUnknownValues` is off. Use one version in a program, that of the libraries that depend on the
-  package included.
-- `@types/validator` no longer comes along with the package: a project whose own code imports validator.js, or names its
-  types, installs it itself (typestack/class-validator#2583).
+- `@ValidateNested()` requires its object: a missing one fails with `address must be an object`, unless `@IsOptional()`
+  or another condition lets it be missing. [#717], [#1082]
+- `each: true` needs an array, a Set or a Map: any other value fails with `tags must be an array`. In 1.x `"abc"` passed
+  `@IsString({ each: true })`. The values of a plain object take `each: 'record'`. [#1858], [#1597]
+- `@ValidateNested()` without `each` takes one object, and refuses an array, a Set and a Map. In 1.x it validated their
+  items. [#2480], [#1033], [#306], [#1399], [#2264]
+- `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()` and `@ValidateIf()` come from the nearest class that decorates
+  the property: a subclass that adds a rule makes it required, unless it repeats the condition. [#1267], [#1201],
+  [#748], [#2641], [#2609], [#1492]
+- `@IsOptional({ each: true })` and the other conditions with `each` are about the items, no longer about the property.
+  [#1382], [#2587], [#2474]
+- `skipMissingProperties` and the other skip options are about properties: a `null` or `undefined` item of a list fails.
+- `@IsObject()`, `@IsNotEmptyObject()` and their functions refuse functions. [#2515], [#2684]
+- `@Min()`, `@Max()`, `@IsPositive()`, `@IsNegative()` and `@IsDivisibleBy()` accept a `bigint`, which failed them.
+  [#1255]
 
-#### Removed APIs
+#### The errors
 
-- `buildMessage`. A custom rule gives its default message as `defaultMessage: () => '$property must be a slug'`: for a
-  rule with `each`, `$property` shows the item, as in `slugs[1]`.
-- The `each` member of `MessageArguments`. A message function tells an item by `key`, which is `undefined` for a
-  property.
+- The errors of the items are among the `children` of the error of the list, each with the position or the key of its
+  item, and no longer in its `constraints`. [#567], [#2235], [#1946]
+- The messages name the item: `tags[1] must be a string`, no longer `each value in tags must be a string`.
+- `args.value` and `$value`, in a rule with `each`, are the item, no longer the whole list.
+- The validation looks at no more items after 1,000 failed values, and reports no more unknown properties. The new
+  option `maxErrors` sets another limit.
+- The rules about a value run before those with `each`, about its items, wherever you write them.
+- `maxDepth` counts every collection whose items have rules as a level.
+- `$property{name}` in a message is the name of another property.
 
-#### Changed APIs
+#### What throws
 
-- `each` is `boolean | 'record'`, in the options of the decorators and in `ValidationMetadata`.
-- For a rule with `each`, `args.value` is the item, in the validators and in the messages, where it was the whole
-  collection, and `$value` shows it.
-- `ValidationArguments` has a `context` member: objects built by hand, such as in tests that call the `validate` of a
-  constraint class, need it. `ValidationArguments` and `MessageArguments` take its type as their second type parameter,
-  `unknown` by default. `MessageFunction`, the type of the `message` option, and `MessagesFunction`, that of `messages`,
-  let a function declare both.
-- `ValidationCondition` has a third parameter, the arguments of the rule: code that calls the `validateIf` of a
-  `ValidationMetadata` itself needs them.
-- In a string message, `$property{name}` is a token of its own, for another property of the object. Before, it was
-  `$property` followed by the text in braces.
-- `@IsHexColor()`, `@IsJSON()`, `@IsBase32()` and `@IsCreditCard()` take the options of their check before the
-  validation options, as the other decorators with options do, and `@IsAlpha()` and `@IsAlphanumeric()` take them after
-  the locale: `@IsJSON({ each: true })` becomes `@IsJSON(undefined, { each: true })`, and
-  `@IsAlpha('it-IT', { each: true })` becomes `@IsAlpha('it-IT', undefined, { each: true })`. TypeScript refuses the
-  earlier calls, and in JavaScript they throw a `TypeError`, as the validation options would be lost.
-- `@IsRgbColor()` and `isRgbColor` take options instead of a boolean: `@IsRgbColor(false)` becomes
-  `@IsRgbColor({ includePercentValues: false })`. A boolean makes both throw a `TypeError`.
-- Three settings that never worked no longer compile: the locale `es-AR` of `@IsAlpha()` and `@IsAlphanumeric()`, for
-  which validator.js throws; the locales `es-AR`, `he` and `sk-SK` of `@IsNumberString()`, whose decimal separator it
-  does not know, so that `1n5` passed; and `max_allowed_length: false` of `@IsUrl()`, which failed every URL:
-  `validate_length: false` lifts the limit. With `exactOptionalPropertyTypes`, an option of a check cannot be
-  `undefined` either, as the other options of the package: leave it out.
-- `isInstance` is a type guard: where it returns `true`, TypeScript takes the value for an instance of the class. It
-  throws a `TypeError` for a class that is `undefined`, instead of returning `false` (typestack/class-validator#2233).
-- `ValidationMetadata.constraintCls` can be an arrow function that returns the constraint class, as its decorator got
-  it.
-- `groupByPropertyName()` of the metadata storage returns a `Map`, in the order of the class, instead of an object,
-  which put names such as `1` first.
-- The `namingPolicy` option of the schemas moves into the new `classTransformerOptions`. TypeScript refuses it in its
-  old place, and JavaScript ignores it there.
-- The context of a schema converter has a `listsOf` member: code that calls a converter itself gives it one.
+- A condition of `@ValidateIf()` or `validateIf` that returns a promise throws a `TypeError` during the validation. In
+  1.x any promise counted as `true`.
+- These throw a `TypeError` when the class is defined: `@IsEnum()` with an array; `@IsEnum()`, `@IsInstance()`,
+  `ValidateBy` and `registerDecorator` with `undefined`; `@ValidateIf()` without a function; `@Min()` and `@Max()`
+  without a number or a `bigint`. [#2558]
+- So do `@IsTaxId('IT')` and other locales or countries that validator.js does not know, which threw when a value came
+  in.
+- A class decorated with 1.x throws a `TypeError` that names it.
 
-#### Validation
+#### Signatures and types
 
-- A rule with `each: true`, `@ValidateNested({ each: true })` included, needs an array, a Set or a Map: any other value
-  fails with the key `isArray`, as in `tags must be an array`. Before, it was checked as one value, so that `"abc"`
-  passed `@IsString({ each: true })`, and `{}` every rule with `each`. The values of a plain object take
-  `each: 'record'`, which refuses anything else with the key `isObject`, as in `votes must be an object`
-  (typestack/class-validator#1858, typestack/class-validator#1597).
-- `@ValidateNested()` without `each` takes one object. It refuses an array, a Set and a Map, whose items it used to
-  validate: `[]` no longer passes for an object. With `each`, it refuses an array inside the array. The message of
-  `nestedValidation` is `author must be an object`, or `tags[2] must be an object` for an item
-  (typestack/class-validator#2480, typestack/class-validator#1033, typestack/class-validator#306,
-  typestack/class-validator#1399, typestack/class-validator#2264).
-- `@ValidateNested()` requires its value, as the other rules do: a missing object fails with
-  `address must be an object`, unless `@IsOptional()`, another condition or a skip option lets it be missing, and with
-  `each` a missing collection fails with the key `isArray`. `@IsDefined()` next to it is no longer needed. In a
-  validation with groups, a `@ValidateNested()` without groups of its own does not require the object
-  (typestack/class-validator#717, typestack/class-validator#1082).
-- The conditions of a property, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()` and `@ValidateIf()`, come from the
-  nearest class that has a rule on it. A subclass that decorates an inherited optional property makes it required,
-  unless it repeats the condition, and so does a subclass of a `PartialType`: before, the condition of the parent held
-  even next to the `@IsDefined()` of the subclass. The other rules of the parent still apply
-  (typestack/class-validator#1267, typestack/class-validator#1201, typestack/class-validator#748,
-  typestack/class-validator#2641, typestack/class-validator#2609, typestack/class-validator#1492).
-- The failures of the items of a collection are no longer in the `constraints` of the property. Each item that fails has
-  an error among its `children`, with the position or the key of the item as `property`, as the errors of nested objects
-  always had, and `toString()` and the paths of `toStandardSchema()` name it. The default messages name the item,
-  `tags[1] must be a string`, instead of `each value in tags must be a string` (typestack/class-validator#567,
-  typestack/class-validator#2235, typestack/class-validator#1946).
-- After 1,000 failed values, the limit of the new `maxErrors` option, the validation looks at no more items, and reports
-  no more unknown properties. The rules of `@ValidateObject()` that read a value left unchecked do not run.
-- The rules about a value run before those with `each`, about its items, wherever they are written.
-- The skip options, such as `skipMissingProperties`, are about properties: an item of `@ValidateNested({ each: true })`
-  that is `null` or `undefined` fails. Before, they skipped it, and an `undefined` item always passed.
-- Every collection whose items have rules is a level of `maxDepth`: before, only those of `@ValidateNested()` were.
-- A condition that returns a promise makes the validation throw a `TypeError`. Before, any promise counted as `true`.
+- `@IsHexColor()`, `@IsJSON()`, `@IsBase32()`, `@IsCreditCard()`, `@IsAlpha()` and `@IsAlphanumeric()` take the options
+  of their check before the validation options: `@IsJSON(undefined, { each: true })`.
+- `@IsRgbColor()` and `isRgbColor` take `{ includePercentValues: false }` instead of `false`.
+- `buildMessage` is gone. A custom rule gives `defaultMessage: () => '$property must be a slug'`.
+- `isInstance` is a type guard, and throws a `TypeError` for a class that is `undefined`. [#2233]
+- `@types/validator` no longer comes with the package, whose own types take its place. A project that imports
+  validator.js installs it. [#2583]
+- `es-AR` in `@IsAlpha()`, some locales of `@IsNumberString()` and `max_allowed_length: false` of `@IsUrl()`, which
+  never worked, [no longer compile][compiler].
 
-#### Checks
+#### Schemas and mapped types
 
-- `isObject` and `isNotEmptyObject`, and so `@IsObject()` and `@IsNotEmptyObject()`, refuse functions
-  (typestack/class-validator#2515, typestack/class-validator#2684).
-- `@IsEnum()` throws a `TypeError` when the class is defined if it gets an array: use `@IsIn()`. Before, the items of
-  the array were its values. For `undefined`, as a cycle of imports can leave an enum, the error now says what to do
-  (typestack/class-validator#2558).
-- `@IsInstance()` throws a `TypeError` when the class is defined if it gets no class, and so do `ValidateBy` and
-  `registerDecorator` if their `validator` is `undefined`. Before, every value failed `@IsInstance()`, and the rule of
-  the other two never ran. `@ValidateIf()` and `@AllowIf()` throw one if they get no function, and `@Min()` and `@Max()`
-  if they get neither a number nor a `bigint`.
-- A locale or a country that validator.js does not know throws a `TypeError` when the class is defined, in the
-  decorators that take one: `@IsTaxId('IT')` asks for `it-IT`. Before, it threw when the first string arrived, and
-  `@IsMobilePhone()` ignored it in a list. `@IsPassportNumber()` cannot tell, and refuses every value.
+- `@kken94/class-transformer` must be 2.0 where it is installed: npm stops with `ERESOLVE` otherwise.
+- `required` lists the properties with `@ValidateNested()` or a rule with `each`, and leaves out those whose default in
+  the class passes their rules. The schema states the `default`.
+- `namingPolicy` moves into the new option `classTransformerOptions`, whose `groups` and `version` choose the properties
+  too.
+- `each: 'record'` describes a record, no longer the `collection: Object` of `@Type`.
+- `@IsInstance()` of a class without rules gives `{}`, which accepts anything, instead of an empty object.
+- `IntersectionType` and the other helpers throw a `TypeError` for classes that [one class cannot stand
+  for][mapped-types].
 
-#### JSON Schema
+#### For authors of libraries
 
-- `required` follows validation: the properties with `@ValidateNested()` or with a rule that has `each` are in it,
-  unless a condition or the groups say otherwise. Without a `@Type`, the value of `@ValidateNested()`, or each of its
-  items, is described as an object, where it had no description.
-- A default of the class, such as `page = 1`, makes its property optional in the schemas of the input, which state it as
-  `default`, when it passes the rules of the property: a body without the key does too. The generation makes one
-  instance of the class to read it, and `ValidationMetadata.builtIn` tells it the rules of this package. A `default` in
-  `@JSONSchema()` makes the property optional in the input as well. A default that fails the rules makes the property
-  required, whatever its conditions, and a property with `@EqualsProperty()` alone is optional.
-- A rule with `each: 'record'` describes a record, no longer the `collection: Object` of class-transformer's `@Type`:
-  with `each: true` such a property is described as an array.
-- `classTransformerMetadataStorage` takes the `defaultMetadataStorage` of `@kken94/class-transformer` 2, and throws a
-  `TypeError` for that of 1.x.
-- The properties follow the `groups` and the `version` of the transformation, given in `classTransformerOptions`: one
-  with `@Expose({ groups: ['admin'] })` is described only with that group. Before, it always was.
-- `@IsInstance()` of a class without rules, such as an `ObjectId`, gives `{}`, which accepts anything. Before, it gave
-  an object without properties, though such a class may have another form in JSON.
-
-#### Mapped types
-
-- `IntersectionType` refuses classes that disagree on whether the items of a property that they share may be missing, as
-  it does for the property itself, and classes whose `@Expose()` or `@Exclude()` on the class are for different
-  transformations, by their `toClassOnly`, `toPlainOnly`, `groups`, `since` or `until`.
-- Every helper refuses a class whose `@Expose()` and `@Exclude()` on the class are all limited in this way when an
-  ancestor has others, which class-transformer 2.0 also applies: one class cannot say both.
+- `ValidationArguments` has a `context`, `ValidationCondition` a third parameter, and `SchemaConverterContext` a
+  `listsOf`: code that builds or calls them adds these.
+- `MessageArguments.each` is gone: `key` is `undefined` for a property.
+- In the metadata, `each` can be `'record'`, `constraintCls` can be a function that returns the class, and
+  `groupByPropertyName()` returns a `Map`.
+- The [shared data][shared-data] has new keys, which end in `.v2`, and another shape.
 
 ### Added
 
-- `@AnyOf()`, for a value that passes one of several rules, or lists of rules: `@AnyOf([IsUUID(), IsMongoId()])`, a word
-  or a list of words, one of several classes. When one alternative failed only inside the value, its errors are those of
-  the value; otherwise the key `anyOf` has one message for all. With it come `ANY_OF` and the types `RuleDecorator` and
-  `RuleList` (typestack/class-validator#160, typestack/class-validator#710, typestack/class-validator#2466,
-  typestack/class-validator#2575, typestack/class-validator#1679, typestack/class-validator#2008,
-  typestack/class-validator#2121, typestack/class-validator#2650).
-- `@IsTuple()`, which gives each position of an array its rules, and `@ValidateEach()`, which gives each item a list of
-  rules, for the lists in a list: `@ValidateEach([IsArray(), IsNumber({}, { each: true })])` is for a `number[][]`. With
-  them come `IS_TUPLE`, `VALIDATE_EACH` and the `ValidateEachOptions` type (typestack/class-validator#538,
-  typestack/class-validator#1049, typestack/class-validator#117).
-- `nestedClassesOf`, which returns the classes of the objects that a rule validates, those in the lists of `@AnyOf()`
-  included, for a framework that checks them when it starts.
-- The `context` option of the validation, for what the application knows during a call, such as the user of the request,
-  a transaction or a language: the validators, the messages and the conditions receive it as `args.context`, and the
-  errors never hold it (typestack/class-validator#677, typestack/class-validator#613, typestack/class-validator#76,
-  typestack/class-validator#1321, typestack/class-validator#2623, typestack/class-validator#631,
-  typestack/class-validator#685).
-- The conditions of `@ValidateIf()` and of the `validateIf` option receive the arguments of the rule as their third
-  parameter, with the `root` of the validation (typestack/class-validator#1469, typestack/class-validator#2415).
-- `ValidationArguments.key`, the position or the key of the item that a rule with `each` checks.
-- The `validationError.constraintValues` option, which adds the constraints of the failed rules to the errors, as
-  `ValidationError.constraintValues`, for clients that write texts of their own (typestack/class-validator#777,
-  typestack/class-validator#382, typestack/class-validator#2070).
-- The `propertyPath` option, which gives the keys that lead to a property for the client, such as those of the
-  `@Expose()` of class-transformer: the errors, the messages and the issues of `toStandardSchema()` follow the document
-  that the client sent. With it comes the `$property{name}` token, for the name of another property
-  (typestack/class-validator#220, typestack/class-validator#1273, typestack/class-transformer#1705).
-- The `maxErrors` option, which bounds the errors of a value sent to fail everywhere, and the work of the synchronous
-  rules on its items.
-- `@AllowIf()`, which says when a property may be there: when its condition returns `false`, the `whitelist` option
-  removes the property, or reports it with `forbidNonWhitelisted`, where `@ValidateIf()` leaves it in the object,
-  unchecked. With it comes the `ALLOW_IF` key (typestack/class-validator#1489, typestack/class-validator#2606,
-  typestack/class-validator#1424).
-- `@ValidateNested({ whitelist: false })`, which keeps the unknown properties of one nested object, and the
-  `ValidateNestedOptions` type (typestack/class-validator#1486, typestack/class-validator#1090).
-- The `properties` option, which runs the rules of some properties only, given as a list or as a function
-  (typestack/class-validator#336).
-- The options of validator.js that the decorators and the functions did not take: `require_hashtag` of `@IsHexColor()`,
-  `allow_primitives` and `allow_any_value` of `@IsJSON()`, `crockford` of `@IsBase32()`, `provider` of
-  `@IsCreditCard()`, `allowSpaces` of `@IsRgbColor()`, and `ignore` of `@IsAlpha()` and `@IsAlphanumeric()`. The schemas
-  follow them (typestack/class-validator#2566, typestack/class-validator#297, typestack/class-validator#1842).
-- Lists of locales for `@IsMobilePhone()`, as in `@IsMobilePhone(['it-IT', 'fr-FR'])`, and of regions for
-  `@IsPhoneNumber()`, as in `@IsPhoneNumber(['US', 'PR'])`: a number of any of them passes. The locale of
-  `@IsMobilePhone()` can also be `'any'` (typestack/class-validator#2489, typestack/class-validator#2604,
-  typestack/class-validator#2492, typestack/class-validator#2493, typestack/class-validator#2637).
-- Arrow functions for the classes and the enums that a cycle of imports leaves undefined, called when the rule is first
-  used: `@IsEnum(() => Role)`, `@IsInstance(() => Team)`, `@Validate(() => IsUnique)`,
-  `@ValidateObject(() => IsUnique)`, and the `validator` of `ValidateBy` and `registerDecorator`
-  (typestack/class-validator#936, typestack/class-validator#1628, typestack/class-validator#1189).
-- `@IsBigInt()`, `isBigInt` and `IS_BIG_INT`, for a `bigint`, which `@IsInt()` and `@IsNumber()` still refuse. `@Min()`,
-  `@Max()`, `@IsPositive()`, `@IsNegative()` and `@IsDivisibleBy()`, with their functions, take a `bigint` as the value
-  and as the limit, next to numbers: before, a `bigint` failed them. `$value` writes one in the messages, and the
-  schemas describe it as the string of digits that class-transformer reads and writes (typestack/class-validator#1255).
-- `@NotMatches()` and `notMatches`, for a string that must not match a pattern (typestack/class-validator#1551).
-- `@IsIPRange()`, `@IsSlug()`, `@IsLuhnNumber()`, `@IsVAT()`, `@IsIMEI()`, `@IsULID()`, `@IsTime()`, `@IsISO15924()`,
-  `@IsAbaRouting()` and `@IsMailtoURI()`, with a function and a schema each, for checks that validator.js already had
-  (typestack/class-validator#727, typestack/class-validator#2269, typestack/class-validator#2590,
-  typestack/class-validator#2519, typestack/class-validator#2441, typestack/class-validator#2497).
+#### Decorators
 
-- The `classTransformerOptions` option of the schemas, for the options of the transformation that decide its plain
-  objects, such as `groups`, `version`, `namingPolicy` and `exposeNullFields`.
-- The schemas describe what class-transformer 2.0 adds: a class with `@Discriminator()` is a schema of its own, with one
-  alternative for each subtype and one for the `fallback`, a condition of `@Exclude({ if })` makes the property optional
-  in the output, and one value that fills two properties is described by both.
-- `toStandardSchema()` takes an abstract class, such as the base of a hierarchy with `@Discriminator()`. An object whose
-  discriminator names no class gets an issue, and so does one nested deeper than a `maxDepth`, for which `validate()`
-  threw an error before.
-- A class with a private or protected constructor, such as the `DateTime` of luxon, is accepted wherever a class is
-  named: in `@IsInstance()`, `isInstance`, `toStandardSchema()`, the mapped types and the schemas, and by the decorators
-  of classes. `AnyClass` includes them, `AbstractClass` is what it was, and `ClosedClass` is their own type.
+- `@AnyOf()`: a value that passes one of several rules, or lists of rules, such as a word or a list of words. [#160],
+  [#710], [#2466], [#2575], [#1679], [#2008], [#2121], [#2650]
+- `@IsTuple()` gives each position of an array its rules, and `@ValidateEach()` each item of a list of lists. [#538],
+  [#1049], [#117]
+- `@AllowIf()`: when a property may be there at all. `whitelist` removes or reports it otherwise. [#1489], [#2606],
+  [#1424]
+- `@IsBigInt()` and `isBigInt`, for a `bigint`. [#1255]
+- `@NotMatches()` and `notMatches`, for a text that must not match a pattern. [#1551]
+- `@IsIPRange()`, `@IsSlug()`, `@IsLuhnNumber()`, `@IsVAT()`, `@IsIMEI()`, `@IsULID()`, `@IsTime()`, `@IsISO15924()`,
+  `@IsAbaRouting()` and `@IsMailtoURI()`. [#727], [#2269], [#2590], [#2519], [#2441], [#2497]
+- `@IsMobilePhone(['it-IT', 'fr-FR'])` and `@IsPhoneNumber(['US', 'PR'])` take lists. [#2489], [#2604], [#2492],
+  [#2493], [#2637]
+- `@IsHexColor()`, `@IsJSON()`, `@IsBase32()`, `@IsCreditCard()`, `@IsRgbColor()`, `@IsAlpha()` and `@IsAlphanumeric()`
+  take [the options of validator.js][decorators] that they lacked. [#2566], [#297], [#1842]
+- `@ValidateNested({ whitelist: false })` keeps the unknown properties of one object. [#1486], [#1090]
+- `@Validate(() => IsUnique)`, `@IsEnum(() => Role)` and `@IsInstance(() => Team)`: arrow functions, for cycles of
+  imports. [#936], [#1628], [#1189]
+
+#### Options and arguments
+
+- `context`: what the application gives to its rules, messages and conditions, such as the user of a request. [#677],
+  [#613], [#76], [#1321], [#2623], [#631], [#685]
+- `propertyPath`: the errors name the properties as the client does, such as `first_name`. [#220], [#1273],
+  [class-transformer#1705]
+- `properties`: only the rules of some properties run. [#336]
+- `validationError.constraintValues`: the errors hold the constraints, for clients with texts of their own. [#777],
+  [#382], [#2070]
+- `ValidationArguments.key`, the position or the key of an item, and the arguments of the rule for the conditions, with
+  the `root` of the validation. [#1469], [#2415]
+- `classTransformerOptions`, of the schemas: the options that you give to class-transformer.
+
+#### Exports
+
+- `nestedClassesOf`: the classes of the objects that a rule validates, for a framework that checks them when it starts.
+- `IsEmailOptions`, `MobilePhoneLocale` and the other types of the options and locales of validator.js, with the locales
+  that `@types/validator` lacked. [#2583]
+- `toStandardSchema()` takes an abstract class, and makes an issue of an unknown discriminator and of a value nested too
+  deep.
+- `validationMetadatasToSchemas` describes the classes with `@Discriminator()` and the conditions of `@Exclude({ if })`.
+- A class with a private or protected constructor is accepted wherever a class is named. `AnyClass` includes them, and
+  `AbstractClass` and `ClosedClass` are its two halves.
 
 ### Changed
 
-- Validation is faster: with `npm run bench`, on Node.js 24, 1.3 times as fast as 1.0.0 for one object, 1.1 for one with
-  six errors, and 2.8 for a list of 50 nested objects. A long list of strings or numbers is slower, since each item is a
-  value of its own now, and each wrong one has an error: 1,000 strings with one rule take about 30 µs instead of 8, and
-  75 µs when a tenth of them fail; with two rules, 1.4 and 3 times as long as before.
-- Releases are published on npm straight from GitHub Actions, from a tag that the maintainer signs with an SSH key of
-  their GitHub account, instead of waiting for the approval on npm that 1.0.0 went through. The release workflow refuses
-  any other tag.
-- The options and the locales of validator.js have types of this package, exported from the root, such as
-  `IsEmailOptions` and `MobilePhoneLocale`, with a comment for what each option does and its default. Before, they were
-  those of `@types/validator`, 872 kB next to every install, which could change them in a minor version
-  (typestack/class-validator#2583). They have the locales that those lacked: 23 of `@IsAlpha()` and `@IsAlphanumeric()`,
-  such as `ja-JP` and `hi-IN`, 18 of `@IsDecimal()`, `fr-DJ` of `@IsMobilePhone()` and `MC` of `@IsPostalCode()`.
-- A name or a key longer than 100 characters is cut in the messages and in `toString()`: the client that sends a long
-  one could make every message of a list repeat it. `ValidationError.property` holds it whole.
-- An empty string among the constraints of a rule shows as `""` in the messages, alone and in a list, as in
-  `note must be equal to ""`. Before, it left a hole in the text.
-- The errors have the order of the properties and of the items, and the failures of a value that of its rules, whatever
-  settles first. Before, the error of a `@ValidatePromise()` property came after those of the properties that wait for
-  nothing.
+- `validate` is 2.8 times as fast as in 1.0.0 for a list of 50 nested objects. It is slower for a list of 1,000 strings,
+  about 30 µs instead of 8, since each item is now a value of its own.
+- `$property` and `toString()` cut a name after 100 characters, and `$constraint1` shows an empty string as `""`.
+- `validate` gives the errors in the order of the properties, whatever settles first.
+- The documentation is a short README and [guides][guides], one for each kind of question.
 
 ### Fixed
 
-- `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()` and `@ValidateIf()` with `each` are about the items, as the
-  option says: `@IsOptional({ each: true })` lets the `null` and `undefined` items of a list pass, those of
-  `@ValidateNested({ each: true })` included, and the schemas allow `null` in the list. Before, the option was ignored
-  and the condition was about the property (typestack/class-validator#1382, typestack/class-validator#2587,
-  typestack/class-validator#2474).
-- A Set, a Map or a plain object of another realm, such as those that `structuredClone` returns in a test of Jest, is
-  the collection that it is.
-- `@ValidatePromise()` waits for every thenable, such as the promise of another realm, and with `each` for each item of
-  a collection.
-- The `constraints` of `@IsIBAN()` hold its options, as those of the other decorators do, for the messages and for the
-  converters of the schemas.
-- A string with half a surrogate pair, such as `"\ud800"` in JSON, gets an answer from `@IsEmail()` and
-  `@IsByteLength()`, which threw a `URIError`. `@IsPassportNumber()` takes the code of a country in lower case, for
-  which it threw too.
-- The mapped types keep a different `@Expose()` for each direction, such as one name to read and another to write.
-  Before, they threw a `TypeError`.
-- `forbidNonWhitelisted` no longer reports a property that is `undefined`, such as a field without decorators that
-  nobody sent: from target ES2022 every field of a class is a property of its instances. `whitelist` alone still removes
-  it (typestack/class-validator#1538).
+- `forbidNonWhitelisted` no longer reports a property that is `undefined`, such as a field that nobody sent. [#1538]
+- `each` takes the arrays, Sets, Maps and plain objects of another realm, such as those of `structuredClone` in Jest.
+- `@ValidatePromise()` waits for every thenable, and with `each` for each item of a collection.
+- `@IsEmail()` and `@IsByteLength()` answer for a text with half a surrogate pair, which threw a `URIError`.
+- `@IsPassportNumber()` takes the code of a country in lower case, which threw.
+- `@IsIBAN()` gives its options to the messages, as the other decorators do.
+- `PartialType` and the other mapped types keep a different `@Expose()` for each direction, which threw.
 
 ## [1.0.0][v1.0.0] - 2026-12-17
 
 First release of the fork, published on npm as `@kken94/class-validator`. It brings the library to current TypeScript
-and Node.js: standard decorators next to `experimentalDecorators`, ESM and CommonJS builds, and a core that is stricter
-and faster. Phone numbers move to their own entry point, and the JSON Schema generation of class-validator-jsonschema
-5.2.0 is folded in. The steps from 0.15 are in the [migration guide][from-015].
+and Node.js: standard decorators next to `experimentalDecorators`, ESM and CommonJS builds, and a core that is stricter.
+Phone numbers move to their own entry point, and the JSON Schema generation of class-validator-jsonschema 5.2.0 is
+folded in. The steps from 0.15 are in the [migration guide][from-015].
 
 ### Breaking Changes
 
@@ -429,7 +315,7 @@ and faster. Phone numbers move to their own entry point, and the JSON Schema gen
   removed or reported.
 - The class of an object comes from its prototype: an own `constructor` key no longer changes the rules that apply.
   NestJS's `ValidationPipe` sets such a key on string and array bodies, which therefore pass unless
-  `forbidUnknownValues` is `true`: see [NestJS](README.md#nestjs) in the README.
+  `forbidUnknownValues` is `true`: see [NestJS][nestjs].
 - `validate()` rejects, instead of throwing synchronously, when a validator throws, and it rejects only after every
   asynchronous validator has settled.
 - `validateSync` throws an `Error` when a validator not declared `async` returns a promise. Before, the rule passed, and
@@ -1214,7 +1100,91 @@ For more details see [#679](https://github.com/typestack/class-validator/issues/
 [validator-js]: https://github.com/chriso/validator.js
 [validator-js-release-notes]: https://github.com/chriso/validator.js/blob/master/CHANGELOG.md
 [google-libphonenumber]: https://github.com/ruimarinho/google-libphonenumber
-[migration-guide]: https://github.com/kKen94/class-validator/blob/main/MIGRATION.md
 [from-015]: https://github.com/kKen94/class-validator/blob/main/MIGRATION.md#from-015
+[from-1x]: https://github.com/kKen94/class-validator/blob/main/MIGRATION.md#from-1x
+[compiler]: https://github.com/kKen94/class-validator/blob/main/MIGRATION.md#what-the-compiler-finds
+[shared-data]: https://github.com/kKen94/class-validator/blob/main/docs/metadata.md#data-shared-between-copies
+[mapped-types]: https://github.com/kKen94/class-validator/blob/main/docs/mapped-types.md#with-class-transformer
+[decorators]: https://github.com/kKen94/class-validator/blob/main/docs/decorators.md#strings
+[nestjs]: https://github.com/kKen94/class-validator/blob/main/docs/nestjs.md#the-pipe
+[guides]: https://github.com/kKen94/class-validator#guides
+[class-transformer#1705]: https://github.com/typestack/class-transformer/issues/1705
+[#76]: https://github.com/typestack/class-validator/issues/76
+[#117]: https://github.com/typestack/class-validator/issues/117
+[#160]: https://github.com/typestack/class-validator/issues/160
+[#220]: https://github.com/typestack/class-validator/issues/220
+[#297]: https://github.com/typestack/class-validator/issues/297
+[#306]: https://github.com/typestack/class-validator/issues/306
+[#336]: https://github.com/typestack/class-validator/issues/336
+[#382]: https://github.com/typestack/class-validator/issues/382
+[#538]: https://github.com/typestack/class-validator/issues/538
+[#567]: https://github.com/typestack/class-validator/issues/567
+[#613]: https://github.com/typestack/class-validator/issues/613
+[#631]: https://github.com/typestack/class-validator/issues/631
+[#677]: https://github.com/typestack/class-validator/issues/677
+[#685]: https://github.com/typestack/class-validator/issues/685
+[#710]: https://github.com/typestack/class-validator/issues/710
+[#717]: https://github.com/typestack/class-validator/issues/717
+[#727]: https://github.com/typestack/class-validator/issues/727
+[#748]: https://github.com/typestack/class-validator/issues/748
+[#777]: https://github.com/typestack/class-validator/issues/777
+[#936]: https://github.com/typestack/class-validator/issues/936
+[#1033]: https://github.com/typestack/class-validator/issues/1033
+[#1049]: https://github.com/typestack/class-validator/issues/1049
+[#1082]: https://github.com/typestack/class-validator/issues/1082
+[#1090]: https://github.com/typestack/class-validator/issues/1090
+[#1189]: https://github.com/typestack/class-validator/issues/1189
+[#1201]: https://github.com/typestack/class-validator/issues/1201
+[#1255]: https://github.com/typestack/class-validator/issues/1255
+[#1267]: https://github.com/typestack/class-validator/issues/1267
+[#1273]: https://github.com/typestack/class-validator/issues/1273
+[#1321]: https://github.com/typestack/class-validator/issues/1321
+[#1382]: https://github.com/typestack/class-validator/issues/1382
+[#1399]: https://github.com/typestack/class-validator/issues/1399
+[#1424]: https://github.com/typestack/class-validator/issues/1424
+[#1469]: https://github.com/typestack/class-validator/issues/1469
+[#1486]: https://github.com/typestack/class-validator/issues/1486
+[#1489]: https://github.com/typestack/class-validator/issues/1489
+[#1492]: https://github.com/typestack/class-validator/issues/1492
+[#1538]: https://github.com/typestack/class-validator/issues/1538
+[#1551]: https://github.com/typestack/class-validator/issues/1551
+[#1597]: https://github.com/typestack/class-validator/issues/1597
+[#1628]: https://github.com/typestack/class-validator/issues/1628
+[#1679]: https://github.com/typestack/class-validator/issues/1679
+[#1842]: https://github.com/typestack/class-validator/issues/1842
+[#1858]: https://github.com/typestack/class-validator/issues/1858
+[#1946]: https://github.com/typestack/class-validator/issues/1946
+[#2008]: https://github.com/typestack/class-validator/issues/2008
+[#2070]: https://github.com/typestack/class-validator/issues/2070
+[#2121]: https://github.com/typestack/class-validator/issues/2121
+[#2233]: https://github.com/typestack/class-validator/issues/2233
+[#2235]: https://github.com/typestack/class-validator/issues/2235
+[#2264]: https://github.com/typestack/class-validator/issues/2264
+[#2269]: https://github.com/typestack/class-validator/issues/2269
+[#2415]: https://github.com/typestack/class-validator/issues/2415
+[#2441]: https://github.com/typestack/class-validator/issues/2441
+[#2466]: https://github.com/typestack/class-validator/issues/2466
+[#2474]: https://github.com/typestack/class-validator/issues/2474
+[#2480]: https://github.com/typestack/class-validator/issues/2480
+[#2489]: https://github.com/typestack/class-validator/issues/2489
+[#2492]: https://github.com/typestack/class-validator/issues/2492
+[#2493]: https://github.com/typestack/class-validator/issues/2493
+[#2497]: https://github.com/typestack/class-validator/issues/2497
+[#2515]: https://github.com/typestack/class-validator/issues/2515
+[#2519]: https://github.com/typestack/class-validator/issues/2519
+[#2558]: https://github.com/typestack/class-validator/issues/2558
+[#2566]: https://github.com/typestack/class-validator/issues/2566
+[#2575]: https://github.com/typestack/class-validator/issues/2575
+[#2583]: https://github.com/typestack/class-validator/issues/2583
+[#2587]: https://github.com/typestack/class-validator/issues/2587
+[#2590]: https://github.com/typestack/class-validator/issues/2590
+[#2604]: https://github.com/typestack/class-validator/issues/2604
+[#2606]: https://github.com/typestack/class-validator/issues/2606
+[#2609]: https://github.com/typestack/class-validator/issues/2609
+[#2623]: https://github.com/typestack/class-validator/issues/2623
+[#2637]: https://github.com/typestack/class-validator/issues/2637
+[#2641]: https://github.com/typestack/class-validator/issues/2641
+[#2650]: https://github.com/typestack/class-validator/issues/2650
+[#2684]: https://github.com/typestack/class-validator/issues/2684
 [keep-a-changelog]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html

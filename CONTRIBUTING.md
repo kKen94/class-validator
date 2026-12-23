@@ -13,15 +13,18 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
 
 - `develop` takes the pull requests.
 - `main` is the release branch. It moves only to the commit of a release, and every release tag `v<version>` points to
-  one of its commits. The links of the README point to `main`, so they show the files of the latest release.
+  one of its commits. The links of the README and of the changelog point to `main`, so they show the files of the latest
+  release.
 
 ## Pull requests
 
 1. For anything bigger than a small fix, open an issue first to agree on the approach.
 2. Fork the repository and branch from `develop`.
-3. Use the Node.js version in `.nvmrc` (`nvm use`), then run `npm ci`. Its `prepare` script installs two git hooks: the
-   pre-commit hook runs secretlint, Prettier and ESLint on the staged files, and the commit-msg hook checks the message
-   with commitlint, which expects a [Conventional Commit](https://www.conventionalcommits.org/).
+3. Use the Node.js version in `.nvmrc` (`nvm use`), then run `npm ci`. npm stops on a version outside `devEngines`.
+   TypeScript stays at `~6.0.3`, because typescript-eslint 8 supports TypeScript below 6.1 and ts-jest 29 below 7. The
+   `prepare` script installs two git hooks: the pre-commit hook runs secretlint, Prettier and ESLint on the staged
+   files, and the commit-msg hook checks the message with commitlint, which expects a
+   [Conventional Commit](https://www.conventionalcommits.org/).
 4. Make the change with its tests. A bug fix comes with a test that fails without the fix.
 5. Run the checks of the repository, which also build the package and check its exports:
 
@@ -39,11 +42,16 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
 
 ### What the checks expect
 
-- **README examples.** `npm run check:package` compiles every `typescript` code block of the README against the build,
-  with both decorator implementations. `scripts/readme-examples.mjs` declares the names the examples share, such as
-  `Post` and `post`, and the packages that an example imports but this repository does not install, such as
-  `@nestjs/common`. A block that cannot compile on its own, such as the shape of a value, gets the comment
-  `<!-- not compiled: <reason> -->` right before it.
+- **Documents.** `npm run check:documents` follows every link to a file of the repository, and its heading. It holds
+  README.md to 300 lines and 20,000 characters, a guide to 600 lines, and a table to three columns and cells of 120
+  characters. A new guide needs a row in the table of the README. A guide of docs/ is never renamed: the other two
+  packages link to it.
+- **Examples.** `npm run check:package` compiles every `typescript` code block of README.md, MIGRATION.md and docs/
+  against the build, with both decorator implementations. `scripts/example-settings.mjs` declares the names the examples
+  share, such as `Post` and `post`, and the packages that an example imports but this repository does not install, such
+  as `@nestjs/common`. A block that cannot compile on its own, such as the shape of a value, gets the comment
+  `<!-- not compiled: <reason> -->` right before it. The recipes of docs/recipes.md run in
+  `test/functional/recipes.spec.ts`.
 - **Size budgets.** `scripts/check-builds.mjs` bundles each entry of the package for the browser with esbuild, fails if
   a module of Node.js reaches the bundle, and holds the budgets of the bundles and of the tarball. The bundles include
   validator.js and leave out the peer dependencies. A change that needs more raises the number in the same pull request,
@@ -54,8 +62,14 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
   unless their allowScripts covers them. The package checks install the tarball in a new project with
   `--strict-allow-scripts`, which fails on any.
 - **Documentation comments.** Every export, and every member of an exported class, interface or object, has a TSDoc
-  comment. `npm run docs` builds the API reference of the four entries with TypeDoc into `docs/`, which git ignores, and
-  fails on any warning, such as a missing comment or a link to a name that does not exist.
+  comment. `npm run docs` builds the API reference of the four entries with TypeDoc into `api-docs/`, which git ignores,
+  and fails on any warning, such as a missing comment or a link to a name that does not exist.
+- **Size of the code.** ESLint caps a file at 400 lines and a function at 50, blank lines and comments aside; the tests
+  are exempt.
+- **The project itself.** The specs directly in `test/` check the names and folders of the files (`naming.spec.ts`, with
+  the settings of this repository in `naming.config.ts`), and that no module of `src/` imports itself through other
+  modules (`import-cycles.spec.ts`).
+- **Time zone.** The tests run in the America/St_Johns time zone unless `TZ` names another one.
 - **Unused code.** Knip fails on files, exports and dependencies that nothing uses.
 - **Public types.** `test/types` holds the type tests of the public API, which `npm run typecheck` compiles with both
   decorator implementations: `test/types` with `experimentalDecorators`, and `test/types/standard-decorators` with the
@@ -65,9 +79,10 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
   copy of 2.x loaded in one process shares, whatever its release (`src/metadata/shared-data.ts` and
   `test/functional/shared-data.spec.ts`). Within 2.x a change may only add a field, which a copy adds when it finds the
   data without it: never rename, remove or retype a field, and never change a key. The mapped types read the data that
-  @kken94/class-transformer shares, as its README documents it. The tests use its decorators, and
-  `test/fixtures/class-transformer-data.ts` says where they leave the data: it follows any change that class-transformer
-  makes to it.
+  @kken94/class-transformer shares, as
+  [its metadata guide](https://github.com/kKen94/class-transformer/blob/main/docs/metadata.md) documents it. The tests
+  use its decorators, and `test/fixtures/class-transformer-data.ts` says where they leave the data: it follows any
+  change that class-transformer makes to it.
 - **Coverage.** The tests run every statement, branch, function and line of `src/`, and Jest fails the run below that: a
   change comes with the tests of the code it adds.
 - **Property tests.** fast-check makes the values of three suites. `test/unit/validator-properties.spec.ts` checks that
@@ -94,9 +109,10 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
   comment.
 - **Release notes.** CD writes the notes of the GitHub release from the section of the version in CHANGELOG.md and the
   link definitions of the file, and GitHub refuses release notes over 125,000 characters. `scripts/check-changelog.mjs`
-  fails when a section would be longer: a long text goes to a file of its own, which the section links. The steps of an
-  upgrade are in [MIGRATION.md](MIGRATION.md), which leads to the newest version from 0.15 and from the previous major
-  version: a breaking change adds its own there.
+  fails when a section would be longer: a long text goes to a file of its own, which the section links with an absolute
+  URL, since the notes are read outside the repository. An entry says what changes, in three lines at most, and the
+  section of a version stays within 150 lines. The steps of an upgrade are in [MIGRATION.md](MIGRATION.md), which leads
+  to the newest version from 0.15 and from the previous major version: a breaking change adds its own there.
 
 Besides `npm run verify`, CI runs:
 
@@ -106,9 +122,9 @@ Besides `npm run verify`, CI runs:
   against a dependency shows even in a quiet week;
 - the type checks and the tests with the oldest version of each peer dependency, @kken94/class-transformer 2.0.0 and
   libphonenumber-js 1.13.0 today, and `npm audit --audit-level=moderate` on these versions;
-- a clean install of the packed package in an empty project, which compiles the README examples and imports every entry
-  with TypeScript 5.2.2, 6.0 and 7, and loads every entry with `import` and `require` on Node.js 22.12.0, Bun and Deno
-  (`scripts/create-consumer.mjs` writes that project);
+- a clean install of the packed package in an empty project, which compiles the examples of the documents and imports
+  every entry with TypeScript 5.2.2, 6.0 and 7, and loads every entry with `import` and `require` on Node.js 22.12.0,
+  Bun and Deno (`scripts/create-consumer.mjs` writes that project);
 - actionlint and zizmor on the files of `.github/workflows`.
 
 `npm run test:mutation` runs Stryker, which changes the code of `src/` one small step at a time and lists the changes

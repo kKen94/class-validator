@@ -1,6 +1,6 @@
 import type { AnyClass } from '../../src';
 
-// Where @kken94/class-transformer keeps its metadata, as its README documents it for other libraries: the tests use its
+// Where @kken94/class-transformer keeps its metadata, as its guides document it for other libraries: the tests use its
 // decorators, and read or replace what they leave there.
 
 /** The key of the data that class-transformer 2.x shares on the global object. */

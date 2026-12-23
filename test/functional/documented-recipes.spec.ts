@@ -18,7 +18,8 @@ import {
 import type { MemberDecorator, ValidationArguments, ValidationError, ValidatorOptions } from '../../src';
 import { messagesOf } from '../fixtures/failures';
 
-// The recipes of the README that no other test holds. Those for NestJS are written here without it.
+// The examples of docs/nestjs.md and docs/custom-rules.md that no other test holds. Those for NestJS are written here
+// without it.
 
 class Address {
   @IsString() city: unknown;

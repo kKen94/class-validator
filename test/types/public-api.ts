@@ -180,7 +180,7 @@ export const contextIsUnknown: Equal<ValidationArguments['context'], unknown> = 
 export const keyIsUnknown: Equal<ValidationArguments['key'], unknown> = true;
 
 // The value and the constraints a validator receives are unknown, as are the properties of the object: the examples of
-// the README check their types, or state them with a cast.
+// the guides check their types, or state them with a cast.
 export const valueIsUnknown: Equal<ValidationArguments['value'], unknown> = true;
 export const constraintsAreUnknown: Equal<ValidationArguments['constraints'], unknown[]> = true;
 export const objectIsObject: Equal<ValidationArguments['object'], object> = true;

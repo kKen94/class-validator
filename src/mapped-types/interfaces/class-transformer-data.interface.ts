@@ -1,6 +1,6 @@
 import type { AnyClass } from '../../interfaces/class-constructor.type.js';
 
-// The data that @kken94/class-transformer keeps for other libraries, as its README documents it: copies of its types,
+// The data that @kken94/class-transformer keeps for other libraries, as its guides document it: copies of its types,
 // which the declarations of this package cannot name, since it is an optional peer dependency.
 
 /**
