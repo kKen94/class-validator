@@ -23,7 +23,7 @@ export class DecoratorSchemas {
       typeof current === 'function' && current !== Function.prototype;
       current = Object.getPrototypeOf(current)
     ) {
-      for (const name of this.#own(current as AnyClass).propertySchemas.keys()) names.add(name);
+      for (const name of this.#own(current).propertySchemas.keys()) names.add(name);
     }
     return [...names];
   }
@@ -59,7 +59,7 @@ export class DecoratorSchemas {
       typeof current === 'function' && current !== Function.prototype;
       current = Object.getPrototypeOf(current)
     ) {
-      const schemas = this.#own(current as AnyClass).propertySchemas.get(propertyName);
+      const schemas = this.#own(current).propertySchemas.get(propertyName);
       if (schemas) return schemas;
     }
     return [];

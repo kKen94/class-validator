@@ -1,4 +1,4 @@
-import type { AbstractClass } from '../interfaces/class-constructor.type.js';
+import type { AbstractClass, AnyClass, ClosedClass } from '../interfaces/class-constructor.type.js';
 import { isOptionalEntry, isUndefinableEntry } from '../metadata/condition-entries.js';
 import type { FieldsOf, MappedType, PartialTypeOptions } from './interfaces/mapped-type.interface.js';
 import { checkClass } from '../utils/check-class.util.js';
@@ -23,7 +23,12 @@ import { mappedSource } from './utils/mapped-sources.util.js';
 export function PartialType<T extends object>(
   classRef: AbstractClass<T>,
   options?: PartialTypeOptions,
-): MappedType<Partial<FieldsOf<T>>> {
+): MappedType<Partial<FieldsOf<T>>>;
+export function PartialType<T extends object>(
+  classRef: ClosedClass<T>,
+  options?: PartialTypeOptions,
+): MappedType<Partial<FieldsOf<T>>>;
+export function PartialType(classRef: AnyClass, options?: PartialTypeOptions): MappedType<object> {
   const cls = checkClass('PartialType', classRef);
   return createMappedType({
     helper: `PartialType(${cls.name})`,

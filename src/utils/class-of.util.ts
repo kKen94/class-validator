@@ -9,5 +9,5 @@ export function classOf(value: unknown): AnyClass | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const prototype = Object.getPrototypeOf(value) as { constructor?: unknown } | null;
   const constructor = prototype?.constructor;
-  return typeof constructor === 'function' ? (constructor as AnyClass) : undefined;
+  return typeof constructor === 'function' ? constructor : undefined;
 }

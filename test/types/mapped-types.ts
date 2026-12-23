@@ -77,3 +77,55 @@ class Misplaced {
   @ValidateObject({ validate: () => true }) name = '';
 }
 expectType<object>(new Misplaced());
+
+// A class whose constructor is protected or private is a class as any other, with the type of its instances.
+abstract class Draft {
+  @IsString() title = '';
+  @IsInt() pages = 0;
+
+  protected constructor() {
+    this.title = 'Untitled';
+  }
+
+  publish(): void {}
+}
+
+class Stamp {
+  @IsString() by = '';
+
+  private constructor() {
+    this.by = 'nobody';
+  }
+
+  static now(): Stamp {
+    return new Stamp();
+  }
+}
+void Stamp.now;
+
+class UpdateDraft extends PartialType(Draft) {}
+class DraftTitle extends PickType(Draft, ['title']) {}
+class DraftPages extends OmitType(Draft, ['title']) {}
+class StampedDraft extends IntersectionType(Draft, Stamp, User) {}
+expectEqual<Pick<UpdateDraft, keyof UpdateDraft>, { title?: string; pages?: number }>(true);
+expectEqual<Pick<DraftTitle, keyof DraftTitle>, { title: string }>(true);
+expectEqual<Pick<DraftPages, keyof DraftPages>, { pages: number }>(true);
+expectType<{ title: string; pages: number; by: string; name: string }>(new StampedDraft());
+// @ts-expect-error: the methods are left out.
+void new StampedDraft().publish;
+// @ts-expect-error: the keys are those of its data properties.
+PickType(Draft, ['publish']);
+// @ts-expect-error: a function that returns a class is no class.
+PartialType(() => Draft);
+// @ts-expect-error: neither among several.
+IntersectionType(User, () => Draft);
+
+// The type arguments of a generic class are those given with it.
+class Page<T> {
+  items: T[] = [];
+  next = 0;
+}
+class PageItems extends PickType(Page<User>, ['items']) {}
+class StampedPage extends IntersectionType(Page<User>, Stamp) {}
+expectEqual<PageItems['items'], User[]>(true);
+expectEqual<StampedPage['items'], User[]>(true);

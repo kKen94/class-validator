@@ -2,7 +2,7 @@
 
 import type { AnyClass } from '../../interfaces/class-constructor.type.js';
 import { getLegacyMember, getPropertyName, isDecoratorContext } from '../../utils/decorator.util.js';
-import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
+import type { AnyClassContext, MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { addToDecoratorMetadata, getOwnDecoratorMetadata } from '../../metadata/standard-metadata.js';
 import { getGlobalSlot } from '../../utils/global-slot.util.js';
 import type { SchemaEntry } from '../interfaces/decorator-schemas.interface.js';
@@ -19,7 +19,7 @@ export const SCHEMAS: symbol = Symbol.for('@kken94/class-validator.json-schema.v
  * the standard decorators of TypeScript 5.2 and later, and with `experimentalDecorators`.
  */
 export interface SchemaDecorator extends MemberDecorator {
-  (target: AnyClass, context?: ClassDecoratorContext): void;
+  (target: AnyClass, context?: AnyClassContext): void;
 }
 
 /** Tells the store of the schemas, which another copy of the library may have created: WeakMap is the same class. */
@@ -56,7 +56,7 @@ export function JSONSchema(schema: DecoratorSchema): SchemaDecorator {
       const propertyName = key.kind === 'class' ? undefined : getPropertyName(decorator, key);
       addToDecoratorMetadata(decorator, key, SCHEMAS, { propertyName, schema } satisfies SchemaEntry);
     } else if (key === undefined && typeof target === 'function') {
-      addLegacyEntry(target as AnyClass, { propertyName: undefined, schema });
+      addLegacyEntry(target, { propertyName: undefined, schema });
     } else {
       const member = getLegacyMember(decorator, target, key, descriptor);
       addLegacyEntry(member.target, { propertyName: member.propertyName, schema });

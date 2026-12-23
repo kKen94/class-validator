@@ -284,7 +284,7 @@ export class MetadataStorage {
         const constructor: unknown = Object.hasOwn(prototype, 'constructor')
           ? (prototype as { constructor: unknown }).constructor
           : undefined;
-        if (typeof constructor === 'function') found.push(constructor as AnyClass);
+        if (typeof constructor === 'function') found.push(constructor);
       }
       for (const cls of [target, ...found]) refuseEarlierRules(cls);
       ancestors = found;

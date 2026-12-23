@@ -57,6 +57,18 @@ export default defineConfig(
 
   // The blocks of class-validator.
   {
+    // The functions that infer the instances of a class have an overload for the classes whose constructor is private:
+    // with one signature for every class, TypeScript would infer those of a generic class, Page<T>, as Page<any>.
+    files: [
+      'src/decorators/object/is-instance.decorator.ts',
+      'src/mapped-types/*.ts',
+      'src/validation/to-standard-schema.ts',
+    ],
+    rules: {
+      '@typescript-eslint/unified-signatures': 'off',
+    },
+  },
+  {
     // The tests of the built-in checks assert through these helpers, which call expect on every value they validate.
     files: ['test/functional/validation-functions-and-decorators.spec.ts'],
     rules: {

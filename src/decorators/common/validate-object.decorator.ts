@@ -1,4 +1,4 @@
-import type { AnyClass, ClassConstructor } from '../../interfaces/class-constructor.type.js';
+import type { ClassConstructor } from '../../interfaces/class-constructor.type.js';
 import type { ObjectDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import type { ValidationArguments } from '../../interfaces/validation-arguments.interface.js';
 import type { MessageFunction } from '../../interfaces/validation-options.interface.js';
@@ -165,7 +165,7 @@ export function ValidateObject<T extends object>(
     } else {
       // A member decorator of experimentalDecorators receives a prototype or a class, and then the member's key.
       if (typeof value !== 'function' || context !== undefined) throw new TypeError(MISPLACED);
-      const metadata = createValidationMetadata({ ...entry, target: value as AnyClass });
+      const metadata = createValidationMetadata({ ...entry, target: value });
       setPlace(metadata, place);
       getMetadataStorage().addValidationMetadata(metadata);
     }

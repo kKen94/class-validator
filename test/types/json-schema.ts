@@ -55,6 +55,19 @@ abstract class Shape {
   @IsString() kind = '';
 }
 targetConstructorToSchema(Shape);
+class Sealed {
+  @IsString() name = '';
+
+  private constructor() {}
+
+  static make(): Sealed {
+    return new Sealed();
+  }
+}
+void Sealed.make;
+targetConstructorToSchema(Sealed);
+// @ts-expect-error: a function that returns a class is no class.
+targetConstructorToSchema(() => Sealed);
 
 // The $ref of a schema: a prefix of its name, or a function of it.
 targetConstructorToSchema(Profile, { refPointerPrefix: '#/components/schemas/' });

@@ -114,7 +114,7 @@ function chainOf(cls: AnyClass): ChainLink[] {
     typeof link === 'function' && (link as { prototype?: unknown }).prototype !== undefined;
     link = Object.getPrototypeOf(link)
   ) {
-    chain.push({ cls: link as AnyClass, entries: entriesOf(link as AnyClass) });
+    chain.push({ cls: link, entries: entriesOf(link) });
   }
   return chain;
 }

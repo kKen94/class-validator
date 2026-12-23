@@ -1,4 +1,4 @@
-import type { AbstractClass } from '../interfaces/class-constructor.type.js';
+import type { AbstractClass, AnyClass, ClosedClass } from '../interfaces/class-constructor.type.js';
 import type { FieldsOf, MappedType } from './interfaces/mapped-type.interface.js';
 import { checkClass } from '../utils/check-class.util.js';
 import { createMappedType, memberOf } from './utils/copy-metadata.util.js';
@@ -21,7 +21,12 @@ import { checkKeys, mappedSource } from './utils/mapped-sources.util.js';
 export function PickType<T extends object, const K extends Extract<keyof FieldsOf<T>, string>>(
   classRef: AbstractClass<T>,
   keys: readonly K[],
-): MappedType<Pick<FieldsOf<T>, K>> {
+): MappedType<Pick<FieldsOf<T>, K>>;
+export function PickType<T extends object, const K extends Extract<keyof FieldsOf<T>, string>>(
+  classRef: ClosedClass<T>,
+  keys: readonly K[],
+): MappedType<Pick<FieldsOf<T>, K>>;
+export function PickType(classRef: AnyClass, keys: readonly string[]): MappedType<object> {
   const cls = checkClass('PickType', classRef);
   const picked = checkKeys(`PickType(${cls.name}, keys)`, keys);
   const helper = `PickType(${cls.name}, [${picked.map(key => `'${key}'`).join(', ')}])`;

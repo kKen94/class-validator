@@ -1,4 +1,4 @@
-import type { AbstractClass } from '../interfaces/class-constructor.type.js';
+import type { AbstractClass, AnyClass, ClosedClass } from '../interfaces/class-constructor.type.js';
 import type { StandardSchemaV1 } from '../interfaces/standard-schema.type.js';
 import type { ValidatorOptions } from '../interfaces/validator-options.interface.js';
 import { checkClass } from '../utils/check-class.util.js';
@@ -105,6 +105,14 @@ const refuseInstance = refusing(validationIssueOf);
  */
 export function toStandardSchema<T extends object>(
   cls: AbstractClass<T>,
+  options?: StandardSchemaOptions<T>,
+): StandardSchemaV1<unknown, T>;
+export function toStandardSchema<T extends object>(
+  cls: ClosedClass<T>,
+  options?: StandardSchemaOptions<T>,
+): StandardSchemaV1<unknown, T>;
+export function toStandardSchema<T extends object>(
+  cls: AnyClass<T>,
   options: StandardSchemaOptions<T> = {},
 ): StandardSchemaV1<unknown, T> {
   checkClass('toStandardSchema', cls);

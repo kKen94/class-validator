@@ -1,4 +1,3 @@
-import type { AnyClass } from '../interfaces/class-constructor.type.js';
 import type { ValidateByOptions } from '../decorators/common/validate-by.decorator.js';
 import type { ValidationOptions } from '../interfaces/validation-options.interface.js';
 import { assertConstraintClass } from './constraint-class.js';
@@ -38,7 +37,7 @@ export function registerDecorator(options: ValidationDecoratorOptions): void {
   getMetadataStorage().addValidationMetadata(
     createValidationMetadata({
       ...customValidationArgs(options, options.options),
-      target: options.target as AnyClass,
+      target: options.target,
       propertyName: options.propertyName,
     }),
   );

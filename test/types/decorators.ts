@@ -47,6 +47,7 @@ import type {
   ValidationOptions,
   ValidatorConstraintInterface,
 } from '../../src/index.js';
+import { JSONSchema } from '../../src/json-schema/index.js';
 import type { Equal } from './equal.js';
 
 declare function expectType<T>(value: T): void;
@@ -393,3 +394,31 @@ IsEnum(Color);
 IsEnum({ Low: 1 } as object);
 // @ts-expect-error: @IsIn() takes a list.
 IsEnum(['draft', 'published']);
+
+// The decorators of classes take those whose constructor is private or protected too.
+@ValidateObject({ validate: () => true })
+@JSONSchema({ title: 'Coin' })
+class Coin {
+  @IsInt()
+  readonly cents: number;
+
+  private constructor(cents: number) {
+    this.cents = cents;
+  }
+
+  static of(cents: number): Coin {
+    return new Coin(cents);
+  }
+}
+
+@ValidateObject({ validate: () => true })
+@JSONSchema({ title: 'Payment' })
+abstract class Payment {
+  @IsInstance(Coin)
+  amount: Coin;
+
+  protected constructor(amount: Coin) {
+    this.amount = amount;
+  }
+}
+void [Coin, Payment];

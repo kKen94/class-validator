@@ -1,8 +1,11 @@
-import type { AbstractClass } from '../interfaces/class-constructor.type.js';
+import type { AbstractClass, AnyClass, ClosedClass } from '../interfaces/class-constructor.type.js';
 import type { FieldsOf, MappedType } from './interfaces/mapped-type.interface.js';
 import { checkClass } from '../utils/check-class.util.js';
 import { createMappedType } from './utils/copy-metadata.util.js';
 import { mappedSource } from './utils/mapped-sources.util.js';
+
+/** The instances of a class. */
+type InstanceOf<C> = C extends AbstractClass<infer T> ? T : C extends ClosedClass<infer T> ? T : never;
 
 /** The intersection of the members of a union: the instances of every class of an `IntersectionType`. */
 type UnionToIntersection<U> = (U extends unknown ? (value: U) => void : never) extends (value: infer I) => void
@@ -25,9 +28,9 @@ type UnionToIntersection<U> = (U extends unknown ? (value: U) => void : never) e
  *
  * @param classRefs - The classes to take the properties of, one or more.
  */
-export function IntersectionType<const C extends readonly [AbstractClass<object>, ...AbstractClass<object>[]]>(
+export function IntersectionType<const C extends readonly [AnyClass<object>, ...AnyClass<object>[]]>(
   ...classRefs: C
-): MappedType<FieldsOf<UnionToIntersection<InstanceType<C[number]>>>> {
+): MappedType<FieldsOf<UnionToIntersection<InstanceOf<C[number]>>>> {
   if (classRefs.length === 0) throw new TypeError('IntersectionType() takes one class or more.');
   const classes = classRefs.map(classRef => checkClass('IntersectionType', classRef));
   return createMappedType({

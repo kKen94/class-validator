@@ -53,7 +53,7 @@ export function getLegacyMember(
     rejectMember(decorator, 'method', name);
   }
   // A name written as a number, such as `1`, comes as that number.
-  return { target: (target as object).constructor as AnyClass, propertyName: String(name) };
+  return { target: (target as object).constructor, propertyName: String(name) };
 }
 
 /**

@@ -53,6 +53,25 @@ export const shapeSchema: StandardSchemaV1<unknown, Shape> = toStandardSchema(Sh
   transform: plain => Object.assign(new Circle(), plain),
 });
 
+// A class whose constructor is private.
+class Token {
+  @IsString()
+  text = '';
+
+  private constructor(text: string) {
+    this.text = text;
+  }
+
+  static parse(plain: { text?: unknown }): Token {
+    return new Token(String(plain.text));
+  }
+}
+export const tokenSchema: StandardSchemaV1<unknown, Token> = toStandardSchema(Token, {
+  transform: (plain: object) => Token.parse(plain),
+});
+// @ts-expect-error: a function that returns a class is no class.
+toStandardSchema(() => Token);
+
 // @ts-expect-error: the transform builds an instance of the class.
 toStandardSchema(User, { transform: () => 'Ann' });
 // @ts-expect-error: the transform receives an object, which validation never gives it otherwise.

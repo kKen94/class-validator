@@ -1,4 +1,4 @@
-import type { AbstractClass } from '../interfaces/class-constructor.type.js';
+import type { AbstractClass, AnyClass, ClosedClass } from '../interfaces/class-constructor.type.js';
 import type { FieldsOf, MappedType } from './interfaces/mapped-type.interface.js';
 import { checkClass } from '../utils/check-class.util.js';
 import { createMappedType } from './utils/copy-metadata.util.js';
@@ -20,7 +20,12 @@ import { checkKeys, mappedSource } from './utils/mapped-sources.util.js';
 export function OmitType<T extends object, const K extends Extract<keyof FieldsOf<T>, string>>(
   classRef: AbstractClass<T>,
   keys: readonly K[],
-): MappedType<Omit<FieldsOf<T>, K>> {
+): MappedType<Omit<FieldsOf<T>, K>>;
+export function OmitType<T extends object, const K extends Extract<keyof FieldsOf<T>, string>>(
+  classRef: ClosedClass<T>,
+  keys: readonly K[],
+): MappedType<Omit<FieldsOf<T>, K>>;
+export function OmitType(classRef: AnyClass, keys: readonly string[]): MappedType<object> {
   const cls = checkClass('OmitType', classRef);
   const omitted = checkKeys(`OmitType(${cls.name}, keys)`, keys);
   return createMappedType({

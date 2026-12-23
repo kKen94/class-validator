@@ -5,6 +5,12 @@ import type { ValidatorConstraintInterface } from './validator-constraint.interf
 type AnyMethod = (this: never, ...args: never[]) => unknown;
 
 /**
+ * The context of a standard class decorator, whatever the constructor of the class: that of a class whose constructor is
+ * private differs in its type for `addInitializer`.
+ */
+export type AnyClassContext = Omit<ClassDecoratorContext, 'addInitializer'>;
+
+/**
  * A validation decorator for fields, `accessor` fields, getters and setters, such as `@IsString()`. It works with the
  * standard decorators of TypeScript 5.2 and later, and with `experimentalDecorators`. Methods have no value to
  * validate: standard decorators refuse them at compile time, and `experimentalDecorators` when the class is defined.
@@ -30,4 +36,4 @@ export type ConstraintClassDecorator = (
  * later, which pass a context, and with `experimentalDecorators`, which pass the class only; on a member it fails to
  * compile.
  */
-export type ObjectDecorator = (value: AnyClass, context?: ClassDecoratorContext) => void;
+export type ObjectDecorator = (value: AnyClass, context?: AnyClassContext) => void;

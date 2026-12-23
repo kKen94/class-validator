@@ -12,11 +12,13 @@
     "invalidLink": true,
     "rewrittenLink": true
   },
-  // The decorator signatures use AnyMethod, and IntersectionType uses UnionToIntersection: helper types that users
-  // never need to name. StandardSchemaV1 extends StandardTypedV1, the base of the types of the Standard Schema
-  // specification, whose documentation is the specification's.
+  // The decorator signatures use AnyClassContext and AnyMethod, and IntersectionType uses InstanceOf and
+  // UnionToIntersection: helper types that users never need to name. StandardSchemaV1 extends StandardTypedV1, the base
+  // of the types of the Standard Schema specification, whose documentation is the specification's.
   "intentionallyNotExported": [
+    "AnyClassContext",
     "AnyMethod",
+    "InstanceOf",
     "UnionToIntersection",
     "StandardTypedV1",
     "StandardTypedV1.InferInput",

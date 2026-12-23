@@ -119,6 +119,14 @@ if (isInstance(input, Token)) expectType<string>(input.text);
 expectType<Token>(Token.parse('a'));
 // @ts-expect-error: the same.
 isInstance(input, () => Token);
+// The type arguments of a generic class are unknown.
+class Page<T> {
+  items: T[] = [];
+}
+if (isInstance(input, Page)) {
+  const pageIsOfUnknown: Equal<typeof input, Page<unknown>> = true;
+  void pageIsOfUnknown;
+}
 expectType<boolean>(isEnum(input, { Admin: 'admin' }));
 
 // The identity card and postal code checks take 'any' locale, which they also use when none is given.

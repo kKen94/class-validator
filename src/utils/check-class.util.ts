@@ -7,7 +7,7 @@ import type { AnyClass } from '../interfaces/class-constructor.type.js';
  */
 export function checkClass(name: string, value: unknown): AnyClass {
   if (typeof value === 'function' && (value as { prototype?: unknown }).prototype !== undefined) {
-    return value as AnyClass;
+    return value;
   }
   const kind = value === null ? 'null' : typeof value === 'function' ? 'a function that is not a class' : typeof value;
   throw new TypeError(`${name}() takes a class, not ${kind}.`);
