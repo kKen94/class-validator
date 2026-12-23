@@ -361,7 +361,7 @@ describe('toStandardSchema', () => {
         const stops = value as string[][];
         stops.forEach((day, index) => {
           const wrong = day.indexOf('x');
-          if (wrong !== -1) throw new TransformationError([index, wrong], 'must be a town');
+          if (wrong !== -1) throw new TransformationError('must be a town', { path: [index, wrong] });
         });
         return stops;
       })
@@ -415,12 +415,12 @@ describe('toStandardSchema', () => {
       ],
       [
         'a key that is no identifier',
-        () => fail(new TransformationError(['a', 'b c', 'd e', 0], 'is wrong')),
+        () => fail(new TransformationError('is wrong', { path: ['a', 'b c', 'd e', 0] })),
         { message: '"d e"[0] is wrong', path: ['a', 'b c', 'd e', 0] },
       ],
       [
         'a list that the function transforms by itself',
-        () => fail(new TransformationError([0, 1], 'is wrong')),
+        () => fail(new TransformationError('is wrong', { path: [0, 1] })),
         { message: '[1] is wrong', path: [0, 1] },
       ],
     ])('become an issue for %s', (_name, transform, issue) => {
