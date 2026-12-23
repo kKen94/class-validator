@@ -1,4 +1,4 @@
-/* Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
+/*! Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
 
 import type { DecoratorSchema } from './json-schema.interface.js';
 

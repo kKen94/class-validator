@@ -43,7 +43,7 @@ The rules belong to a class, so a plain object, such as a parsed body, has none.
 | validate with `groups` a property that has `@IsOptional()` | the property is required               | it stays optional                              |
 | validate objects nested 5,000 levels deep                  | the call stack overflows               | a `ValidationDepthExceededError`, at 64 levels |
 | use standard decorators, without `experimentalDecorators`  | the compiler refuses them              | they work, and `experimentalDecorators` too    |
-| install it                                                 | 16.4 MB, with all it needs             | 2.5 MB                                         |
+| install it                                                 | 16.4 MB, with all it needs             | 2.2 MB                                         |
 
 Measured on 23 December 2026 with class-validator 0.15.1 (26 February 2026) and Node.js 24.
 

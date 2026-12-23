@@ -1,4 +1,4 @@
-/* Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
+/*! Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
 
 import { isRecord } from '../../utils/index.js';
 import type { JsonSchema, JsonSchemaTypeName } from '../interfaces/json-schema.interface.js';

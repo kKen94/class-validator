@@ -1,4 +1,4 @@
-/* Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
+/*! Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
 
 import type { AnyClass } from '../../interfaces/class-constructor.type.js';
 import { getLegacyMember, getPropertyName, isDecoratorContext } from '../../utils/decorator.util.js';

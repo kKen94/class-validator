@@ -1,4 +1,4 @@
-/* From @standard-schema/spec 1.1.0 (https://github.com/standard-schema/standard-schema), Copyright (c) 2024 Colin McDonnell, MIT License: see LICENSE. */
+/*! From @standard-schema/spec 1.1.0 (https://github.com/standard-schema/standard-schema), Copyright (c) 2024 Colin McDonnell, MIT License: see LICENSE. */
 
 // The types of the specification, copied as the specification asks of the libraries that implement it, so that the
 // package depends on nothing for them. A type test assigns them to those of @standard-schema/spec and back.
