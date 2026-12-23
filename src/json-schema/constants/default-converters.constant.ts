@@ -190,6 +190,8 @@ const converters: SchemaConverters = {
   isDate: dateTime,
   isNumber: () => ({ type: 'number' }),
   isInt: () => ({ type: 'integer' }),
+  // JSON has no bigint: this is the text that class-transformer reads as one, and writes for one.
+  isBigInt: () => ({ type: 'string', pattern: '^[+-]?\\d+$' }),
   isString: () => ({ type: 'string' }),
   isArray: () => ({ type: 'array' }),
   isObject: () => ({ type: 'object' }),

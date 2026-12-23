@@ -163,9 +163,15 @@ export class ValidationExecutor {
       const run = propertyRun(walk, property, NO_RULES);
       if (!conditions.every(condition => this.#runner.holds(run, condition))) refused.add(property);
     }
-    for (const property of Object.keys(object)) if (!rules.properties.has(property)) this.#refuse(walk, property);
-    // An undefined value is no value that somebody sent: a class with the fields of ES2022 holds the key anyway.
-    for (const property of refused) if (object[property] !== undefined) this.#refuse(walk, property);
+    // An undefined value is no value that somebody sent: a class with the fields of ES2022 holds the key anyway. It is
+    // no failure, and the whitelist alone removes the key only when the class does not know the property.
+    const isSent = (property: string): boolean => object[property] !== undefined;
+    const { forbidNonWhitelisted } = this.#options;
+    for (const property of Object.keys(object)) {
+      if (rules.properties.has(property) || (forbidNonWhitelisted && !isSent(property))) continue;
+      this.#refuse(walk, property);
+    }
+    for (const property of refused) if (isSent(property)) this.#refuse(walk, property);
     return refused;
   }
 

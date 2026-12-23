@@ -1,4 +1,5 @@
 import type { ValidationArguments } from '../interfaces/validation-arguments.interface.js';
+import { isNumeric } from './numeric.util.js';
 import { escapeControlCharacters } from './printable-text.util.js';
 
 /**
@@ -51,9 +52,7 @@ export function replaceMessageSpecialTokens(template: string, args: ValidationAr
       return index >= 0 && index < constraints.length ? constraintToString(constraints[index]) : token;
     }
     if (token === '$value') {
-      return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-        ? String(value)
-        : token;
+      return typeof value === 'string' || isNumeric(value) || typeof value === 'boolean' ? String(value) : token;
     }
     return token === '$property' ? names.own() : targetName;
   });

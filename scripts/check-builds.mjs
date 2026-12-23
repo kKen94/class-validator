@@ -1,9 +1,10 @@
 // Loads the package through its own exports, as the import and the require of a user do, and checks that both builds
 // export the same names, and what each entry needs: check-cross-build.mjs checks that they work as one library. Then
 // bundles each entry for the browser, as the bundler of an application does, and packs the tarball that the release
-// publishes (pack.mjs): it checks the files of the tarball, the sizes of the tarball and of the bundles against the
-// budget below, and runs Are the Types Wrong on the tarball. A project then installs the tarball, as an application
-// does, with the allowScripts of npm: the manifest it gets has no install scripts.
+// publishes (pack.mjs): it checks the files of the tarball, the modules that its declarations name, the sizes of the
+// tarball and of the bundles against the budget below, and runs Are the Types Wrong on the tarball. A project then
+// installs the tarball, as an application does, with the allowScripts of npm: the manifest it gets has no install
+// scripts.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import * as esbuild from 'esbuild';
+import ts from 'typescript';
 import * as esm from '@kken94/class-validator';
 import * as esmJsonSchema from '@kken94/class-validator/json-schema';
 import * as esmMappedTypes from '@kken94/class-validator/mapped-types';
@@ -26,7 +28,7 @@ const BUDGET = {
   // bundles include validator.js, a dependency, and leave out the peer dependencies.
   bundles: { '.': 58_000, './phone': 3_100, './json-schema': 10_350, './mapped-types': 5_750 },
   // The tarball that npm publish uploads.
-  tarball: 216_500,
+  tarball: 222_500,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -189,6 +191,17 @@ try {
   ]) {
     assert(files.includes(path), `The tarball lacks ${path}.`);
   }
+  // A project type-checks the declarations with the packages that npm installs next to this one: they name the files of
+  // the package and the peer dependencies, and no module whose types are a development dependency, such as validator.
+  const peers = Object.keys(manifest.peerDependencies ?? {});
+  const declarations = files.filter(path => path.endsWith('.d.ts'));
+  const foreign = declarations.flatMap(path => {
+    const { importedFiles, typeReferenceDirectives } = ts.preProcessFile(readFileSync(join(root, path), 'utf8'));
+    return [...importedFiles, ...typeReferenceDirectives]
+      .filter(({ fileName: name }) => !/^\.\.?\//.test(name) && !peers.some(peer => `${name}/`.startsWith(`${peer}/`)))
+      .map(({ fileName }) => `${path}: ${fileName}`);
+  });
+  assert(foreign.length === 0, `The declarations name modules that a project may lack:\n${foreign.join('\n')}`);
   // The JSON Schema entry derives from class-validator-jsonschema, whose MIT notice LICENSE carries: each of its
   // files says so, in its subfolders too.
   const derived = files.filter(path => /^dist\/(esm|cjs)\/json-schema\/.+\.js$/.test(path));
@@ -205,6 +218,7 @@ try {
   execFileSync(attw, [tarball], { stdio: 'inherit' });
 
   console.log('Both builds export the same names.');
+  console.log(`The ${declarations.length} declaration files name only their own package and its peer dependencies.`);
   console.log(`The ${derived.length} files of the JSON Schema entry point to LICENSE.`);
   console.log(`Browser bundles: ${sizes.join('; ')}.`);
   console.log(`The tarball has ${packed.files.length} files, ${packed.size} bytes (budget ${BUDGET.tarball}).`);

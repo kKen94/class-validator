@@ -18,6 +18,7 @@ import {
   IsBase58,
   IsBase64,
   IsBIC,
+  IsBigInt,
   IsBoolean,
   IsBooleanString,
   IsBtcAddress,
@@ -210,6 +211,7 @@ class User {
   @IsString() isString: string;
   @IsNumber() isNumber: number;
   @IsInt() isInt: number;
+  @IsBigInt() isBigInt: bigint;
   @IsArray() isArray: unknown[];
   @IsEnum(PostType) isEnum: PostType;
   @IsEnum(Role) isEnumWithValue: Role;
@@ -306,6 +308,7 @@ describe('default converters', () => {
       isString: { type: 'string' },
       isNumber: { type: 'number' },
       isInt: { type: 'integer' },
+      isBigInt: { type: 'string', pattern: '^[+-]?\\d+$' },
       isArray: { type: 'array' },
       isEnum: { type: 'integer', enum: [0, 1] },
       isEnumWithValue: { type: 'string', enum: ['anonymous', 'user'] },

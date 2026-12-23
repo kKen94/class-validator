@@ -79,6 +79,11 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
   run it before and after a change to the validation or to the metadata storage.
 - **Checks of validator.js.** `test/unit/validator-functions.spec.ts` fails when a release of validator.js brings a
   check that has neither a decorator of the same name nor, in that test, the reason why.
+- **Types of validator.js.** The types of its options and of its locales are in the files of the decorators that take
+  them, and the declarations of the package name no type of `@types/validator`, a development dependency that a project
+  may lack: `scripts/check-builds.mjs` fails when they do. `test/unit/validator-types.spec.ts` holds the types, and what
+  their comments say, to the code of validator.js, and `test/types/validator-types.ts` to `@types/validator`. A release
+  of either that fails them changes the types here, and the CHANGELOG lists it.
 - **Dependencies.** A new dependency of the package needs a license that `scripts/check-licenses.mjs` accepts. A peer
   dependency needs a caret range on a full version, such as `^1.13.0`, which starts above the known security advisories
   of its package: when a release fixes one, the floor moves to it. CI tests and audits that oldest version

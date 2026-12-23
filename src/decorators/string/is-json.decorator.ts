@@ -7,7 +7,7 @@ import { fromModule } from '../../utils/from-module.util.js';
 const isJSONValidator = /* @__PURE__ */ fromModule(isJSONValidatorModule);
 
 /**
- * The options of `isJSON` and `@IsJSON()`. `@types/validator` lacks the second one.
+ * The options of `isJSON` and `@IsJSON()`.
  */
 export interface IsJSONOptions {
   /**

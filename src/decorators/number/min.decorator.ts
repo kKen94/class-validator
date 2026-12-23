@@ -1,6 +1,7 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
+import { isNumeric } from '../../utils/numeric.util.js';
 
 /**
  * The name of the rule of `@Min()`: the key of its failures in `ValidationError.constraints`.
@@ -8,16 +9,17 @@ import { namedValidateBy } from '../../utils/decorator.util.js';
 export const MIN = 'min';
 
 /**
- * Checks if the first number is greater than or equal to the second.
+ * Checks if the first number is greater than or equal to the second. Either can be a `bigint`: a number and a `bigint`
+ * compare by their values.
  */
-export function min(num: unknown, min: number): boolean {
-  return typeof num === 'number' && typeof min === 'number' && num >= min;
+export function min(num: unknown, min: number | bigint): boolean {
+  return isNumeric(num) && isNumeric(min) && num >= min;
 }
 
 /**
- * Checks if the value is greater than or equal to the allowed minimum value.
+ * Checks if the value is a number greater than or equal to the allowed minimum value. Either can be a `bigint`.
  */
-export function Min(minValue: number, validationOptions?: ValidationOptions): MemberDecorator {
+export function Min(minValue: number | bigint, validationOptions?: ValidationOptions): MemberDecorator {
   return namedValidateBy(
     '@Min()',
     {

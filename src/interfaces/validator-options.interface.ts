@@ -57,7 +57,8 @@ export interface ValidatorOptions {
   whitelist?: boolean;
 
   /**
-   * If set to true, instead of stripping non-whitelisted properties validator will throw an error
+   * With `whitelist`, reports the properties that it would strip as errors, and leaves them in the object. A property
+   * that is undefined gives no error: every field of a class can be one of its keys, even when nobody sent it.
    */
   forbidNonWhitelisted?: boolean;
 

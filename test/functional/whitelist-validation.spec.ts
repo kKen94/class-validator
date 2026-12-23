@@ -1,5 +1,14 @@
-import { Allow, IsDefined, IsOptional, IsString, Min, ValidateNested } from '../../src/decorators/index';
-import { ValidationError, ValidationTypes, validate, validateSync } from '../../src';
+import {
+  Allow,
+  IsDefined,
+  IsOptional,
+  IsString,
+  Min,
+  ValidateNested,
+  ValidateObject,
+} from '../../src/decorators/index';
+import { ValidationError, ValidationTypes, ValidatorConstraint, validate, validateSync } from '../../src';
+import type { ValidatorConstraintInterface } from '../../src';
 import { errorsOf, failuresOf } from '../fixtures/failures';
 
 // Input copied onto an instance, as Object.assign(new Profile(), body) does, can carry these keys as own properties.
@@ -139,6 +148,57 @@ describe('whitelist validation', () => {
     const errors = validateSync(profileWithKeysOfObjectPrototype(), { whitelist: true, forbidNonWhitelisted: true });
 
     expect(errors.map(error => error.property)).toEqual(OBJECT_PROTOTYPE_KEYS);
+  });
+
+  describe('with a property without decorators that is undefined', () => {
+    class Post {
+      @IsString() title: unknown = 'ok';
+      // A class with the fields of ES2022 holds the key of each one, whether somebody sent a value for it or not.
+      note?: unknown;
+    }
+    const strict = { whitelist: true, forbidNonWhitelisted: true };
+
+    it('does not report it with forbidNonWhitelisted, and leaves it there', async () => {
+      const post = new Post();
+
+      expect(Object.keys(post)).toEqual(['title', 'note']);
+      expect(await errorsOf(() => new Post(), strict)).toEqual([]);
+      expect(validateSync(post, strict)).toEqual([]);
+      expect(Object.keys(post)).toEqual(['title', 'note']);
+    });
+
+    it('reports any other value of it, null included', async () => {
+      for (const note of [null, '', 0, false]) {
+        const make = (): Post => Object.assign(new Post(), { note });
+
+        expect(failuresOf(await errorsOf(make, strict))).toEqual(['note: whitelistValidation']);
+      }
+    });
+
+    it('removes it with whitelist alone', async () => {
+      for (const run of [validateSync, validate]) {
+        const post = new Post();
+
+        expect(await run(post, { whitelist: true })).toEqual([]);
+        expect(Object.keys(post)).toEqual(['title']);
+      }
+    });
+
+    it('lets the object rules that read it run, as for any property that is not refused', async () => {
+      const read: unknown[] = [];
+      @ValidatorConstraint({ name: 'hasNote' })
+      class HasNote implements ValidatorConstraintInterface {
+        validate(post: Post): boolean {
+          read.push(post.note);
+          return false;
+        }
+      }
+      @ValidateObject(HasNote, { properties: ['note'] })
+      class CheckedPost extends Post {}
+
+      expect(failuresOf(await errorsOf(() => new CheckedPost(), strict))).toEqual([': hasNote']);
+      expect(read).toEqual([undefined, undefined]);
+    });
   });
 
   it('strips the properties whose rules all belong to other groups', () => {

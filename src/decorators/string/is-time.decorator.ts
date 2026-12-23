@@ -2,10 +2,24 @@ import type { ValidationOptions } from '../../interfaces/validation-options.inte
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isTimeValidatorModule from 'validator/lib/isTime.js';
-import type * as ValidatorJS from 'validator';
 import { fromModule } from '../../utils/from-module.util.js';
 
 const isTimeValidator = /* @__PURE__ */ fromModule(isTimeValidatorModule);
+
+/**
+ * The options of `isTime` and `@IsTime()`.
+ */
+export interface IsTimeOptions {
+  /**
+   * The hours: from 0 to 23 with `hour24`, the default, or from 1 to 12 with `hour12`, and ` AM` or ` PM` at the end.
+   */
+  hourFormat?: 'hour24' | 'hour12';
+
+  /**
+   * The seconds: `default` refuses them, `withSeconds` requires them, and `withOptionalSeconds` lets them pass.
+   */
+  mode?: 'default' | 'withSeconds' | 'withOptionalSeconds';
+}
 
 /**
  * The name of the rule of `@IsTime()`: the key of its failures in `ValidationError.constraints`.
@@ -24,7 +38,7 @@ const FORMATS = {
  * them pass, and with the `hourFormat` option `hour12` the hours go from 1 to 12, with ` AM` or ` PM` at the end.
  * If given value is not a string, then it returns false.
  */
-export function isTime(value: unknown, options?: ValidatorJS.IsTimeOptions): boolean {
+export function isTime(value: unknown, options?: IsTimeOptions): boolean {
   return typeof value === 'string' && isTimeValidator(value, options);
 }
 
@@ -33,7 +47,7 @@ export function isTime(value: unknown, options?: ValidatorJS.IsTimeOptions): boo
  * them pass, and with the `hourFormat` option `hour12` the hours go from 1 to 12, with ` AM` or ` PM` at the end.
  * If given value is not a string, then it returns false.
  */
-export function IsTime(options?: ValidatorJS.IsTimeOptions, validationOptions?: ValidationOptions): MemberDecorator {
+export function IsTime(options?: IsTimeOptions, validationOptions?: ValidationOptions): MemberDecorator {
   const suffix = options?.hourFormat === 'hour12' ? ' AM/PM' : '';
   const formats = FORMATS[options?.mode ?? 'default'].map(format => format + suffix).join(' or ');
   return namedValidateBy(

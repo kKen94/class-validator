@@ -19,7 +19,8 @@ The items of a collection and the nested objects are now values of their own: a 
 value of another shape fails instead of passing in silence, and so does a missing nested object. A validation can give
 its rules a context, name the properties as the client does, and check only some of them. The decorators take more of
 the options of validator.js, lists of locales and of regions, and arrow functions for what a cycle of imports leaves
-undefined, and eleven more checks have a decorator.
+undefined, and twelve more checks have a decorator, `@IsBigInt()` among them. validator.js is the only package that
+comes along with this one.
 
 ### Breaking Changes
 
@@ -33,6 +34,8 @@ undefined, and eleven more checks have a decorator.
   validation, the schemas and the mapped types throw a `TypeError` that names it, because without its rules anything
   would pass where `forbidUnknownValues` is off. Use one version in a program, that of the libraries that depend on the
   package included.
+- `@types/validator` no longer comes along with the package: a project whose own code imports validator.js, or names its
+  types, installs it itself (typestack/class-validator#2583).
 
 #### Removed APIs
 
@@ -60,6 +63,11 @@ undefined, and eleven more checks have a decorator.
   earlier calls. JavaScript lets them through, and the validation options are lost.
 - `@IsRgbColor()` and `isRgbColor` take options instead of a boolean: `@IsRgbColor(false)` becomes
   `@IsRgbColor({ includePercentValues: false })`. A boolean makes the decorator throw a `TypeError`.
+- Three settings that never worked no longer compile: the locale `es-AR` of `@IsAlpha()` and `@IsAlphanumeric()`, for
+  which validator.js throws; the locales `es-AR`, `he` and `sk-SK` of `@IsNumberString()`, whose decimal separator it
+  does not know, so that `1n5` passed; and `max_allowed_length: false` of `@IsUrl()`, which failed every URL:
+  `validate_length: false` lifts the limit. With `exactOptionalPropertyTypes`, an option of a check cannot be
+  `undefined` either, as the other options of the package: leave it out.
 - `isInstance` is a type guard: where it returns `true`, TypeScript takes the value for an instance of the class. It
   throws a `TypeError` for a class that is `undefined`, instead of returning `false` (typestack/class-validator#2233).
 - `ValidationMetadata.constraintCls` can be an arrow function that returns the constraint class, as its decorator got
@@ -166,6 +174,10 @@ undefined, and eleven more checks have a decorator.
   used: `@IsEnum(() => Role)`, `@IsInstance(() => Team)`, `@Validate(() => IsUnique)`,
   `@ValidateObject(() => IsUnique)`, and the `validator` of `ValidateBy` and `registerDecorator`
   (typestack/class-validator#936, typestack/class-validator#1628, typestack/class-validator#1189).
+- `@IsBigInt()`, `isBigInt` and `IS_BIG_INT`, for a `bigint`, which `@IsInt()` and `@IsNumber()` still refuse. `@Min()`,
+  `@Max()`, `@IsPositive()`, `@IsNegative()` and `@IsDivisibleBy()`, with their functions, take a `bigint` as the value
+  and as the limit, next to numbers: before, a `bigint` failed them. `$value` writes one in the messages, and the
+  schemas describe it as the string of digits that class-transformer reads and writes (typestack/class-validator#1255).
 - `@NotMatches()` and `notMatches`, for a string that must not match a pattern (typestack/class-validator#1551).
 - `@IsIPRange()`, `@IsSlug()`, `@IsLuhnNumber()`, `@IsVAT()`, `@IsIMEI()`, `@IsULID()`, `@IsTime()`, `@IsISO15924()`,
   `@IsAbaRouting()` and `@IsMailtoURI()`, with a function and a schema each, for checks that validator.js already had
@@ -177,6 +189,11 @@ undefined, and eleven more checks have a decorator.
 - Releases are published on npm straight from GitHub Actions, from a tag that the maintainer signs with an SSH key of
   their GitHub account, instead of waiting for the approval on npm that 1.0.0 went through. The release workflow refuses
   any other tag.
+- The options and the locales of validator.js have types of this package, exported from the root, such as
+  `IsEmailOptions` and `MobilePhoneLocale`, with a comment for what each option does and its default. Before, they were
+  those of `@types/validator`, 872 kB next to every install, which could change them in a minor version
+  (typestack/class-validator#2583). They have the locales that those lacked: 23 of `@IsAlpha()` and `@IsAlphanumeric()`,
+  such as `ja-JP` and `hi-IN`, 18 of `@IsDecimal()`, `fr-DJ` of `@IsMobilePhone()` and `MC` of `@IsPostalCode()`.
 - A name or a key longer than 100 characters is cut in the messages and in `toString()`: the client that sends a long
   one could make every message of a list repeat it. `ValidationError.property` holds it whole.
 - The errors have the order of the properties and of the items, whatever settles first. Before, the error of a
@@ -195,6 +212,9 @@ undefined, and eleven more checks have a decorator.
   a collection.
 - The `constraints` of `@IsIBAN()` hold its options, as those of the other decorators do, for the messages and for the
   converters of the schemas.
+- `forbidNonWhitelisted` no longer reports a property that is `undefined`, such as a field without decorators that
+  nobody sent: from target ES2022 every field of a class is a property of its instances. `whitelist` alone still removes
+  it (typestack/class-validator#1538).
 
 ## [1.0.0][v1.0.0] - 2026-12-17
 

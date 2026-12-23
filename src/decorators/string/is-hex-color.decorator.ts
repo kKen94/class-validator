@@ -5,7 +5,7 @@ import * as isHexColorValidatorModule from 'validator/lib/isHexColor.js';
 import { fromModule } from '../../utils/from-module.util.js';
 
 /**
- * The options of `isHexColor` and `@IsHexColor()`, which `@types/validator` does not declare.
+ * The options of `isHexColor` and `@IsHexColor()`.
  */
 export interface IsHexColorOptions {
   /**
@@ -14,6 +14,7 @@ export interface IsHexColorOptions {
   require_hashtag?: boolean;
 }
 
+// @types/validator declares no options for this check.
 const isHexColorValidator: (value: string, options?: IsHexColorOptions) => boolean =
   /* @__PURE__ */ fromModule(isHexColorValidatorModule);
 

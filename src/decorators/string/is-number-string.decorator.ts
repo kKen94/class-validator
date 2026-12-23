@@ -2,10 +2,29 @@ import type { ValidationOptions } from '../../interfaces/validation-options.inte
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isNumericValidatorModule from 'validator/lib/isNumeric.js';
-import type * as ValidatorJS from 'validator';
 import { fromModule } from '../../utils/from-module.util.js';
+import type { DecimalLocale } from './is-decimal.decorator.js';
 
-const isNumericValidator = /* @__PURE__ */ fromModule(isNumericValidatorModule);
+/**
+ * The options of `isNumberString` and `@IsNumberString()`.
+ */
+export interface IsNumberStringOptions {
+  /**
+   * Whether only digits pass, without a sign or a decimal separator. False by default.
+   */
+  no_symbols?: boolean;
+
+  /**
+   * The locale whose decimal separator the number uses. `en-US`, whose separator is the point, by default.
+   */
+  locale?: DecimalLocale;
+}
+
+// @types/validator lacks some of these locales.
+const isNumericValidator = /* @__PURE__ */ fromModule(isNumericValidatorModule) as (
+  value: string,
+  options?: IsNumberStringOptions,
+) => boolean;
 
 /**
  * The name of the rule of `@IsNumberString()`: the key of its failures in `ValidationError.constraints`.
@@ -16,7 +35,7 @@ export const IS_NUMBER_STRING = 'isNumberString';
  * Checks if the string is numeric.
  * If given value is not a string, then it returns false.
  */
-export function isNumberString(value: unknown, options?: ValidatorJS.IsNumericOptions): boolean {
+export function isNumberString(value: unknown, options?: IsNumberStringOptions): boolean {
   return typeof value === 'string' && isNumericValidator(value, options);
 }
 
@@ -25,7 +44,7 @@ export function isNumberString(value: unknown, options?: ValidatorJS.IsNumericOp
  * If given value is not a string, then it returns false.
  */
 export function IsNumberString(
-  options?: ValidatorJS.IsNumericOptions,
+  options?: IsNumberStringOptions,
   validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(

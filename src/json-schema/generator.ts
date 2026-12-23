@@ -22,6 +22,9 @@ import type {
 
 const DEFAULT_REF_PREFIX = '#/$defs/';
 
+/** The names of the rules that hold a number to a limit. */
+const LIMITS: ReadonlySet<string | undefined> = new Set(['min', 'max', 'isPositive', 'isNegative', 'isDivisibleBy']);
+
 type ResolvedOptions = JsonSchemaOptions &
   Required<Pick<JsonSchemaOptions, 'refPointerPrefix' | 'schemaNameField' | 'direction'>>;
 
@@ -287,7 +290,9 @@ class SchemaGenerator {
     kind: CollectionKind | 'value' = 'value',
   ): JsonSchema {
     let schema: JsonSchema = {};
-    const own = rules.filter(rule => !rule.each);
+    const isBigInt = rules.some(rule => !rule.each && rule.name === 'isBigInt');
+    // JSON carries a bigint as a string, about which the limits of a number say nothing.
+    const own = rules.filter(rule => !rule.each && !(isBigInt && LIMITS.has(rule.name)));
     for (const rule of own) {
       const fragment = this.#convert(context, isItem ? { ...rule, each: true } : rule);
       if (fragment !== undefined) schema = intersect(schema, fragment);

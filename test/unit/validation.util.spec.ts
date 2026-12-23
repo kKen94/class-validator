@@ -51,6 +51,14 @@ describe('replaceMessageSpecialTokens', () => {
     expect(replaceMessageSpecialTokens('$value is not a $target', args('x'), unread)).toBe('x is not a Post');
   });
 
+  it('writes the value when it is a string, a number, a bigint or a boolean, and else the token', () => {
+    const shown = ['x', 1.5, 5n, false, null, undefined, [1], {}].map(value =>
+      replaceMessageSpecialTokens('$value', args(value), names),
+    );
+
+    expect(shown).toEqual(['x', '1.5', '5', 'false', '$value', '$value', '$value', '$value']);
+  });
+
   it('escapes the control characters of the message, whether they come from the value or from the template', () => {
     expect(replaceMessageSpecialTokens('$value is taken', args(`${char(0x1b)}[31mroot`), names)).toBe(
       '\\u001b[31mroot is taken',

@@ -2,8 +2,8 @@ import type { ValidationOptions } from '../../interfaces/validation-options.inte
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isMailtoURIValidatorModule from 'validator/lib/isMailtoURI.js';
-import type * as ValidatorJS from 'validator';
 import { fromModule } from '../../utils/from-module.util.js';
+import type { IsEmailOptions } from './is-email.decorator.js';
 
 const isMailtoURIValidator = /* @__PURE__ */ fromModule(isMailtoURIValidatorModule);
 
@@ -17,7 +17,7 @@ export const IS_MAILTO_URI = 'isMailtoURI';
  * and `bcc` included, must be emails by the options, which are those of `@IsEmail()`. `mailto:` alone passes.
  * If given value is not a string, then it returns false.
  */
-export function isMailtoURI(value: unknown, options?: ValidatorJS.IsEmailOptions): boolean {
+export function isMailtoURI(value: unknown, options?: IsEmailOptions): boolean {
   return typeof value === 'string' && isMailtoURIValidator(value, options);
 }
 
@@ -26,10 +26,7 @@ export function isMailtoURI(value: unknown, options?: ValidatorJS.IsEmailOptions
  * and `bcc` included, must be emails by the options, which are those of `@IsEmail()`. `mailto:` alone passes.
  * If given value is not a string, then it returns false.
  */
-export function IsMailtoURI(
-  options?: ValidatorJS.IsEmailOptions,
-  validationOptions?: ValidationOptions,
-): MemberDecorator {
+export function IsMailtoURI(options?: IsEmailOptions, validationOptions?: ValidationOptions): MemberDecorator {
   return namedValidateBy(
     '@IsMailtoURI()',
     {

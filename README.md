@@ -148,9 +148,12 @@ The package has an ESM build for `import` and a CommonJS build for `require`. Bo
 `globalThis`, which every copy of this major version shares, so classes decorated through one build are validated by the
 other, and `instanceof` recognizes the errors of either build: see [The metadata storage](#the-metadata-storage).
 
-validator.js, with its types, is the only dependency. Two packages are optional peer dependencies, which npm installs
-only when your application asks for them: libphonenumber-js, needed by
-[`@kken94/class-validator/phone`](#phone-numbers), and
+validator.js is the only dependency. The types of its options and of its locales, such as `IsEmailOptions` and
+`MobilePhoneLocale`, are exports of this package, with a comment for what each option does and its default: install
+`@types/validator` only for code of your own that imports validator.js.
+
+Two packages are optional peer dependencies, which npm installs only when your application asks for them:
+libphonenumber-js, needed by [`@kken94/class-validator/phone`](#phone-numbers), and
 [`@kken94/class-transformer`](https://github.com/kKen94/class-transformer) 2.0 or later, whose decorators the
 [JSON Schema](#json-schema-and-openapi) generation and the [mapped types](#mapped-types) read. With an earlier release
 of class-transformer npm stops with an `ERESOLVE` error: the schemas could not read its decorators, and would fail only
@@ -205,13 +208,9 @@ what TypeScript emits for them may change before they become part of JavaScript.
 ### Class fields
 
 From target ES2022, TypeScript compiles class fields with `useDefineForClassFields`: every field of a new instance is an
-own property, `undefined` until it gets a value. Two consequences for validation:
-
-- A subclass that declares a field of its parent again, to add rules to it, must give it an initializer, such as
-  `override password = '';`, or TypeScript reports error TS2612. With `experimentalDecorators`,
-  `declare password: string;` also works.
-- A field without decorators is an own property even when it was never set, so the
-  [`forbidNonWhitelisted`](#whitelisting) option reports it. Give it `@Allow()` if it belongs to the class.
+own property, `undefined` until it gets a value. A subclass that declares a field of its parent again, to add rules to
+it, must then give it an initializer, such as `override password = '';`, or TypeScript reports error TS2612. With
+`experimentalDecorators`, `declare password: string;` also works.
 
 ### NestJS
 
@@ -421,6 +420,9 @@ shows them as `$constraint1` and `$constraint2`. They are left out by default be
 itself, which can be a class, a function or a list of a thousand names: turn them on when your clients read them and
 your rules hold plain values.
 
+An error holds the value that failed as it is, and `JSON.stringify` throws on a `bigint`: before you send the errors of
+a class with `bigint` properties to a client, turn the values off with `validationError: { value: false }`.
+
 `toString()` describes the errors, nested ones included:
 
 ```typescript
@@ -555,7 +557,8 @@ export class Post {
 
 A string message can contain these tokens:
 
-- `$value`: the validated value, when it is a string, a number or a boolean, and the token as written otherwise;
+- `$value`: the validated value, when it is a string, a number, a `bigint` or a boolean, and the token as written
+  otherwise;
 - `$property`: where the value is, from the object that holds the property: `title`, and for an item also its position
   or its key, as in `tags[1]` and `notes.en`. A name that is not an identifier is in double quotes, as in `"first name"`
   and `notes["a b"]`, and one longer than 100 characters is cut;
@@ -1118,8 +1121,9 @@ await validate(post, { whitelist: true }); // [], and post no longer has nonWhit
 
 With `forbidNonWhitelisted: true` as well, such properties are kept and reported instead, with the constraint
 `whitelistValidation` and the message `property nonWhitelistedProperty should not exist`; a name that is not an
-identifier is quoted, as in `property "first name" should not exist`. After [`maxErrors`](#options) failed values it
-reports no more of them.
+identifier is quoted, as in `property "first name" should not exist`. A property that is `undefined` is not reported: no
+client sent it, and a class with [class fields](#class-fields) holds one for each field without a value. After
+[`maxErrors`](#options) failed values it reports no more of them.
 
 `@Allow()` marks a property as known without checking it. With `groups`, the properties whose decorators all belong to
 other groups are removed or reported too; `@Allow()`, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()`,
@@ -1568,9 +1572,9 @@ export const yearOf = (value: unknown): number | undefined =>
 ```
 
 The functions return `false` for values of other types, such as `isEmail(42)`. `isInstance` tells TypeScript the class
-of the value, as above, and `isString`, `isBoolean`, `isDate`, `isNumber`, `isInt`, `isArray` and `isObject` its type.
-`isInstance` and `isEnum` take the class and the enum, not a function that returns them. The names are those of the
-decorators in camel case, except `isURL`, the function of `@IsUrl`.
+of the value, as above, and `isString`, `isBoolean`, `isDate`, `isNumber`, `isInt`, `isBigInt`, `isArray` and `isObject`
+its type. `isInstance` and `isEnum` take the class and the enum, not a function that returns them. The names are those
+of the decorators in camel case, except `isURL`, the function of `@IsUrl`.
 
 ## Phone numbers
 
@@ -1714,6 +1718,9 @@ A `Date` property, and `@IsDate()`, `@MinDate()` and `@MaxDate()`, are described
 the RFC 3339 date-time with an offset that `@Type(() => Date)` of class-transformer turns into a `Date`. The rules of
 date strings, `@IsDateString()` and `@IsISO8601()`, accept a date or a date-time.
 
+JSON has no `bigint`: `@IsBigInt()` is described as a string of decimal digits, with or without a sign, which
+`@Type(() => BigInt)` of class-transformer turns into a `bigint`.
+
 `targetConstructorToSchema(Post, options)` returns the schema of one class, as a document of its own: it declares its
 dialect with `"$schema": "https://json-schema.org/draft/2020-12/schema"`, which a `@JSONSchema` on the class can
 replace. With the default `refPointerPrefix`, `'#/$defs/'`, it holds the classes it refers to in its `$defs`, so it
@@ -1821,6 +1828,9 @@ a validator in front of your API, must accept what validation accepts, replace t
     `@IsFQDN()` that accept more than the format, such as `allow_display_name`, leave the format out.
   - The `date` and `date-time` formats check that the day exists in its month: `@IsRFC3339()` does not, nor do
     `@IsDateString()` and `@IsISO8601()` without `strict`.
+- `@Min()`, `@Max()`, `@IsPositive()`, `@IsNegative()` and `@IsDivisibleBy()` are left out next to `@IsBigInt()`,
+  whatever their converter: `minimum` says nothing about the string that carries a `bigint`. Elsewhere they describe a
+  number, without the limit when it is a `bigint`, as in `@Max(10n)`.
 - `@ArrayUnique()` compares the items by identity, or by what its identifier returns, and `uniqueItems` by value: an
   array of two equal objects passes validation and fails the schema.
 - `@IsInstance(Child)` refers to the schema of `Child`, whose rules validation checks only with `@ValidateNested()`.
@@ -1862,15 +1872,16 @@ in [Validation functions](#validation-functions).
 | `@IsString()`                                              | is a `string`; a `String` object is not.                                                                                                                           |
 | `@IsNumber(options?: IsNumberOptions)`                     | is a `number`: `NaN` only with `allowNaN`, infinities only with `allowInfinity`, and at most `maxDecimalPlaces` decimals.                                          |
 | `@IsInt()`                                                 | is an integer `number`.                                                                                                                                            |
+| `@IsBigInt()`                                              | is a `bigint`, such as `10n`. JSON has none: `@Type(() => BigInt)` of class-transformer makes one from a string of digits.                                         |
 | `@IsArray()`                                               | is an array.                                                                                                                                                       |
 | `@IsEnum(entity: object \| (() => object))`                | is one of the values of the enum or object. The names of a numeric enum are not values. An array throws a `TypeError`: use `@IsIn()`.                              |
 | `@IsObject()`                                              | is an object, and not `null`, an array or a function.                                                                                                              |
 | **Number**                                                 |                                                                                                                                                                    |
-| `@IsDivisibleBy(num: number)`                              | is a number divisible by `num`, which must be an integer other than zero.                                                                                          |
-| `@IsPositive()`                                            | is a number greater than zero.                                                                                                                                     |
-| `@IsNegative()`                                            | is a number less than zero.                                                                                                                                        |
-| `@Min(minValue: number)`                                   | is a number greater than or equal to `minValue`.                                                                                                                   |
-| `@Max(maxValue: number)`                                   | is a number less than or equal to `maxValue`.                                                                                                                      |
+| `@IsDivisibleBy(num: number \| bigint)`                    | is a number or a `bigint` divisible by `num`, which must be an integer other than zero.                                                                            |
+| `@IsPositive()`                                            | is a number or a `bigint` greater than zero.                                                                                                                       |
+| `@IsNegative()`                                            | is a number or a `bigint` less than zero.                                                                                                                          |
+| `@Min(minValue: number \| bigint)`                         | is a number or a `bigint` greater than or equal to `minValue`; the two compare by their values.                                                                    |
+| `@Max(maxValue: number \| bigint)`                         | is a number or a `bigint` less than or equal to `maxValue`; the two compare by their values.                                                                       |
 | **Date**                                                   |                                                                                                                                                                    |
 | `@MinDate(date: Date \| (() => Date))`                     | is a `Date` on or after `date`. A function is called at each validation.                                                                                           |
 | `@MaxDate(date: Date \| (() => Date))`                     | is a `Date` on or before `date`. A function is called at each validation.                                                                                          |

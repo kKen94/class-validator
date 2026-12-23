@@ -1,6 +1,7 @@
 import type { ValidationOptions } from '../../interfaces/validation-options.interface.js';
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
+import { isNumeric } from '../../utils/numeric.util.js';
 
 /**
  * The name of the rule of `@IsNegative()`: the key of its failures in `ValidationError.constraints`.
@@ -8,14 +9,14 @@ import { namedValidateBy } from '../../utils/decorator.util.js';
 export const IS_NEGATIVE = 'isNegative';
 
 /**
- * Checks if the value is a negative number smaller than zero.
+ * Checks if the value is a negative number smaller than zero, or a `bigint` that is.
  */
 export function isNegative(value: unknown): boolean {
-  return typeof value === 'number' && value < 0;
+  return isNumeric(value) && value < 0;
 }
 
 /**
- * Checks if the value is a negative number smaller than zero.
+ * Checks if the value is a negative number smaller than zero, or a `bigint` that is.
  */
 export function IsNegative(validationOptions?: ValidationOptions): MemberDecorator {
   return namedValidateBy(

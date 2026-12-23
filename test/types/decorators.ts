@@ -4,7 +4,9 @@ import {
   ArrayUnique,
   EqualsProperty,
   IsAlpha,
+  IsBigInt,
   IsDate,
+  IsDivisibleBy,
   IsEnum,
   IsHexColor,
   IsIn,
@@ -120,6 +122,20 @@ class Account {
   @IsIn(() => ['a', 'b'])
   // @ts-expect-error: the same for a number.
   @Min(() => 5)
+  level = 0;
+}
+
+// A limit is a number or a bigint, whatever the type of the value.
+class Savings {
+  @IsBigInt()
+  @Min(0n)
+  @Max(1_000)
+  @IsDivisibleBy(5n)
+  balance = 0n;
+
+  @Max(10n)
+  // @ts-expect-error: the text of a number is no limit.
+  @Min('0')
   level = 0;
 }
 
@@ -296,6 +312,7 @@ void [
   Post,
   NotAConstraint,
   Account,
+  Savings,
   Palette,
   Document,
   Listing,

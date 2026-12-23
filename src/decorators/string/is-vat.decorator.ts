@@ -2,10 +2,83 @@ import type { ValidationOptions } from '../../interfaces/validation-options.inte
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isVATValidatorModule from 'validator/lib/isVAT.js';
-import type * as ValidatorJS from 'validator';
 import { fromModule } from '../../utils/from-module.util.js';
 
 const isVATValidator = /* @__PURE__ */ fromModule(isVATValidatorModule);
+
+/**
+ * The countries whose VAT numbers `isVAT` and `@IsVAT()` know, by their ISO 3166-1 alpha-2 codes, but `EL` for Greece,
+ * as in the VAT numbers of the European Union.
+ */
+export type VATCountryCode =
+  | 'AL'
+  | 'AR'
+  | 'AT'
+  | 'AU'
+  | 'BE'
+  | 'BG'
+  | 'BO'
+  | 'BR'
+  | 'BY'
+  | 'CA'
+  | 'CH'
+  | 'CL'
+  | 'CO'
+  | 'CR'
+  | 'CY'
+  | 'CZ'
+  | 'DE'
+  | 'DK'
+  | 'DO'
+  | 'EC'
+  | 'EE'
+  | 'EL'
+  | 'ES'
+  | 'FI'
+  | 'FR'
+  | 'GB'
+  | 'GT'
+  | 'HN'
+  | 'HR'
+  | 'HU'
+  | 'ID'
+  | 'IE'
+  | 'IL'
+  | 'IN'
+  | 'IS'
+  | 'IT'
+  | 'KZ'
+  | 'LT'
+  | 'LU'
+  | 'LV'
+  | 'MK'
+  | 'MT'
+  | 'MX'
+  | 'NG'
+  | 'NI'
+  | 'NL'
+  | 'NO'
+  | 'NZ'
+  | 'PA'
+  | 'PE'
+  | 'PH'
+  | 'PL'
+  | 'PT'
+  | 'PY'
+  | 'RO'
+  | 'RS'
+  | 'RU'
+  | 'SA'
+  | 'SE'
+  | 'SI'
+  | 'SK'
+  | 'SM'
+  | 'SV'
+  | 'TR'
+  | 'UA'
+  | 'UY'
+  | 'UZ'
+  | 'VE';
 
 /**
  * The name of the rule of `@IsVAT()`: the key of its failures in `ValidationError.constraints`.
@@ -17,7 +90,7 @@ export const IS_VAT = 'isVAT';
  * the United Kingdom (`GB`) require. It checks the form of the number, and its check digits for some countries only.
  * If given value is not a string, then it returns false.
  */
-export function isVAT(value: unknown, countryCode: ValidatorJS.VATCountryCode): boolean {
+export function isVAT(value: unknown, countryCode: VATCountryCode): boolean {
   return typeof value === 'string' && isVATValidator(value, countryCode);
 }
 
@@ -26,7 +99,7 @@ export function isVAT(value: unknown, countryCode: ValidatorJS.VATCountryCode): 
  * the United Kingdom (`GB`) require. It checks the form of the number, and its check digits for some countries only.
  * If given value is not a string, then it returns false.
  */
-export function IsVAT(countryCode: ValidatorJS.VATCountryCode, validationOptions?: ValidationOptions): MemberDecorator {
+export function IsVAT(countryCode: VATCountryCode, validationOptions?: ValidationOptions): MemberDecorator {
   return namedValidateBy(
     '@IsVAT()',
     {

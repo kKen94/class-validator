@@ -143,6 +143,7 @@ export * from './typechecker/is-date.decorator.js';
 export * from './typechecker/is-number.decorator.js';
 export * from './typechecker/is-enum.decorator.js';
 export * from './typechecker/is-int.decorator.js';
+export * from './typechecker/is-big-int.decorator.js';
 export * from './typechecker/is-string.decorator.js';
 export * from './typechecker/is-array.decorator.js';
 export * from './typechecker/is-object.decorator.js';

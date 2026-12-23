@@ -2,10 +2,24 @@ import type { ValidationOptions } from '../../interfaces/validation-options.inte
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isRgbColorValidatorModule from 'validator/lib/isRgbColor.js';
-import type * as ValidatorJS from 'validator';
 import { fromModule } from '../../utils/from-module.util.js';
 
 const isRgbColorValidator = /* @__PURE__ */ fromModule(isRgbColorValidatorModule);
+
+/**
+ * The options of `isRgbColor` and `@IsRgbColor()`.
+ */
+export interface IsRgbColorOptions {
+  /**
+   * Whether percentages pass, as in `rgb(5%,5%,5%)`. True by default.
+   */
+  includePercentValues?: boolean;
+
+  /**
+   * Whether spaces pass, as in `rgb(5, 5, 5)`. False by default.
+   */
+  allowSpaces?: boolean;
+}
 
 /**
  * The name of the rule of `@IsRgbColor()`: the key of its failures in `ValidationError.constraints`.
@@ -17,7 +31,7 @@ export const IS_RGB_COLOR = 'isRgbColor';
  * `includePercentValues` option is false, and spaces, as in `rgb(5, 5, 5)`, only when the `allowSpaces` option is true.
  * If given value is not a string, then it returns false.
  */
-export function isRgbColor(value: unknown, options?: ValidatorJS.IsRgbColorOptions): boolean {
+export function isRgbColor(value: unknown, options?: IsRgbColorOptions): boolean {
   // validator.js reads a second argument that is undefined as a request to refuse percentages.
   return typeof value === 'string' && isRgbColorValidator(value, options ?? {});
 }
@@ -27,10 +41,7 @@ export function isRgbColor(value: unknown, options?: ValidatorJS.IsRgbColorOptio
  * `includePercentValues` option is false, and spaces, as in `rgb(5, 5, 5)`, only when the `allowSpaces` option is true.
  * If given value is not a string, then it returns false.
  */
-export function IsRgbColor(
-  options?: ValidatorJS.IsRgbColorOptions,
-  validationOptions?: ValidationOptions,
-): MemberDecorator {
+export function IsRgbColor(options?: IsRgbColorOptions, validationOptions?: ValidationOptions): MemberDecorator {
   // JavaScript lets a boolean through, which does not say what option it sets.
   if (options !== undefined && typeof options !== 'object') {
     throw new TypeError('@IsRgbColor() takes options, such as { includePercentValues: false }.');

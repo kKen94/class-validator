@@ -4,6 +4,8 @@ import {
   arrayNotContains,
   isAlpha,
   isArray,
+  isBigInt,
+  isDivisibleBy,
   isEnum,
   isHexColor,
   IsIdentityCard,
@@ -27,6 +29,8 @@ import {
   isURL,
   isVAT,
   matches,
+  max,
+  min,
   notMatches,
 } from '../../src/index.js';
 import type { IsHexColorOptions, IsJSONOptions } from '../../src/index.js';
@@ -76,6 +80,12 @@ expectType<boolean>(arrayNotContains(input, roles));
 
 // isInt narrows to the primitive number, which arithmetic takes.
 if (isInt(input)) expectType<number>(input + 1);
+
+// isBigInt narrows to the primitive bigint, which the rules of limits take next to a number.
+export const bigintNarrows: Equal<Guarded<typeof isBigInt>, bigint> = true;
+expectType<boolean>(min(input, 5n) && min(input, 5) && max(input, 5n) && isDivisibleBy(input, 5n));
+// @ts-expect-error: a limit is a number or a bigint, not its text.
+min(input, '5');
 
 // isObject and isArray narrow to what they check, and no further: the properties and the items stay unknown.
 export const objectNarrows: Equal<Guarded<typeof isObject>, object> = true;
