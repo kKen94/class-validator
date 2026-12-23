@@ -69,8 +69,7 @@ they are, Node.js stops at the first with `SyntaxError: Invalid or unexpected to
 | esbuild                       | `--target=es2022`: it ignores the `target` of `tsconfig.json` | the setting of that name                                 |
 | tsx                           | nothing                                                       | the setting of that name                                 |
 | swc                           | `decorators: true` in `jsc.parser`                            | the same, and `legacyDecorator: true` in `jsc.transform` |
-| Vite 8                        | the plugin of swc, as below                                   | the setting of that name                                 |
-| Vitest 5                      | the plugin of swc, as below                                   | the option `oxc`, as below                               |
+| Vite 8 and Vitest 5           | the plugin of swc, as below                                   | the setting of that name                                 |
 | the type stripping of Node.js | never                                                         | never                                                    |
 
 `tsc --init` writes `"target": "esnext"`: change it for standard decorators.
@@ -86,20 +85,13 @@ export default {
 };
 ```
 
-For `experimentalDecorators` in Vitest, which does not take that setting from `tsconfig.json`, write this in the same
-file:
+Vitest keeps the code that it compiled, and does not see that `tsconfig.json` changed: run `vitest --clearCache` after
+you change these settings. Tried with Vite 8.4 and Vitest 5.1.
 
-```js
-export default {
-  oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
-};
-```
-
-Tried with Vite 8.4 and Vitest 5.1.
-
-esbuild and tsx record no declared types, as `emitDecoratorMetadata` does; swc does with `decoratorMetadata: true` in
-`jsc.transform`. Validation does not need them. Without them, the [JSON Schema](json-schema.md) of a nested object needs
-the `@Type()` of class-transformer, or a [`@JSONSchema()`](json-schema.md#jsonschema).
+With `emitDecoratorMetadata`, `tsc`, Vite and Vitest also record the types that the properties declare, and swc does
+with `decoratorMetadata: true` in `jsc.transform`; esbuild and tsx never do. Validation does not need them. Without
+them, the [JSON Schema](json-schema.md) of a nested object needs the `@Type()` of class-transformer, or a
+[`@JSONSchema()`](json-schema.md#jsonschema).
 
 Standard decorators follow the TC39 proposals for decorators and for decorator metadata, at Stage 2.7 in December 2026:
 what TypeScript emits for them may change before they become part of JavaScript.
