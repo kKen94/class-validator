@@ -10,8 +10,8 @@
     "noImplicitOverride": true,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
-    // check-builds.mjs and the benchmark load the package through its exports, which lead to dist/: the types come from
-    // the sources instead, so that the check needs no build first.
+    // The checks of the builds and the benchmark load the package through its exports, which lead to dist/: the types
+    // come from the sources instead, so that the check needs no build first.
     "paths": {
       "@kken94/class-validator": ["../src/index.ts"],
       "@kken94/class-validator/*": ["../src/*/index.ts"]

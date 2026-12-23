@@ -70,12 +70,15 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
 - **Coverage.** The tests run every statement, branch, function and line of `src/`, and Jest fails the run below that: a
   change comes with the tests of the code it adds.
 - **Property tests.** fast-check makes the values of two suites. `test/unit/validator-properties.spec.ts` checks that
-  the string checks answer as validator.js does for any string, and false for any other value, and
-  `test/functional/error-paths.spec.ts` that the errors of nested objects and collections name the wrong values, and
-  only them. A failure prints the smallest value that breaks the rule, and the seed that repeats the run.
+  the string checks answer as validator.js does for any string, and false for any other value, and that the patterns
+  that the schemas state for some of them match the same strings, and `test/functional/error-paths.spec.ts` that the
+  errors of nested objects and collections name the wrong values, and only them. A failure prints the smallest value
+  that breaks the rule, and the seed that repeats the run.
 - **Speed.** `npm run bench` compares validate and validateSync on the build in `dist/` with the previous release, which
   it fetches from npm into a temporary folder, or with the release or the tarball that `npm run bench -- <spec>` names:
   run it before and after a change to the validation or to the metadata storage.
+- **Checks of validator.js.** `test/unit/validator-functions.spec.ts` fails when a release of validator.js brings a
+  check that has neither a decorator of the same name nor, in that test, the reason why.
 - **Dependencies.** A new dependency of the package needs a license that `scripts/check-licenses.mjs` accepts. A peer
   dependency needs a caret range on a full version, such as `^1.13.0`, which starts above the known security advisories
   of its package: when a release fixes one, the floor moves to it. CI tests and audits that oldest version

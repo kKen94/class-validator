@@ -4,7 +4,18 @@ import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isHexColorValidatorModule from 'validator/lib/isHexColor.js';
 import { fromModule } from '../../utils/from-module.util.js';
 
-const isHexColorValidator = /* @__PURE__ */ fromModule(isHexColorValidatorModule);
+/**
+ * The options of `isHexColor` and `@IsHexColor()`, which `@types/validator` does not declare.
+ */
+export interface IsHexColorOptions {
+  /**
+   * Whether the `#` is required. False by default.
+   */
+  require_hashtag?: boolean;
+}
+
+const isHexColorValidator: (value: string, options?: IsHexColorOptions) => boolean =
+  /* @__PURE__ */ fromModule(isHexColorValidatorModule);
 
 /**
  * The name of the rule of `@IsHexColor()`: the key of its failures in `ValidationError.constraints`.
@@ -12,25 +23,31 @@ const isHexColorValidator = /* @__PURE__ */ fromModule(isHexColorValidatorModule
 export const IS_HEX_COLOR = 'isHexColor';
 
 /**
- * Checks if the string is a hexadecimal color.
+ * Checks if the string is a hexadecimal color of 3, 4, 6 or 8 digits, with or without the `#`, which the
+ * `require_hashtag` option requires.
  * If given value is not a string, then it returns false.
  */
-export function isHexColor(value: unknown): boolean {
-  return typeof value === 'string' && isHexColorValidator(value);
+export function isHexColor(value: unknown, options?: IsHexColorOptions): boolean {
+  return typeof value === 'string' && isHexColorValidator(value, options);
 }
 
 /**
- * Checks if the string is a hexadecimal color.
+ * Checks if the string is a hexadecimal color of 3, 4, 6 or 8 digits, with or without the `#`, which the
+ * `require_hashtag` option requires.
  * If given value is not a string, then it returns false.
  */
-export function IsHexColor(validationOptions?: ValidationOptions): MemberDecorator {
+export function IsHexColor(options?: IsHexColorOptions, validationOptions?: ValidationOptions): MemberDecorator {
   return namedValidateBy(
     '@IsHexColor()',
     {
       name: IS_HEX_COLOR,
+      constraints: [options],
       validator: {
-        validate: (value): boolean => isHexColor(value),
-        defaultMessage: () => '$property must be a hexadecimal color',
+        validate: (value): boolean => isHexColor(value, options),
+        defaultMessage: () =>
+          options?.require_hashtag
+            ? '$property must be a hexadecimal color that starts with #'
+            : '$property must be a hexadecimal color',
       },
     },
     validationOptions,

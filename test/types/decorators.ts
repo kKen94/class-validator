@@ -3,13 +3,22 @@ import {
   AllowIf,
   ArrayUnique,
   EqualsProperty,
+  IsAlpha,
   IsDate,
+  IsEnum,
+  IsHexColor,
+  IsIn,
+  IsInstance,
   IsInt,
+  IsMobilePhone,
   IsNullable,
+  IsRgbColor,
   IsString,
   IsUndefinable,
+  Matches,
   Max,
   Min,
+  NotMatches,
   Validate,
   ValidateBy,
   ValidateIf,
@@ -88,6 +97,66 @@ class Post {
 // @ts-expect-error: a constraint class validates values.
 @ValidatorConstraint()
 class NotAConstraint {}
+
+// An arrow function gives a class or an enum that a cycle of imports leaves undefined while the decorators run.
+const Role = { Admin: 'admin', User: 'user' } as const;
+@ValidateObject(() => IsShort)
+class Account {
+  @IsEnum(() => Role)
+  role = '';
+
+  @IsInstance(() => Post)
+  @Validate(() => IsShort, [5], { each: true })
+  @ValidateBy({ validator: () => IsShort })
+  post: unknown;
+
+  // @ts-expect-error: the function returns a constraint class.
+  @Validate(() => NotAConstraint)
+  // @ts-expect-error: the function returns a class.
+  @IsInstance(() => Role)
+  name = '';
+
+  // @ts-expect-error: a cycle of imports leaves no list and no number undefined: these rules take no function.
+  @IsIn(() => ['a', 'b'])
+  // @ts-expect-error: the same for a number.
+  @Min(() => 5)
+  level = 0;
+}
+
+// The options of a check come before the options of its rule, and share no name with them.
+class Palette {
+  @IsHexColor({ require_hashtag: true }, { each: true })
+  @IsHexColor(undefined, { each: true })
+  colors: string[] = [];
+
+  // @ts-expect-error: the validation options come second.
+  @IsHexColor({ each: true })
+  borders: string[] = [];
+
+  // @ts-expect-error: the options are an object.
+  @IsRgbColor(false)
+  background = '';
+
+  @IsAlpha('it-IT', { ignore: ' ' }, { message: '$property is no name' })
+  @IsMobilePhone(['it-IT', 'fr-FR'], { strictMode: true }, { groups: ['call'] })
+  @IsMobilePhone('any')
+  owner = '';
+
+  // @ts-expect-error: validator.js does not know the locale.
+  @IsMobilePhone('xx-XX')
+  // @ts-expect-error: nor in a list, where it would be skipped.
+  @IsMobilePhone(['it-IT', 'xx-XX'])
+  phone = '';
+
+  @Matches(/a/, { each: true })
+  @NotMatches(/b/, { each: true })
+  @NotMatches('c', 'i', { each: true })
+  codes: string[] = [];
+
+  // @ts-expect-error: an expression has its own flags.
+  @NotMatches(/b/, 'i')
+  code = '';
+}
 
 // A rule may type the object that holds the property, and the context of the validation.
 interface RequestContext {
@@ -221,4 +290,18 @@ class Ledger {
 }
 
 // The classes only need to compile.
-void [Profile, Order, Post, NotAConstraint, Document, Listing, Contact, Range, Gallery, Booking, Ledger];
+void [
+  Profile,
+  Order,
+  Post,
+  NotAConstraint,
+  Account,
+  Palette,
+  Document,
+  Listing,
+  Contact,
+  Range,
+  Gallery,
+  Booking,
+  Ledger,
+];

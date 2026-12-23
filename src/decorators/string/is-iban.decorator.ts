@@ -29,6 +29,7 @@ export function IsIBAN(options?: IsIBANOptions, validationOptions?: ValidationOp
     '@IsIBAN()',
     {
       name: IS_IBAN,
+      constraints: [options],
       validator: {
         validate: (value): boolean => isIBAN(value, options),
         defaultMessage: () => '$property must be an IBAN',

@@ -1,6 +1,7 @@
 import type { AnyClass, ClassConstructor } from '../interfaces/class-constructor.type.js';
 import type { ValidatorConstraintInterface } from '../interfaces/validator-constraint.interface.js';
 import { ALLOW_IF } from './condition-entries.js';
+import { constraintClassOf } from './constraint-class.js';
 import type { ConstraintMetadata } from './constraint-metadata.js';
 import { refuseEarlierRules } from './earlier-version.js';
 import { insertAtPlace } from './rule-places.js';
@@ -30,16 +31,24 @@ const STRUCTURAL_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * What tells a rule from the others of its type on a property. The decorators built on ValidateBy all have the custom
+ * validation type and differ by name; the rules of `@Validate` differ by constraint class, and unnamed validator objects
+ * by identity. A constraint class that a cycle of imports keeps unread counts as a class of its own: the function that
+ * gives it stands for it.
+ */
+function identityOf(metadata: ValidationMetadata): unknown {
+  return metadata.name ?? constraintClassOf(metadata) ?? metadata.constraintCls ?? metadata.validator;
+}
+
+/**
  * Tells whether a rule of a class replaces a rule of an ancestor: they must come from the same decorator on the same
- * property. The decorators built on ValidateBy all have the custom validation type and differ by name; the rules of
- * `@Validate` differ by constraint class, and unnamed validator objects by identity.
+ * property.
  */
 function isSameDecorator(own: ValidationMetadata, inherited: ValidationMetadata): boolean {
   return (
     own.propertyName === inherited.propertyName &&
     own.type === inherited.type &&
-    (own.name ?? own.constraintCls ?? own.validator) ===
-      (inherited.name ?? inherited.constraintCls ?? inherited.validator)
+    identityOf(own) === identityOf(inherited)
   );
 }
 
@@ -59,15 +68,16 @@ function replaces(own: ValidationMetadata, inherited: ValidationMetadata): boole
 }
 
 /**
- * The key of the failures of a rule of the whole object, which also tells whether a rule of a subclass replaces it:
- * its `name` option, else the name that `@ValidatorConstraint` gave its constraint class, else `validateObject`.
+ * What tells whether a rule of the whole object replaces the one of an ancestor: the key of its failures, which is its
+ * `name` option, else the name that `@ValidatorConstraint` gave its constraint class, else `validateObject`. A class
+ * that a cycle of imports keeps unread has no name yet: the function that gives it stands for it.
  */
-function objectRuleName(metadata: ValidationMetadata): string {
-  const constraintName = metadata.constraintCls
-    ? getSharedData().constraints.get(metadata.constraintCls)?.[0]?.name
-    : undefined;
+function objectRuleIdentity(metadata: ValidationMetadata): unknown {
+  if (metadata.name) return metadata.name;
+  const constraintClass = constraintClassOf(metadata);
+  if (constraintClass === undefined) return metadata.constraintCls ?? VALIDATE_OBJECT;
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty name gives the default too.
-  return metadata.name || constraintName || VALIDATE_OBJECT;
+  return getSharedData().constraints.get(constraintClass)?.[0]?.name || VALIDATE_OBJECT;
 }
 
 /**
@@ -201,7 +211,7 @@ export class MetadataStorage {
     this.#import(data, target);
 
     const applies = appliesTo(always, strictGroups, groups);
-    const replaced = new Set<string>();
+    const replaced = new Set<unknown>();
     const kept: ValidationMetadata[][] = [];
     // The classes are read nearest first, so that the names kept so far are those that replace the next rules.
     for (const cls of [target, ...this.#getAncestors(target)]) {
@@ -209,9 +219,9 @@ export class MetadataStorage {
         metadata =>
           metadata.type === ValidationTypes.OBJECT_VALIDATION &&
           applies(metadata) &&
-          !replaced.has(objectRuleName(metadata)),
+          !replaced.has(objectRuleIdentity(metadata)),
       );
-      for (const rule of rules) replaced.add(objectRuleName(rule));
+      for (const rule of rules) replaced.add(objectRuleIdentity(rule));
       kept.unshift(rules);
     }
     return kept.flat();

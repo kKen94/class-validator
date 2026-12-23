@@ -7,29 +7,47 @@ import { fromModule } from '../../utils/from-module.util.js';
 const isJSONValidator = /* @__PURE__ */ fromModule(isJSONValidatorModule);
 
 /**
+ * The options of `isJSON` and `@IsJSON()`. `@types/validator` lacks the second one.
+ */
+export interface IsJSONOptions {
+  /**
+   * Whether `true`, `false` and `null` pass, besides objects and arrays. False by default.
+   */
+  allow_primitives?: boolean;
+
+  /**
+   * Whether any JSON value passes, numbers and strings included. False by default.
+   */
+  allow_any_value?: boolean;
+}
+
+/**
  * The name of the rule of `@IsJSON()`: the key of its failures in `ValidationError.constraints`.
  */
 export const IS_JSON = 'isJson';
 
 /**
- * Checks if the string is valid JSON (note: uses JSON.parse).
+ * Checks if the string is the JSON of an object or of an array, as JSON.parse reads it. The options let the other JSON
+ * values pass.
  * If given value is not a string, then it returns false.
  */
-export function isJSON(value: unknown): boolean {
-  return typeof value === 'string' && isJSONValidator(value);
+export function isJSON(value: unknown, options?: IsJSONOptions): boolean {
+  return typeof value === 'string' && isJSONValidator(value, options);
 }
 
 /**
- * Checks if the string is valid JSON (note: uses JSON.parse).
+ * Checks if the string is the JSON of an object or of an array, as JSON.parse reads it. The options let the other JSON
+ * values pass.
  * If given value is not a string, then it returns false.
  */
-export function IsJSON(validationOptions?: ValidationOptions): MemberDecorator {
+export function IsJSON(options?: IsJSONOptions, validationOptions?: ValidationOptions): MemberDecorator {
   return namedValidateBy(
     '@IsJSON()',
     {
       name: IS_JSON,
+      constraints: [options],
       validator: {
-        validate: (value): boolean => isJSON(value),
+        validate: (value): boolean => isJSON(value, options),
         defaultMessage: () => '$property must be a json string',
       },
     },

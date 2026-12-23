@@ -8,14 +8,14 @@ import { namedValidateBy } from '../../utils/decorator.util.js';
 export const IS_OBJECT = 'isObject';
 
 /**
- * Checks if the value is an object: a function counts, while null and arrays do not. It narrows the value to `object`.
+ * Checks if the value is an object: null, arrays and functions are not. It narrows the value to `object`.
  */
 export function isObject(value: unknown): value is object {
-  return value != null && (typeof value === 'object' || typeof value === 'function') && !Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
- * Checks if the value is an object: a function counts, while null and arrays do not.
+ * Checks if the value is an object: null, arrays and functions are not.
  */
 export function IsObject(validationOptions?: ValidationOptions): MemberDecorator {
   return namedValidateBy(

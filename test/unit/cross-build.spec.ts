@@ -2,11 +2,14 @@ import {
   AllowIf,
   IsInt,
   IsString,
+  Validate,
   ValidationDepthExceededError,
   ValidationError,
   ValidationFailedError,
   validateSync,
 } from '../../src';
+import type { ValidatorConstraintInterface } from '../../src';
+import { targetConstructorToSchema } from '../../src/json-schema';
 import { PickType } from '../../src/mapped-types';
 import { errorsOf, failuresOf } from '../fixtures/failures';
 
@@ -119,6 +122,32 @@ describe('the rules of another build', () => {
     expect(other).toEqual(errors);
     expect(await theirs.validate(new Order(), options)).toEqual(errors);
     expect(other[0]).toBeInstanceOf(ValidationError);
+  });
+
+  it('give this build the classes and the enums that their decorators got as arrow functions', async () => {
+    const Role = { Admin: 'admin', User: 'user' };
+    class Address {}
+    @theirs.ValidatorConstraint({ name: 'isShort' })
+    class IsShort implements ValidatorConstraintInterface {
+      validate(value: unknown): boolean {
+        return typeof value === 'string' && value.length < 4;
+      }
+    }
+    class User {
+      @theirs.IsEnum(() => Role) role: unknown = 'boss';
+      @theirs.IsInstance(() => Address) address: unknown = {};
+      @theirs.Validate(() => IsShort) name: unknown = 'abcd';
+      @Validate(() => IsShort) nick: unknown = 'abcd';
+    }
+
+    const errors = await errorsOf(() => new User());
+    expect(failuresOf(errors)).toEqual(['role: isEnum', 'address: isInstance', 'name: isShort', 'nick: isShort']);
+    expect(theirs.validateSync(new User())).toEqual(errors);
+    expect(failuresOf(validateSync(new (PickType(User, ['role', 'name']))()))).toEqual([
+      'role: isEnum',
+      'name: isShort',
+    ]);
+    expect(targetConstructorToSchema(User).properties?.role).toEqual({ type: 'string', enum: ['admin', 'user'] });
   });
 });
 

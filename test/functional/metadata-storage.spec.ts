@@ -76,6 +76,16 @@ describe('metadata storage API', () => {
     ]);
   });
 
+  it('finds no metadata for a class without @ValidatorConstraint', () => {
+    class NotDecorated implements ValidatorConstraintInterface {
+      validate(): boolean {
+        return true;
+      }
+    }
+
+    expect(getMetadataStorage().getTargetValidatorConstraints(NotDecorated)).toEqual([]);
+  });
+
   it('lets a decorated property named like a member of Object.prototype keep its own rules', () => {
     class Entry {
       @IsString()

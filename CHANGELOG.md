@@ -17,7 +17,9 @@ and its entry under Fixed says so.
 
 The items of a collection and the nested objects are now values of their own: a wrong item has an error of its own, a
 value of another shape fails instead of passing in silence, and so does a missing nested object. A validation can give
-its rules a context, name the properties as the client does, and check only some of them.
+its rules a context, name the properties as the client does, and check only some of them. The decorators take more of
+the options of validator.js, lists of locales and of regions, and arrow functions for what a cycle of imports leaves
+undefined, and eleven more checks have a decorator.
 
 ### Breaking Changes
 
@@ -51,6 +53,17 @@ its rules a context, name the properties as the client does, and check only some
   `ValidationMetadata` itself needs them.
 - In a string message, `$property{name}` is a token of its own, for another property of the object. Before, it was
   `$property` followed by the text in braces.
+- `@IsHexColor()`, `@IsJSON()`, `@IsBase32()` and `@IsCreditCard()` take the options of their check before the
+  validation options, as the other decorators with options do, and `@IsAlpha()` and `@IsAlphanumeric()` take them after
+  the locale: `@IsJSON({ each: true })` becomes `@IsJSON(undefined, { each: true })`, and
+  `@IsAlpha('it-IT', { each: true })` becomes `@IsAlpha('it-IT', undefined, { each: true })`. TypeScript refuses the
+  earlier calls. JavaScript lets them through, and the validation options are lost.
+- `@IsRgbColor()` and `isRgbColor` take options instead of a boolean: `@IsRgbColor(false)` becomes
+  `@IsRgbColor({ includePercentValues: false })`. A boolean makes the decorator throw a `TypeError`.
+- `isInstance` is a type guard: where it returns `true`, TypeScript takes the value for an instance of the class. It
+  throws a `TypeError` for a class that is `undefined`, instead of returning `false` (typestack/class-validator#2233).
+- `ValidationMetadata.constraintCls` can be an arrow function that returns the constraint class, as its decorator got
+  it.
 
 #### Validation
 
@@ -87,6 +100,19 @@ its rules a context, name the properties as the client does, and check only some
   that is `null` or `undefined` fails. Before, they skipped it, and an `undefined` item always passed.
 - Every collection whose items have rules is a level of `maxDepth`: before, only those of `@ValidateNested()` were.
 - A condition that returns a promise makes the validation throw a `TypeError`. Before, any promise counted as `true`.
+
+#### Checks
+
+- `isRgbColor` and `@IsRgbColor()` accept percentages, as in `rgb(5%,5%,5%)`, unless `includePercentValues` is `false`,
+  as validator.js does. Before, they refused them unless it was `true`.
+- `isObject` and `isNotEmptyObject`, and so `@IsObject()` and `@IsNotEmptyObject()`, refuse functions
+  (typestack/class-validator#2515, typestack/class-validator#2684).
+- `@IsEnum()` throws a `TypeError` when the class is defined if it gets an array: use `@IsIn()`. Before, the items of
+  the array were its values. For `undefined`, as a cycle of imports can leave an enum, the error now says what to do
+  (typestack/class-validator#2558).
+- `@IsInstance()` throws a `TypeError` when the class is defined if it gets no class, and so do `ValidateBy` and
+  `registerDecorator` if their `validator` is `undefined`. Before, every value failed `@IsInstance()`, and the rule of
+  the other two never ran.
 
 #### JSON Schema
 
@@ -128,6 +154,23 @@ its rules a context, name the properties as the client does, and check only some
   `ValidateNestedOptions` type (typestack/class-validator#1486, typestack/class-validator#1090).
 - The `properties` option, which runs the rules of some properties only, given as a list or as a function
   (typestack/class-validator#336).
+- The options of validator.js that the decorators and the functions did not take: `require_hashtag` of `@IsHexColor()`,
+  `allow_primitives` and `allow_any_value` of `@IsJSON()`, `crockford` of `@IsBase32()`, `provider` of
+  `@IsCreditCard()`, `allowSpaces` of `@IsRgbColor()`, and `ignore` of `@IsAlpha()` and `@IsAlphanumeric()`. The schemas
+  follow them (typestack/class-validator#2566, typestack/class-validator#297, typestack/class-validator#1842).
+- Lists of locales for `@IsMobilePhone()`, as in `@IsMobilePhone(['it-IT', 'fr-FR'])`, and of regions for
+  `@IsPhoneNumber()`, as in `@IsPhoneNumber(['US', 'PR'])`: a number of any of them passes. The locale of
+  `@IsMobilePhone()` can also be `'any'` (typestack/class-validator#2489, typestack/class-validator#2604,
+  typestack/class-validator#2492, typestack/class-validator#2493, typestack/class-validator#2637).
+- Arrow functions for the classes and the enums that a cycle of imports leaves undefined, called when the rule is first
+  used: `@IsEnum(() => Role)`, `@IsInstance(() => Team)`, `@Validate(() => IsUnique)`,
+  `@ValidateObject(() => IsUnique)`, and the `validator` of `ValidateBy` and `registerDecorator`
+  (typestack/class-validator#936, typestack/class-validator#1628, typestack/class-validator#1189).
+- `@NotMatches()` and `notMatches`, for a string that must not match a pattern (typestack/class-validator#1551).
+- `@IsIPRange()`, `@IsSlug()`, `@IsLuhnNumber()`, `@IsVAT()`, `@IsIMEI()`, `@IsULID()`, `@IsTime()`, `@IsISO15924()`,
+  `@IsAbaRouting()` and `@IsMailtoURI()`, with a function and a schema each, for checks that validator.js already had
+  (typestack/class-validator#727, typestack/class-validator#2269, typestack/class-validator#2590,
+  typestack/class-validator#2519, typestack/class-validator#2441, typestack/class-validator#2497).
 
 ### Changed
 
@@ -150,6 +193,8 @@ its rules a context, name the properties as the client does, and check only some
   the collection that it is.
 - `@ValidatePromise()` waits for every thenable, such as the promise of another realm, and with `each` for each item of
   a collection.
+- The `constraints` of `@IsIBAN()` hold its options, as those of the other decorators do, for the messages and for the
+  converters of the schemas.
 
 ## [1.0.0][v1.0.0] - 2026-12-17
 

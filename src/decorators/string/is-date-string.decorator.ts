@@ -10,14 +10,16 @@ import { isISO8601 } from './is-iso8601.decorator.js';
 export const IS_DATE_STRING = 'isDateString';
 
 /**
- * Alias for IsISO8601 validator
+ * Checks if the string is a valid ISO 8601 date, as `isISO8601` does: it need not have a time or its offset.
+ * If given value is not a string, then it returns false.
  */
 export function isDateString(value: unknown, options?: ValidatorJS.IsISO8601Options): boolean {
   return isISO8601(value, options);
 }
 
 /**
- * Alias for IsISO8601 validator
+ * Checks if the string is a valid ISO 8601 date, as `isISO8601` does: it need not have a time or its offset.
+ * If given value is not a string, then it returns false.
  */
 export function IsDateString(
   options?: ValidatorJS.IsISO8601Options,

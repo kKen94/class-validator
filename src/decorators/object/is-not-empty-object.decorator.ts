@@ -9,8 +9,8 @@ import { isObject } from '../typechecker/is-object.decorator.js';
 export const IS_NOT_EMPTY_OBJECT = 'isNotEmptyObject';
 
 /**
- * Checks if the value is valid Object & not empty.
- * Returns false if the value is not an object or an empty valid object.
+ * Checks if the value is an object, and not null, an array or a function, with at least one key. With the `nullable`
+ * option set to false, one of its values must not be null or undefined.
  */
 export function isNotEmptyObject(value: unknown, options?: { nullable?: boolean }): boolean {
   if (!isObject(value)) {
@@ -27,8 +27,8 @@ export function isNotEmptyObject(value: unknown, options?: { nullable?: boolean 
 }
 
 /**
- * Checks if the value is valid Object & not empty.
- * Returns false if the value is not an object or an empty valid object.
+ * Checks if the value is an object, and not null, an array or a function, with at least one key. With the `nullable`
+ * option set to false, one of its values must not be null or undefined.
  */
 export function IsNotEmptyObject(
   options?: { nullable?: boolean },

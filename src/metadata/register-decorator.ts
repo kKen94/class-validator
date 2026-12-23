@@ -1,10 +1,10 @@
-import type { AnyClass, ClassConstructor } from '../interfaces/class-constructor.type.js';
+import type { AnyClass } from '../interfaces/class-constructor.type.js';
 import type { ValidateByOptions } from '../decorators/common/validate-by.decorator.js';
 import type { ValidationOptions } from '../interfaces/validation-options.interface.js';
+import { assertConstraintClass } from './constraint-class.js';
 import { getMetadataStorage } from './metadata-storage.js';
 import { createValidationMetadata } from './validation-metadata.js';
 import type { ValidationMetadataArgs } from '../interfaces/validation-metadata-args.interface.js';
-import type { ValidatorConstraintInterface } from '../interfaces/validator-constraint.interface.js';
 import { ValidationTypes } from '../constants/validation-types.constant.js';
 
 /**
@@ -60,23 +60,7 @@ export function customValidationArgs(
     constraints: options.constraints,
   };
   // A validator object goes on the rule as it is: nothing can be injected into it, so the container is never asked.
-  if (typeof validator !== 'function') return { ...args, validator, async: options.async };
-  assertConstraintClass(validator);
+  if (typeof validator === 'object') return { ...args, validator, async: options.async };
+  assertConstraintClass(validator, '{ validator: () => IsUnique }');
   return { ...args, constraintCls: validator };
-}
-
-/**
- * Throws unless a value is a class decorated with `@ValidatorConstraint`: the executor finds how to run a constraint
- * class through that decorator alone, and would skip the rule without it.
- */
-export function assertConstraintClass(value: unknown): asserts value is ClassConstructor<ValidatorConstraintInterface> {
-  if (typeof value !== 'function') {
-    throw new TypeError(`A class decorated with @ValidatorConstraint was expected, got ${typeof value}.`);
-  }
-  const constraintClass = value as ClassConstructor<ValidatorConstraintInterface>;
-  if (getMetadataStorage().getTargetValidatorConstraints(constraintClass).length === 0) {
-    throw new TypeError(
-      `${value.name || 'An anonymous class'} is used as a constraint, but has no @ValidatorConstraint decorator.`,
-    );
-  }
 }

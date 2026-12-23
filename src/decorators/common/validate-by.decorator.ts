@@ -21,9 +21,13 @@ export interface ValidateByOptions {
 
   /**
    * What validates the value: an object with a validate method, or a class decorated with `@ValidatorConstraint`,
-   * whose instance a container can give.
+   * whose instance a container can give. When a cycle of imports leaves the class undefined, give an arrow function
+   * that returns it, which is called when the rule is first used.
    */
-  validator: ValidatorConstraintInterface | ClassConstructor<ValidatorConstraintInterface>;
+  validator:
+    | ValidatorConstraintInterface
+    | ClassConstructor<ValidatorConstraintInterface>
+    | (() => ClassConstructor<ValidatorConstraintInterface>);
 
   /**
    * Whether the validator object returns promises, so that validateSync skips it. A constraint class declares it in

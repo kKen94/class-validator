@@ -2,6 +2,7 @@ import type { ValidationOptions } from '../../interfaces/validation-options.inte
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isRgbColorValidatorModule from 'validator/lib/isRgbColor.js';
+import type * as ValidatorJS from 'validator';
 import { fromModule } from '../../utils/from-module.util.js';
 
 const isRgbColorValidator = /* @__PURE__ */ fromModule(isRgbColorValidatorModule);
@@ -12,32 +13,35 @@ const isRgbColorValidator = /* @__PURE__ */ fromModule(isRgbColorValidatorModule
 export const IS_RGB_COLOR = 'isRgbColor';
 
 /**
- * Check if the string is a rgb or rgba color.
- * `includePercentValues` defaults to true. If you don't want to allow to set rgb or rgba values with percents, like rgb(5%,5%,5%), or rgba(90%,90%,90%,.3), then set it to false.
+ * Checks if the string is an `rgb()` or `rgba()` color. Percentages, as in `rgb(5%,5%,5%)`, pass unless the
+ * `includePercentValues` option is false, and spaces, as in `rgb(5, 5, 5)`, only when the `allowSpaces` option is true.
  * If given value is not a string, then it returns false.
  */
-export function isRgbColor(value: unknown, includePercentValues?: boolean): boolean {
-  return (
-    typeof value === 'string' &&
-    isRgbColorValidator(value, {
-      includePercentValues,
-    })
-  );
+export function isRgbColor(value: unknown, options?: ValidatorJS.IsRgbColorOptions): boolean {
+  // validator.js reads a second argument that is undefined as a request to refuse percentages.
+  return typeof value === 'string' && isRgbColorValidator(value, options ?? {});
 }
 
 /**
- * Check if the string is a rgb or rgba color.
- * `includePercentValues` defaults to true. If you don't want to allow to set rgb or rgba values with percents, like rgb(5%,5%,5%), or rgba(90%,90%,90%,.3), then set it to false.
+ * Checks if the string is an `rgb()` or `rgba()` color. Percentages, as in `rgb(5%,5%,5%)`, pass unless the
+ * `includePercentValues` option is false, and spaces, as in `rgb(5, 5, 5)`, only when the `allowSpaces` option is true.
  * If given value is not a string, then it returns false.
  */
-export function IsRgbColor(includePercentValues?: boolean, validationOptions?: ValidationOptions): MemberDecorator {
+export function IsRgbColor(
+  options?: ValidatorJS.IsRgbColorOptions,
+  validationOptions?: ValidationOptions,
+): MemberDecorator {
+  // JavaScript lets a boolean through, which does not say what option it sets.
+  if (options !== undefined && typeof options !== 'object') {
+    throw new TypeError('@IsRgbColor() takes options, such as { includePercentValues: false }.');
+  }
   return namedValidateBy(
     '@IsRgbColor()',
     {
       name: IS_RGB_COLOR,
-      constraints: [includePercentValues],
+      constraints: [options],
       validator: {
-        validate: (value): boolean => isRgbColor(value, includePercentValues),
+        validate: (value): boolean => isRgbColor(value, options),
         defaultMessage: () => '$property must be RGB color',
       },
     },

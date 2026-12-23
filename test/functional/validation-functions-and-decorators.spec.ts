@@ -204,12 +204,35 @@ import {
   isMobilePhone,
   IsPort,
   isPort,
+  IsAbaRouting,
+  isAbaRouting,
+  IsIMEI,
+  isIMEI,
+  IsIPRange,
+  isIPRange,
+  IsISO15924,
+  isISO15924,
+  IsLuhnNumber,
+  isLuhnNumber,
+  IsMailtoURI,
+  isMailtoURI,
+  IsSlug,
+  isSlug,
+  IsTime,
+  isTime,
+  IsULID,
+  isULID,
+  IsVAT,
+  isVAT,
+  NotMatches,
+  notMatches,
 } from '../../src/decorators/index';
 import { IsPhoneNumber } from '../../src/phone';
 import { ValidatorOptions } from '../../src/interfaces/validator-options.interface';
 import { constraintToString } from '../../src/utils/validation.util';
 import * as ValidatorJS from 'validator';
-import { validate, validateSync } from '../../src';
+import { getMetadataStorage, validate, validateSync } from '../../src';
+import type { MemberDecorator } from '../../src';
 
 /** The character of a code point, written by its number so that this file holds no invisible character. */
 const char = (code: number): string => String.fromCodePoint(code);
@@ -3425,6 +3448,9 @@ describe('IsObject', () => {
     '[]',
     [],
     [{ key: 'value' }],
+    // No body of a request holds a function: a function in its place comes from the application.
+    (): null => null,
+    class {},
   ];
 
   class MyClass {
@@ -3468,6 +3494,7 @@ describe('IsNotEmptyObject', () => {
     {},
     [],
     [{ key: 'value' }],
+    Object.assign((): null => null, { key: 'value' }),
   ];
 
   class MyClass {
@@ -4788,24 +4815,35 @@ describe('Matches pattern string with modifier', () => {
   });
 });
 
-describe('Matches with a global, sticky or invalid pattern', () => {
-  it('gives the same answer on every check of a global or sticky pattern', async () => {
+describe('Matches and NotMatches with a global, sticky or invalid pattern', () => {
+  it('give the same answer on every check of a global or sticky pattern', async () => {
     class Patterns {
       @Matches('b', 'g')
+      @NotMatches('d', 'g')
       global = 'abc';
 
       @Matches(/a/y)
+      @NotMatches(/b/y)
+      sticky = 'abc';
+    }
+    class Refused {
+      @NotMatches('b', 'g')
+      global = 'abc';
+
+      @NotMatches(/a/y)
       sticky = 'abc';
     }
 
     for (let check = 0; check < 3; check++) {
       expect(await validate(new Patterns())).toEqual([]);
+      expect(await validate(new Refused())).toHaveLength(2);
     }
     const sticky = /a/y;
     expect([matches('abc', sticky), matches('abc', sticky)]).toEqual([true, true]);
+    expect([notMatches('abc', sticky), notMatches('abc', sticky)]).toEqual([false, false]);
   });
 
-  it('fails when the class is defined if the pattern is invalid', () => {
+  it('fail when the class is defined if the pattern is invalid', () => {
     expect(() => {
       class InvalidPattern {
         @Matches('(')
@@ -4813,6 +4851,29 @@ describe('Matches with a global, sticky or invalid pattern', () => {
       }
       return InvalidPattern;
     }).toThrow(SyntaxError);
+    expect(() => {
+      class InvalidPattern {
+        @NotMatches('(')
+        someProperty: string;
+      }
+      return InvalidPattern;
+    }).toThrow(SyntaxError);
+  });
+
+  it('take the validation options after the pattern, or after its modifiers', async () => {
+    const message = 'no admin here';
+    class Names {
+      @NotMatches(/^admin/, { message }) first = 'admin';
+      @NotMatches('^admin', 'i', { message }) second = 'Admin';
+      @NotMatches('^admin', undefined, { message }) third = 'admin';
+    }
+
+    const errors = await validate(new Names());
+    expect(errors.map(error => error.constraints)).toEqual([
+      { notMatches: message },
+      { notMatches: message },
+      { notMatches: message },
+    ]);
   });
 });
 
@@ -4949,6 +5010,29 @@ describe('isPhoneNumber', () => {
 
     it('should fail if validator.validate said that its invalid', () => {
       return checkInvalidValues(new MyClass(), invalidValues);
+    });
+  });
+
+  describe('a list of regions', () => {
+    class MyClass {
+      @IsPhoneNumber(['US', 'PR'])
+      someProperty: string;
+    }
+
+    it('should pass the numbers of any of them, with or without the calling code', () => {
+      return checkValidValues(new MyClass(), ['+1 213 373 4253', '+1 787 234 5678', '(787) 234-5678', '213 373 4253']);
+    });
+
+    it('should fail for the numbers of other regions, and for values that are no number', () => {
+      const invalidValues = ['+1 416 234 5678', '416 234 5678', '+39 347 123 4567', 'asdf', undefined, null];
+      const message = 'someProperty must be a valid phone number';
+      return checkReturnedError(new MyClass(), invalidValues, 'isPhoneNumber', message);
+    });
+
+    it('should fail when the class is defined if the list is empty, which no number could match', () => {
+      expect(() => IsPhoneNumber([])).toThrow(
+        new TypeError('@IsPhoneNumber() takes a region, or a list of at least one.'),
+      );
     });
   });
 });
@@ -5587,22 +5671,6 @@ describe('isInstance', () => {
     const message = 'someProperty must be an instance of MySubClass';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
-
-  // A class imported in a cycle can still be undefined when the decorator runs. The tests pass undefined on purpose,
-  // which the type of the parameter does not allow.
-  it('should return false, not undefined, for a class that is undefined', () => {
-    expect(isInstance(new MySubClass(), undefined as any)).toBe(false);
-  });
-
-  it('should say in the message that the class is undefined', () => {
-    class Cyclic {
-      @IsInstance(undefined as any)
-      someProperty: unknown;
-    }
-
-    const message = 'isInstance decorator expects and object as value, but got falsy value.';
-    return checkReturnedError(new Cyclic(), [new MySubClass()], 'isInstance', message);
-  });
 });
 
 describe('IsStrongPassword', () => {
@@ -5748,5 +5816,400 @@ describe('IsISO6391', () => {
   it('should fail for invalid values', () => {
     const invalidValues = [undefined, null, '', 'FR', 'xx', 'tok'];
     return checkInvalidValues(new MyClass(), invalidValues);
+  });
+});
+
+/** A rule of a check of validator.js, and the values that its decorator and its function must tell apart. */
+interface CheckCase {
+  decorator: MemberDecorator;
+  check: (value: unknown) => boolean;
+  valid: string[];
+  invalid: string[];
+  /** The key and the message of its failures. */
+  error: [key: string, message: string];
+}
+
+const checkCases: Record<string, CheckCase> = {
+  // The options of the checks.
+  '@IsHexColor({ require_hashtag: true })': {
+    decorator: IsHexColor({ require_hashtag: true }),
+    check: value => isHexColor(value, { require_hashtag: true }),
+    valid: ['#ff0034', '#fff', '#FFFF', '#ff0034aa'],
+    invalid: ['ff0034', 'fff', '#ff', '#xxxx'],
+    error: ['isHexColor', 'someProperty must be a hexadecimal color that starts with #'],
+  },
+  '@IsHexColor({ require_hashtag: false })': {
+    decorator: IsHexColor({ require_hashtag: false }),
+    check: value => isHexColor(value, { require_hashtag: false }),
+    valid: ['#ff0034', 'ff0034'],
+    invalid: ['#ff'],
+    error: ['isHexColor', 'someProperty must be a hexadecimal color'],
+  },
+  '@IsJSON({ allow_primitives: true })': {
+    decorator: IsJSON({ allow_primitives: true }),
+    check: value => isJSON(value, { allow_primitives: true }),
+    valid: ['{"a":1}', '[]', 'true', 'false', 'null'],
+    invalid: ['1', '"a"', 'a', ''],
+    error: ['isJson', 'someProperty must be a json string'],
+  },
+  '@IsJSON({ allow_any_value: true })': {
+    decorator: IsJSON({ allow_any_value: true }),
+    check: value => isJSON(value, { allow_any_value: true }),
+    valid: ['{"a":1}', '[]', 'true', 'null', '1', '"a"'],
+    invalid: ['a', '{a:1}', ''],
+    error: ['isJson', 'someProperty must be a json string'],
+  },
+  '@IsBase32({ crockford: true })': {
+    decorator: IsBase32({ crockford: true }),
+    check: value => isBase32(value, { crockford: true }),
+    valid: ['91JPRV3F41BPYWKCCGGG', '0'],
+    invalid: ['91JPRV3F41BPYWKCCGGI', 'L', 'O', 'U', 'abc', 'ZG======', ''],
+    error: ['isBase32', 'someProperty must be base32 encoded'],
+  },
+  "@IsCreditCard({ provider: 'visa' })": {
+    decorator: IsCreditCard({ provider: 'visa' }),
+    check: value => isCreditCard(value, { provider: 'visa' }),
+    valid: ['4716461583322103', '4716-2210-5188-5662'],
+    invalid: ['375556917985515', '5398228707871527'],
+    error: ['isCreditCard', 'someProperty must be a credit card'],
+  },
+  '@IsRgbColor()': {
+    decorator: IsRgbColor(),
+    check: isRgbColor,
+    valid: ['rgb(5,5,5)', 'rgb(5%,5%,5%)', 'rgba(5%,5%,5%,.3)'],
+    invalid: ['rgb(5, 5, 5)', 'rgb(5,5%,5)', '#fff'],
+    error: ['isRgbColor', 'someProperty must be RGB color'],
+  },
+  '@IsRgbColor({ includePercentValues: false })': {
+    decorator: IsRgbColor({ includePercentValues: false }),
+    check: value => isRgbColor(value, { includePercentValues: false }),
+    valid: ['rgb(5,5,5)', 'rgba(5,5,5,.3)'],
+    invalid: ['rgb(5%,5%,5%)', 'rgb(5, 5, 5)'],
+    error: ['isRgbColor', 'someProperty must be RGB color'],
+  },
+  '@IsRgbColor({ allowSpaces: true })': {
+    decorator: IsRgbColor({ allowSpaces: true }),
+    check: value => isRgbColor(value, { allowSpaces: true }),
+    valid: ['rgb(5,5,5)', 'rgb(5, 5, 5)', 'rgb(5%, 5%, 5%)'],
+    invalid: ['rgb(5 5 5)', 'rgb(5)'],
+    error: ['isRgbColor', 'someProperty must be RGB color'],
+  },
+  "@IsAlpha('it-IT', { ignore: ' -' })": {
+    decorator: IsAlpha('it-IT', { ignore: ' -' }),
+    check: value => isAlpha(value, 'it-IT', { ignore: ' -' }),
+    valid: ['caffè ristretto', 'a-b', 'ab'],
+    invalid: ['a1', 'a_b', ' '],
+    error: ['isAlpha', 'someProperty must contain only letters (a-zA-Z)'],
+  },
+  '@IsAlpha(undefined, { ignore: /[ -]/g })': {
+    decorator: IsAlpha(undefined, { ignore: /[ -]/g }),
+    check: value => isAlpha(value, undefined, { ignore: /[ -]/g }),
+    valid: ['Ada King-Lovelace'],
+    invalid: ['caffè', 'Ada1'],
+    error: ['isAlpha', 'someProperty must contain only letters (a-zA-Z)'],
+  },
+  "@IsAlphanumeric('en-US', { ignore: ' -' })": {
+    decorator: IsAlphanumeric('en-US', { ignore: ' -' }),
+    check: value => isAlphanumeric(value, 'en-US', { ignore: ' -' }),
+    valid: ['room 12-b', '12'],
+    invalid: ['room_12', 'caffè 12'],
+    error: ['isAlphanumeric', 'someProperty must contain only letters and numbers'],
+  },
+  "@IsMobilePhone(['it-IT', 'fr-FR'])": {
+    decorator: IsMobilePhone(['it-IT', 'fr-FR']),
+    check: value => isMobilePhone(value, ['it-IT', 'fr-FR']),
+    valid: ['3471234567', '+39 3471234567', '0612345678', '+33612345678'],
+    invalid: ['+14155552671', '12345'],
+    error: ['isMobilePhone', 'someProperty must be a phone number'],
+  },
+  "@IsMobilePhone(['it-IT', 'fr-FR'], { strictMode: true })": {
+    decorator: IsMobilePhone(['it-IT', 'fr-FR'], { strictMode: true }),
+    check: value => isMobilePhone(value, ['it-IT', 'fr-FR'], { strictMode: true }),
+    valid: ['+393471234567', '+33612345678'],
+    invalid: ['3471234567', '0612345678', '+14155552671'],
+    error: ['isMobilePhone', 'someProperty must be a phone number'],
+  },
+  "@IsMobilePhone('any')": {
+    decorator: IsMobilePhone('any'),
+    check: value => isMobilePhone(value, 'any'),
+    valid: ['+14155552671', '+393471234567'],
+    invalid: ['12345'],
+    error: ['isMobilePhone', 'someProperty must be a phone number'],
+  },
+
+  // The opposite of @Matches().
+  '@NotMatches(/^admin/i)': {
+    decorator: NotMatches(/^admin/i),
+    check: value => notMatches(value, /^admin/i),
+    valid: ['ada', 'the admin', ''],
+    invalid: ['admin', 'Administrator'],
+    error: ['notMatches', 'someProperty must not match /^admin/i regular expression'],
+  },
+  "@NotMatches('^admin', 'i')": {
+    decorator: NotMatches('^admin', 'i'),
+    check: value => notMatches(value, '^admin', 'i'),
+    valid: ['ada', 'the admin'],
+    invalid: ['admin', 'Administrator'],
+    error: ['notMatches', 'someProperty must not match ^admin regular expression'],
+  },
+  "@NotMatches('^admin')": {
+    decorator: NotMatches('^admin'),
+    check: value => notMatches(value, '^admin'),
+    valid: ['ada', 'Administrator'],
+    invalid: ['admin'],
+    error: ['notMatches', 'someProperty must not match ^admin regular expression'],
+  },
+
+  // The other checks of validator.js.
+  '@IsIPRange()': {
+    decorator: IsIPRange(),
+    check: isIPRange,
+    valid: ['10.0.0.0/8', '192.168.1.1/32', '0.0.0.0/0', '2001:db8::/32', '::1/128'],
+    invalid: ['10.0.0.0', '10.0.0.0/', '10.0.0.0/33', '10.0.0.0/08', '10.0.0.0/8/8', '10.0.0/8', '2001:db8::/129'],
+    error: ['isIPRange', 'someProperty must be an ip range in CIDR notation'],
+  },
+  '@IsIPRange(4)': {
+    decorator: IsIPRange(4),
+    check: value => isIPRange(value, 4),
+    valid: ['10.0.0.0/8'],
+    invalid: ['2001:db8::/32', '10.0.0.0/33'],
+    error: ['isIPRange', 'someProperty must be an ip range in CIDR notation'],
+  },
+  "@IsIPRange('6')": {
+    decorator: IsIPRange('6'),
+    check: value => isIPRange(value, '6'),
+    valid: ['2001:db8::/32', '::/0'],
+    invalid: ['10.0.0.0/8', '2001:db8::/129'],
+    error: ['isIPRange', 'someProperty must be an ip range in CIDR notation'],
+  },
+  '@IsSlug()': {
+    decorator: IsSlug(),
+    check: isSlug,
+    valid: ['my-first-post', 'post_2', 'a-b_c', 'a', '0'],
+    invalid: ['My-post', '-post', 'post-', '_a', 'my--post', 'my-_post', 'my post', 'my.post', 'caffè', ''],
+    error: ['isSlug', 'someProperty must be a slug, such as my-first-post'],
+  },
+  '@IsLuhnNumber()': {
+    decorator: IsLuhnNumber(),
+    check: isLuhnNumber,
+    valid: ['79927398713', '4242 4242 4242 4242', '4242-4242-4242-4242', '0'],
+    invalid: ['79927398710', '7992739871a', '7992_7398713', ''],
+    error: ['isLuhnNumber', 'someProperty must be a number with a valid Luhn check digit'],
+  },
+  "@IsVAT('PT')": {
+    decorator: IsVAT('PT'),
+    check: value => isVAT(value, 'PT'),
+    valid: ['PT501964843', '501964843'],
+    // The check digit of the first is wrong, and the second is that of another country.
+    invalid: ['PT501964842', 'DE136695976', '50196484'],
+    error: ['isVAT', 'someProperty must be a VAT number of PT'],
+  },
+  "@IsVAT('FR')": {
+    decorator: IsVAT('FR'),
+    check: value => isVAT(value, 'FR'),
+    valid: ['FRAA123456789'],
+    invalid: ['AA123456789'],
+    error: ['isVAT', 'someProperty must be a VAT number of FR'],
+  },
+  "@IsVAT('GB')": {
+    decorator: IsVAT('GB'),
+    check: value => isVAT(value, 'GB'),
+    valid: ['GB980 7806 84'],
+    invalid: ['980 7806 84'],
+    error: ['isVAT', 'someProperty must be a VAT number of GB'],
+  },
+  '@IsIMEI()': {
+    decorator: IsIMEI(),
+    check: isIMEI,
+    valid: ['490154203237518'],
+    invalid: ['490154203237519', '49-015420-323751-8', '4901542032375181'],
+    error: ['isIMEI', 'someProperty must be an IMEI'],
+  },
+  '@IsIMEI({ allow_hyphens: true })': {
+    decorator: IsIMEI({ allow_hyphens: true }),
+    check: value => isIMEI(value, { allow_hyphens: true }),
+    valid: ['49-015420-323751-8'],
+    invalid: ['490154203237518', '49-015420-323751-9'],
+    error: ['isIMEI', 'someProperty must be an IMEI'],
+  },
+  '@IsULID()': {
+    decorator: IsULID(),
+    check: isULID,
+    valid: ['01ARZ3NDEKTSV4RRFFQ69G5FAV', '01arz3ndektsv4rrffq69g5fav'],
+    invalid: ['81ARZ3NDEKTSV4RRFFQ69G5FAV', '01ARZ3NDEKTSV4RRFFQ69G5FA', '01ARZ3NDEKTSV4RRFFQ69G5FAI'],
+    error: ['isULID', 'someProperty must be a ULID'],
+  },
+  '@IsTime()': {
+    decorator: IsTime(),
+    check: isTime,
+    valid: ['09:05', '9:05', '00:00', '23:59'],
+    invalid: ['24:00', '9:5', '21:60', '21:05:30', '9:05 AM', '21.05'],
+    error: ['isTime', 'someProperty must be a time in the format HH:MM'],
+  },
+  "@IsTime({ mode: 'withSeconds' })": {
+    decorator: IsTime({ mode: 'withSeconds' }),
+    check: value => isTime(value, { mode: 'withSeconds' }),
+    valid: ['21:05:30', '9:05:30'],
+    invalid: ['21:05', '21:05:60'],
+    error: ['isTime', 'someProperty must be a time in the format HH:MM:SS'],
+  },
+  "@IsTime({ mode: 'withOptionalSeconds' })": {
+    decorator: IsTime({ mode: 'withOptionalSeconds' }),
+    check: value => isTime(value, { mode: 'withOptionalSeconds' }),
+    valid: ['21:05', '21:05:30'],
+    invalid: ['21:05:60', '21:05:'],
+    error: ['isTime', 'someProperty must be a time in the format HH:MM or HH:MM:SS'],
+  },
+  "@IsTime({ hourFormat: 'hour12' })": {
+    decorator: IsTime({ hourFormat: 'hour12' }),
+    check: value => isTime(value, { hourFormat: 'hour12' }),
+    valid: ['9:05 AM', '09:05 PM', '12:00 AM'],
+    invalid: ['9:05', '0:05 AM', '13:05 PM', '9:05am', '9:05:30 AM'],
+    error: ['isTime', 'someProperty must be a time in the format HH:MM AM/PM'],
+  },
+  "@IsTime({ hourFormat: 'hour12', mode: 'withSeconds' })": {
+    decorator: IsTime({ hourFormat: 'hour12', mode: 'withSeconds' }),
+    check: value => isTime(value, { hourFormat: 'hour12', mode: 'withSeconds' }),
+    valid: ['9:05:30 AM'],
+    invalid: ['9:05 AM', '21:05:30'],
+    error: ['isTime', 'someProperty must be a time in the format HH:MM:SS AM/PM'],
+  },
+  "@IsTime({ hourFormat: 'hour12', mode: 'withOptionalSeconds' })": {
+    decorator: IsTime({ hourFormat: 'hour12', mode: 'withOptionalSeconds' }),
+    check: value => isTime(value, { hourFormat: 'hour12', mode: 'withOptionalSeconds' }),
+    valid: ['9:05 AM', '9:05:30 PM'],
+    invalid: ['9:05', '21:05:30'],
+    error: ['isTime', 'someProperty must be a time in the format HH:MM AM/PM or HH:MM:SS AM/PM'],
+  },
+  '@IsISO15924()': {
+    decorator: IsISO15924(),
+    check: isISO15924,
+    valid: ['Latn', 'Cyrl', 'Zxxx'],
+    invalid: ['latn', 'LATN', 'Abcd', 'Lat'],
+    error: ['isISO15924', 'someProperty must be an ISO 15924 script code'],
+  },
+  '@IsAbaRouting()': {
+    decorator: IsAbaRouting(),
+    check: isAbaRouting,
+    valid: ['322070381', '011000015'],
+    invalid: ['322070382', '32207038', '3220703811', '32207038a'],
+    error: ['isAbaRouting', 'someProperty must be an ABA routing number'],
+  },
+  '@IsMailtoURI()': {
+    decorator: IsMailtoURI(),
+    check: isMailtoURI,
+    valid: [
+      'mailto:ada@example.com',
+      'mailto:ada@example.com,grace@example.com',
+      'mailto:ada@example.com?subject=Hello&cc=grace@example.com',
+      'mailto:',
+    ],
+    invalid: ['ada@example.com', 'mailto:ada', 'mailto:ada@example.com?cc=grace', 'mailto:ada@example.com?color=red'],
+    error: ['isMailtoURI', 'someProperty must be a mailto URI'],
+  },
+  "@IsMailtoURI({ host_whitelist: ['example.com'] })": {
+    decorator: IsMailtoURI({ host_whitelist: ['example.com'] }),
+    check: value => isMailtoURI(value, { host_whitelist: ['example.com'] }),
+    valid: ['mailto:ada@example.com'],
+    invalid: ['mailto:ada@example.org'],
+    error: ['isMailtoURI', 'someProperty must be a mailto URI'],
+  },
+};
+
+describe.each(Object.entries(checkCases))('%s', (_name, { decorator, check, valid, invalid, error }) => {
+  const notStrings = [undefined, null, 5, true, {}, ['a'], new String(valid[0])];
+
+  class MyClass {
+    @decorator
+    someProperty: unknown;
+  }
+
+  it('should pass the valid values, and no value that is not a string', async () => {
+    await checkValidValues(new MyClass(), valid);
+    await checkReturnedError(new MyClass(), [...invalid, ...notStrings], ...error);
+  });
+
+  it('should answer as the decorator in the function', () => {
+    expect(valid.filter(value => !check(value))).toEqual([]);
+    expect([...invalid, ...notStrings].filter(value => check(value))).toEqual([]);
+  });
+});
+
+describe('the options of the decorators', () => {
+  const hex = { require_hashtag: true };
+  const json = { allow_any_value: true };
+  const base32 = { crockford: true };
+  const card = { provider: 'visa' } as const;
+  const rgb = { allowSpaces: true };
+  const ignore = { ignore: ' ' };
+  const locales: ('it-IT' | 'fr-FR')[] = ['it-IT', 'fr-FR'];
+  const strict = { strictMode: true };
+  const iban: { whitelist: 'IT'[] } = { whitelist: ['IT'] };
+  const imei = { allow_hyphens: true };
+  const time = { mode: 'withSeconds' } as const;
+  const email = { require_tld: false };
+  const pattern = /^admin/;
+
+  it.each<[name: string, decorator: MemberDecorator, constraints: unknown[]]>([
+    ['IsHexColor', IsHexColor(hex), [hex]],
+    ['IsJSON', IsJSON(json), [json]],
+    ['IsBase32', IsBase32(base32), [base32]],
+    ['IsCreditCard', IsCreditCard(card), [card]],
+    ['IsRgbColor', IsRgbColor(rgb), [rgb]],
+    ['IsAlpha', IsAlpha('it-IT', ignore), ['it-IT', ignore]],
+    ['IsAlphanumeric', IsAlphanumeric('it-IT', ignore), ['it-IT', ignore]],
+    ['IsMobilePhone', IsMobilePhone(locales, strict), [locales, strict]],
+    ['IsIBAN', IsIBAN(iban), [iban]],
+    ['IsIPRange', IsIPRange(4), [4]],
+    ['IsVAT', IsVAT('IT'), ['IT']],
+    ['IsIMEI', IsIMEI(imei), [imei]],
+    ['IsTime', IsTime(time), [time]],
+    ['IsMailtoURI', IsMailtoURI(email), [email]],
+    ['NotMatches', NotMatches(pattern), [pattern, undefined]],
+    ['NotMatches with modifiers', NotMatches('^admin', 'i'), ['^admin', 'i']],
+  ])('are the constraints of the rule of %s, for its messages and the converters', (_name, decorator, constraints) => {
+    class MyClass {
+      @decorator
+      someProperty: unknown;
+    }
+
+    const [rule] = getMetadataStorage().getTargetValidationMetadatas(MyClass, false, false);
+    expect(rule?.constraints).toHaveLength(constraints.length);
+    constraints.forEach((constraint, index) => {
+      expect(rule?.constraints[index]).toBe(constraint);
+    });
+  });
+
+  it('must be an object for IsRgbColor, where false would mean the default options', () => {
+    // A boolean on purpose, which the type of the parameter does not allow.
+    expect(() => IsRgbColor(false as any)).toThrow(
+      new TypeError('@IsRgbColor() takes options, such as { includePercentValues: false }.'),
+    );
+  });
+
+  it('must name a locale at least for IsMobilePhone, whose empty list no number could match', () => {
+    expect(() => IsMobilePhone([])).toThrow(
+      new TypeError('@IsMobilePhone() takes a locale, or a list of at least one.'),
+    );
+    expect(isMobilePhone('3471234567', [])).toBe(false);
+  });
+});
+
+describe('a date without a time', () => {
+  it('should pass IsDateString and IsISO8601, and fail IsRFC3339, which asks for a time and its offset', async () => {
+    class Dates {
+      @IsDateString() dateString: string;
+      @IsISO8601() iso8601: string;
+      @IsRFC3339() rfc3339: string;
+    }
+    const failedOf = async (date: string): Promise<string[]> =>
+      (await validate(Object.assign(new Dates(), { dateString: date, iso8601: date, rfc3339: date }))).map(
+        error => error.property,
+      );
+
+    expect(await failedOf('2023-09-25')).toEqual(['rfc3339']);
+    expect(await failedOf('2023-09-25T10:00:00')).toEqual(['rfc3339']);
+    expect(await failedOf('2023-09-25T10:00:00Z')).toEqual([]);
+    expect(await failedOf('2023-09-25T10:00:00+02:00')).toEqual([]);
   });
 });

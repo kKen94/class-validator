@@ -3,6 +3,7 @@ import { ValidationOptions } from '../../src/interfaces/validation-options.inter
 import { ValidateBy, ValidatorConstraint } from '../../src/decorators/index';
 import { ValidatorConstraintInterface } from '../../src/interfaces/validator-constraint.interface';
 import { validate } from '../../src';
+import { errorsOf, failuresOf, messagesOf } from '../fixtures/failures';
 
 // Custom decorators built on ValidateBy work with standard decorators and with experimentalDecorators.
 
@@ -222,6 +223,42 @@ describe('decorator with separate validation constraint class', () => {
         isShortenThan: 'lastName must be shorter then firstName. Given value: Kim',
       });
     });
+  });
+});
+
+describe('a decorator made of one function', () => {
+  const isUnixTime = (value: unknown): boolean =>
+    Number.isInteger(value) && !Number.isNaN(new Date(Number(value) * 1000).getTime());
+
+  const IsUnixTime = (validationOptions?: ValidationOptions) =>
+    ValidateBy(
+      {
+        name: 'isUnixTime',
+        validator: { validate: isUnixTime, defaultMessage: () => '$property must be a Unix time' },
+      },
+      validationOptions,
+    );
+
+  class Session {
+    @IsUnixTime()
+    expires: unknown;
+
+    @IsUnixTime({ each: true })
+    visits: unknown;
+  }
+
+  it('checks a value and the items of a list, each with its place in the message', async () => {
+    const errorsWith = (expires: unknown, visits: unknown) =>
+      errorsOf(() => Object.assign(new Session(), { expires, visits }));
+
+    expect(await errorsWith(1798761600, [0, -1])).toEqual([]);
+    const errors = await errorsWith(9e15, [0, 1.5, '1798761600']);
+    expect(failuresOf(errors)).toEqual(['expires: isUnixTime', 'visits.1: isUnixTime', 'visits.2: isUnixTime']);
+    expect(messagesOf(errors)).toEqual([
+      'expires must be a Unix time',
+      'visits[1] must be a Unix time',
+      'visits[2] must be a Unix time',
+    ]);
   });
 });
 

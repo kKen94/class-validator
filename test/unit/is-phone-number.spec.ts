@@ -38,6 +38,37 @@ describe('@IsPhoneNumber decorator implementation', () => {
     it('should not accept values with extra whitespace', () => {
       expect(isPhoneNumber('  +36 20 111 1111', 'HU')).toBe(false);
       expect(isPhoneNumber('+36 20 111 1111  ', 'HU')).toBe(false);
+      expect(isPhoneNumber('  +36 20 111 1111', ['HU'])).toBe(false);
+    });
+
+    // The calling code +1 is that of 25 countries, of which a region names one.
+    it('should accept a number of one country only for a region', () => {
+      expect(isPhoneNumber('+1 213 373 4253', 'US')).toBe(true);
+      expect(isPhoneNumber('+1 787 234 5678', 'US')).toBe(false);
+      expect(isPhoneNumber('(787) 234-5678', 'US')).toBe(false);
+    });
+
+    describe('with a list of regions', () => {
+      it('should accept a number with its calling code when its country is in the list', () => {
+        expect(isPhoneNumber('+1 213 373 4253', ['US', 'PR'])).toBe(true);
+        expect(isPhoneNumber('+1 787 234 5678', ['US', 'PR'])).toBe(true);
+        expect(isPhoneNumber('+1 416 234 5678', ['US', 'PR'])).toBe(false);
+        expect(isPhoneNumber('+39 347 123 4567', ['US', 'PR'])).toBe(false);
+      });
+
+      it('should accept a number without its calling code that is valid in any of the regions', () => {
+        expect(isPhoneNumber('213 373 4253', ['US', 'PR'])).toBe(true);
+        expect(isPhoneNumber('(787) 234-5678', ['US', 'PR'])).toBe(true);
+        expect(isPhoneNumber('416 234 5678', ['US', 'PR'])).toBe(false);
+        // Valid in the second region only.
+        expect(isPhoneNumber('347 123 4567', ['CH', 'IT'])).toBe(true);
+        expect(isPhoneNumber('347 123 4567', ['CH', 'HU'])).toBe(false);
+        expect(isPhoneNumber('asdf', ['CH', 'IT'])).toBe(false);
+      });
+
+      it('should accept no number for an empty list', () => {
+        expect(isPhoneNumber('+1 213 373 4253', [])).toBe(false);
+      });
     });
   });
 });

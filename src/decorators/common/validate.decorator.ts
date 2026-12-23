@@ -1,7 +1,7 @@
 import type { ClassConstructor } from '../../interfaces/class-constructor.type.js';
 import { createConstraintMetadata } from '../../metadata/constraint-metadata.js';
+import { assertConstraintClass } from '../../metadata/constraint-class.js';
 import { getMetadataStorage } from '../../metadata/metadata-storage.js';
-import { assertConstraintClass } from '../../metadata/register-decorator.js';
 import { ValidationTypes } from '../../constants/validation-types.constant.js';
 import type { ValidatorConstraintInterface } from '../../interfaces/validator-constraint.interface.js';
 import { isDecoratorContext, propertyDecorator } from '../../utils/decorator.util.js';
@@ -30,23 +30,27 @@ export function ValidatorConstraint(options?: { name?: string; async?: boolean }
 
 /**
  * Performs validation based on the given custom validation class.
- * Validation class must be decorated with ValidatorConstraint decorator.
+ * Validation class must be decorated with ValidatorConstraint decorator. When a cycle of imports leaves it undefined,
+ * give an arrow function that returns it, which is called when the rule is first used.
  */
 export function Validate(
-  constraintClass: ClassConstructor<ValidatorConstraintInterface>,
+  constraintClass:
+    ClassConstructor<ValidatorConstraintInterface> | (() => ClassConstructor<ValidatorConstraintInterface>),
   validationOptions?: ValidationOptions,
 ): MemberDecorator;
 export function Validate(
-  constraintClass: ClassConstructor<ValidatorConstraintInterface>,
+  constraintClass:
+    ClassConstructor<ValidatorConstraintInterface> | (() => ClassConstructor<ValidatorConstraintInterface>),
   constraints?: unknown[],
   validationOptions?: ValidationOptions,
 ): MemberDecorator;
 export function Validate(
-  constraintClass: ClassConstructor<ValidatorConstraintInterface>,
+  constraintClass:
+    ClassConstructor<ValidatorConstraintInterface> | (() => ClassConstructor<ValidatorConstraintInterface>),
   constraintsOrValidationOptions?: unknown[] | ValidationOptions,
   maybeValidationOptions?: ValidationOptions,
 ): MemberDecorator {
-  assertConstraintClass(constraintClass);
+  assertConstraintClass(constraintClass, '@Validate(() => IsUnique)');
   const constraints = Array.isArray(constraintsOrValidationOptions) ? constraintsOrValidationOptions : undefined;
   const validationOptions = Array.isArray(constraintsOrValidationOptions)
     ? maybeValidationOptions

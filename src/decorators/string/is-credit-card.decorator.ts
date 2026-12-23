@@ -2,6 +2,7 @@ import type { ValidationOptions } from '../../interfaces/validation-options.inte
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isCreditCardValidatorModule from 'validator/lib/isCreditCard.js';
+import type * as ValidatorJS from 'validator';
 import { fromModule } from '../../utils/from-module.util.js';
 
 const isCreditCardValidator = /* @__PURE__ */ fromModule(isCreditCardValidatorModule);
@@ -12,24 +13,30 @@ const isCreditCardValidator = /* @__PURE__ */ fromModule(isCreditCardValidatorMo
 export const IS_CREDIT_CARD = 'isCreditCard';
 
 /**
- * Checks if the string is a credit card.
+ * Checks if the string is a credit card number, of the provider that the `provider` option names, such as `visa`, or
+ * of any that validator.js knows. Spaces and hyphens in the number are ignored.
  * If given value is not a string, then it returns false.
  */
-export function isCreditCard(value: unknown): boolean {
-  return typeof value === 'string' && isCreditCardValidator(value);
+export function isCreditCard(value: unknown, options?: ValidatorJS.IsCreditCardOptions): boolean {
+  return typeof value === 'string' && isCreditCardValidator(value, options);
 }
 
 /**
- * Checks if the string is a credit card.
+ * Checks if the string is a credit card number, of the provider that the `provider` option names, such as `visa`, or
+ * of any that validator.js knows. Spaces and hyphens in the number are ignored.
  * If given value is not a string, then it returns false.
  */
-export function IsCreditCard(validationOptions?: ValidationOptions): MemberDecorator {
+export function IsCreditCard(
+  options?: ValidatorJS.IsCreditCardOptions,
+  validationOptions?: ValidationOptions,
+): MemberDecorator {
   return namedValidateBy(
     '@IsCreditCard()',
     {
       name: IS_CREDIT_CARD,
+      constraints: [options],
       validator: {
-        validate: (value): boolean => isCreditCard(value),
+        validate: (value): boolean => isCreditCard(value, options),
         defaultMessage: () => '$property must be a credit card',
       },
     },

@@ -30,9 +30,10 @@ export interface ValidationMetadataArgs {
   propertyName: string;
 
   /**
-   * Constraint class that performs validation. Used only for custom validations.
+   * Constraint class that performs validation, or an arrow function that returns it. Used only for custom validations.
    */
-  constraintCls?: ClassConstructor<ValidatorConstraintInterface>;
+  constraintCls?:
+    ClassConstructor<ValidatorConstraintInterface> | (() => ClassConstructor<ValidatorConstraintInterface>);
 
   /**
    * Validator object that performs validation, such as those of the built-in decorators. Used only for custom

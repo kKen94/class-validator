@@ -8,12 +8,14 @@ import {
   IsNullable,
   IsUndefinable,
   IsString,
+  IsUrl,
   MinLength,
   ValidateNested,
   ValidatePromise,
 } from '../../src/decorators/index';
 import { validate, validateSync } from '../../src';
 import type { ValidationArguments } from '../../src';
+import { errorsOf, failuresOf } from '../fixtures/failures';
 
 describe('conditional validation', () => {
   it("shouldn't validate a property when the condition is false", () => {
@@ -103,6 +105,25 @@ describe('conditional validation', () => {
       expect(errors[0]?.constraints).toEqual({ equals: 'title must be equal to test' });
       expect(errors[0]?.value).toEqual('bad_value');
     });
+  });
+
+  it('should let an empty string pass, which an HTML form sends for a field left empty, and @IsOptional not', async () => {
+    class Profile {
+      @ValidateIf((_profile, value) => value !== '')
+      @IsUrl()
+      website: unknown = '';
+
+      @IsOptional()
+      @IsUrl()
+      picture: unknown = '';
+    }
+    const failuresWith = async (website: unknown) =>
+      failuresOf(await errorsOf(() => Object.assign(new Profile(), { website, picture: null })));
+
+    expect(failuresOf(await errorsOf(() => new Profile()))).toEqual(['picture: isUrl']);
+    expect(await failuresWith('https://example.com')).toEqual([]);
+    expect(await failuresWith(' ')).toEqual(['website: isUrl']);
+    expect(await failuresWith(undefined)).toEqual(['website: isUrl']);
   });
 
   it('should skip the rules of @IsOptional for a promise of null or undefined with @ValidatePromise', async () => {

@@ -69,6 +69,7 @@ export * from './string/is-hex-color.decorator.js';
 export * from './string/is-hexadecimal.decorator.js';
 export * from './string/is-mac-address.decorator.js';
 export * from './string/is-ip.decorator.js';
+export * from './string/is-ip-range.decorator.js';
 export * from './string/is-port.decorator.js';
 export * from './string/is-isbn.decorator.js';
 export * from './string/is-isin.decorator.js';
@@ -91,6 +92,7 @@ export * from './string/length.decorator.js';
 export * from './string/max-length.decorator.js';
 export * from './string/min-length.decorator.js';
 export * from './string/matches.decorator.js';
+export * from './string/not-matches.decorator.js';
 export * from './string/is-military-time.decorator.js';
 export * from './string/is-hash.decorator.js';
 export * from './string/is-issn.decorator.js';
@@ -122,6 +124,15 @@ export * from './string/is-base58.decorator.js';
 export * from './string/is-tax-id.decorator.js';
 export * from './string/is-iso4217-currency-code.decorator.js';
 export * from './string/is-iso6391.decorator.js';
+export * from './string/is-iso15924.decorator.js';
+export * from './string/is-slug.decorator.js';
+export * from './string/is-luhn-number.decorator.js';
+export * from './string/is-vat.decorator.js';
+export * from './string/is-imei.decorator.js';
+export * from './string/is-ulid.decorator.js';
+export * from './string/is-time.decorator.js';
+export * from './string/is-aba-routing.decorator.js';
+export * from './string/is-mailto-uri.decorator.js';
 
 // -------------------------------------------------------------------------
 // Type checkers

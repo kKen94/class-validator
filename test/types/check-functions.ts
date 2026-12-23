@@ -2,19 +2,34 @@
 import {
   arrayContains,
   arrayNotContains,
+  isAlpha,
   isArray,
+  isEnum,
+  isHexColor,
   IsIdentityCard,
   isIdentityCard,
+  isIMEI,
+  isInstance,
   isInt,
+  isIPRange,
+  isJSON,
   isLatLong,
   isLatitude,
   isLongitude,
+  isMailtoURI,
+  isMobilePhone,
   isObject,
   IsPostalCode,
   isPostalCode,
+  isRgbColor,
+  isSlug,
+  isTime,
   isURL,
+  isVAT,
   matches,
+  notMatches,
 } from '../../src/index.js';
+import type { IsHexColorOptions, IsJSONOptions } from '../../src/index.js';
 import * as root from '../../src/index.js';
 import { IS_PHONE_NUMBER, IsPhoneNumber, isPhoneNumber } from '../../src/phone/index.js';
 import type { Equal } from './equal.js';
@@ -31,8 +46,28 @@ expectType<boolean>(isLatLong(input));
 expectType<boolean>(isURL(input));
 expectType<boolean>(matches(input, /a/));
 expectType<boolean>(matches(input, 'a', 'i'));
+expectType<boolean>(notMatches(input, /a/));
+expectType<boolean>(notMatches(input, 'a', 'i'));
 expectType<boolean>(isPhoneNumber(input, 'CH'));
+expectType<boolean>(isPhoneNumber(input, ['US', 'PR']));
 expectType<boolean>(isLatitude(45));
+expectType<boolean>(isSlug(input));
+expectType<boolean>(isIPRange(input, 4));
+expectType<boolean>(isVAT(input, 'IT'));
+
+// The options of the checks are those of validator.js.
+const hexColor: IsHexColorOptions = { require_hashtag: true };
+const json: IsJSONOptions = { allow_primitives: true, allow_any_value: false };
+expectType<boolean>(isHexColor(input, hexColor));
+expectType<boolean>(isJSON(input, json));
+expectType<boolean>(isAlpha(input, undefined, { ignore: ' -' }));
+expectType<boolean>(isRgbColor(input, { allowSpaces: true }));
+expectType<boolean>(isMobilePhone(input, ['it-IT', 'fr-FR'], { strictMode: true }));
+expectType<boolean>(isIMEI(input, { allow_hyphens: true }));
+expectType<boolean>(isTime(input, { hourFormat: 'hour12', mode: 'withSeconds' }));
+expectType<boolean>(isMailtoURI(input, { require_tld: false }));
+// @ts-expect-error: the country of a VAT number is one that validator.js knows.
+isVAT(input, 'XX');
 
 // The lists of values may be read-only, such as those declared as const.
 const roles = ['admin', 'editor'] as const;
@@ -50,6 +85,16 @@ isObject<{ name: string }>(input);
 // @ts-expect-error: isArray takes no type parameter: a check of the items types them.
 isArray<string>(input);
 
+// isInstance narrows to the instances of the class, which may be abstract.
+abstract class Shape {
+  abstract area(): number;
+}
+if (isInstance(input, Shape)) expectType<number>(input.area());
+if (isInstance(input, Date)) expectType<number>(input.getTime());
+// @ts-expect-error: the check function has the class at hand, and takes no function that returns it.
+isInstance(input, () => Date);
+expectType<boolean>(isEnum(input, { Admin: 'admin' }));
+
 // The identity card and postal code checks take 'any' locale, which they also use when none is given.
 expectType<boolean>(isIdentityCard(input, 'any'));
 expectType<boolean>(isIdentityCard(input));
@@ -63,7 +108,10 @@ isIdentityCard(input, 'xx-XX');
 // The phone number check has an entry of its own, and takes the code of a country.
 expectType<'isPhoneNumber'>(IS_PHONE_NUMBER);
 IsPhoneNumber('CH');
+IsPhoneNumber(['US', 'PR']);
 // @ts-expect-error: the region is an ISO 3166-1 alpha-2 country code.
 IsPhoneNumber('Switzerland');
+// @ts-expect-error: and so is each region of a list.
+IsPhoneNumber(['US', 'Puerto Rico']);
 // @ts-expect-error: the root entry leaves it out, so that it does not need libphonenumber-js.
 void root.IsPhoneNumber;

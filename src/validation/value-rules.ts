@@ -2,6 +2,7 @@ import { ValidationTypes } from '../constants/validation-types.constant.js';
 import type { ClassConstructor } from '../interfaces/class-constructor.type.js';
 import type { ValidatorConstraintInterface } from '../interfaces/validator-constraint.interface.js';
 import type { ValidatorOptions } from '../interfaces/validator-options.interface.js';
+import { usedConstraintClassOf } from '../metadata/constraint-class.js';
 import type { MetadataStorage } from '../metadata/metadata-storage.js';
 import { checksValue, requiresValue } from '../metadata/rule-kinds.js';
 import type { ValidationMetadata } from '../metadata/validation-metadata.js';
@@ -66,9 +67,10 @@ export function checksOf(storage: MetadataStorage, metadata: ValidationMetadata,
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty name gives the default too.
     return [{ metadata, validator: metadata.validator, key: metadata.name || defaultKey, async: metadata.async }];
   }
-  if (!metadata.constraintCls) return [];
+  const constraintClass = usedConstraintClassOf(metadata);
+  if (constraintClass === undefined) return [];
   const ownName = metadata.type === ValidationTypes.OBJECT_VALIDATION ? metadata.name : undefined;
-  return storage.getTargetValidatorConstraints(metadata.constraintCls).map(({ target, name, async }) => ({
+  return storage.getTargetValidatorConstraints(constraintClass).map(({ target, name, async }) => ({
     metadata,
     validator: target,
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty name gives the default too.

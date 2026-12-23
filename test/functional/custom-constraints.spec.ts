@@ -1,5 +1,13 @@
 import { runInNewContext } from 'node:vm';
-import { IsString, Validate, ValidatorConstraint, registerDecorator, validateSync } from '../../src';
+import {
+  IsString,
+  Validate,
+  ValidateBy,
+  ValidateObject,
+  ValidatorConstraint,
+  registerDecorator,
+  validateSync,
+} from '../../src';
 import type { ValidatorConstraintInterface } from '../../src';
 
 class NotDecorated implements ValidatorConstraintInterface {
@@ -23,10 +31,30 @@ describe('constraint classes', () => {
     );
   });
 
-  it('throws a TypeError when the constraint is not a class, as when a circular import leaves it undefined', () => {
-    // Undefined on purpose, which the type of the parameter does not allow.
-    expect(() => Validate(undefined as any)).toThrow(
-      new TypeError('A class decorated with @ValidatorConstraint was expected, got undefined.'),
+  // Undefined on purpose, which the types of the parameters do not allow.
+  const undefinedClass = undefined as any;
+  it.each([
+    ['@Validate(() => IsUnique)', () => Validate(undefinedClass)],
+    ['@ValidateObject(() => IsUnique)', () => ValidateObject(undefinedClass)],
+    [
+      '{ validator: () => IsUnique }',
+      () => {
+        class Target {
+          @ValidateBy({ validator: undefinedClass }) value: unknown;
+        }
+        return Target;
+      },
+    ],
+    [
+      '{ validator: () => IsUnique }',
+      () => registerDecorator({ target: class Target {}, propertyName: 'value', validator: undefinedClass }),
+    ],
+  ])('a circular import that leaves the class undefined throws a TypeError that says to write %s', (example, make) => {
+    expect(make).toThrow(
+      new TypeError(
+        'A class decorated with @ValidatorConstraint was expected, got undefined. ' +
+          `If a cycle of imports leaves it undefined, give a function: ${example}.`,
+      ),
     );
   });
 

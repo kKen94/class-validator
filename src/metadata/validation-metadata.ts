@@ -31,10 +31,11 @@ export interface ValidationMetadata {
   propertyName: string;
 
   /**
-   * Constraint class that performs validation, through an instance that the user's container may give. Used only for
-   * custom validations.
+   * Constraint class that performs validation, through an instance that the user's container may give, or an arrow
+   * function that returns the class, as the decorator got it. Used only for custom validations.
    */
-  constraintCls?: ClassConstructor<ValidatorConstraintInterface>;
+  constraintCls?:
+    ClassConstructor<ValidatorConstraintInterface> | (() => ClassConstructor<ValidatorConstraintInterface>);
 
   /**
    * Validator object that performs validation, such as those of the built-in decorators. The executor calls it
@@ -50,7 +51,8 @@ export interface ValidationMetadata {
 
   /**
    * Array of constraints of this validation. Empty when the decorator has none, as ValidationArguments promises an
-   * array to validators and messages.
+   * array to validators and messages. The array of `@IsEnum()` and `@IsInstance()` with an arrow function has getters,
+   * which call it when they are first read: copy the reference, not the items.
    */
   constraints: unknown[];
 

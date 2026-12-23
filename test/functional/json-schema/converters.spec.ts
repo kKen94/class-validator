@@ -9,6 +9,7 @@ import {
   ArrayUnique,
   Contains,
   Equals,
+  IsAbaRouting,
   IsAlpha,
   IsAlphanumeric,
   IsArray,
@@ -44,12 +45,15 @@ import {
   IsHSL,
   IsIBAN,
   IsIdentityCard,
+  IsIMEI,
   IsIn,
   IsInstance,
   IsInt,
   IsIP,
+  IsIPRange,
   IsISBN,
   IsISIN,
+  IsISO15924,
   IsISO31661Alpha2,
   IsISO31661Alpha3,
   IsISO31661Numeric,
@@ -65,8 +69,10 @@ import {
   IsLocale,
   IsLongitude,
   IsLowercase,
+  IsLuhnNumber,
   IsMACAddress,
   IsMagnetURI,
+  IsMailtoURI,
   IsMilitaryTime,
   IsMimeType,
   IsMobilePhone,
@@ -90,15 +96,19 @@ import {
   IsRFC3339,
   IsRgbColor,
   IsSemVer,
+  IsSlug,
   IsString,
   IsStrongPassword,
   IsSurrogatePair,
   IsTaxId,
+  IsTime,
   IsTimeZone,
+  IsULID,
   IsUppercase,
   IsUrl,
   IsUUID,
   IsVariableWidth,
+  IsVAT,
   Length,
   Matches,
   Max,
@@ -109,13 +119,16 @@ import {
   MinLength,
   NotContains,
   NotEquals,
+  NotMatches,
   ValidateIf,
   ValidatePromise,
   ValidationTypes,
   contains,
+  isAbaRouting,
   isAlpha,
   isAlphanumeric,
   isAscii,
+  isBase32,
   isBase58,
   isBIC,
   isBooleanString,
@@ -128,7 +141,9 @@ import {
   isHash,
   isHexadecimal,
   isHexColor,
+  isIMEI,
   isISIN,
+  isISO15924,
   isISO31661Alpha2,
   isISO31661Alpha3,
   isISO31661Numeric,
@@ -137,6 +152,7 @@ import {
   isISRC,
   isISSN,
   isMagnetURI,
+  isMailtoURI,
   isMilitaryTime,
   isMongoId,
   isMultibyte,
@@ -144,7 +160,11 @@ import {
   isOctal,
   isPort,
   isSemVer,
+  isSlug,
   isSurrogatePair,
+  isTime,
+  isULID,
+  notMatches,
 } from '../../../src';
 import type { MemberDecorator } from '../../../src';
 import { defaultConverters, targetConstructorToSchema } from '../../../src/json-schema';
@@ -428,6 +448,29 @@ describe('default converters', () => {
       @IsTaxId('IT') isTaxId: string;
       @IsTimeZone() isTimeZone: string;
       @IsAlpha('de-DE') isAlphaGerman: string;
+      @IsAlpha('en-US', { ignore: ' ' }) isAlphaIgnoring: string;
+      @IsAlphanumeric(undefined, { ignore: ' ' }) isAlphanumericIgnoring: string;
+      @IsBase32({ crockford: true }) isBase32Crockford: string;
+      @IsHexColor({ require_hashtag: true }) isHexColorWithHashtag: string;
+      @IsMobilePhone(['it-IT', 'fr-FR']) isMobilePhoneOfList: string;
+      @IsPhoneNumber(['US', 'PR']) isPhoneNumberOfList: string;
+      @IsRgbColor({ allowSpaces: true }) isRgbColorWithSpaces: string;
+      @IsAbaRouting() isAbaRouting: string;
+      @IsIMEI() isIMEI: string;
+      @IsIMEI({ allow_hyphens: true }) isIMEIWithHyphens: string;
+      @IsIPRange() isIPRange: string;
+      @IsISO15924() isISO15924: string;
+      @IsLuhnNumber() isLuhnNumber: string;
+      @IsMailtoURI() isMailtoURI: string;
+      @IsSlug() isSlug: string;
+      @IsTime() isTime: string;
+      @IsTime({ mode: 'withSeconds' }) isTimeWithSeconds: string;
+      @IsTime({ mode: 'withOptionalSeconds' }) isTimeWithOptionalSeconds: string;
+      @IsTime({ hourFormat: 'hour12' }) isTimeOf12Hours: string;
+      @IsTime({ hourFormat: 'hour12', mode: 'withSeconds' }) isTimeOf12HoursWithSeconds: string;
+      @IsULID() isULID: string;
+      @IsVAT('IT') isVAT: string;
+      @NotMatches(/^admin/) notMatches: string;
       @IsNumberString({ no_symbols: true }) isNumberStringNoSymbols: string;
       @IsNumberString({ locale: 'de-DE' }) isNumberStringGerman: string;
       @Matches('^a+$') matchesString: string;
@@ -498,6 +541,35 @@ describe('default converters', () => {
       isTaxId: { type: 'string' },
       isTimeZone: { type: 'string' },
       isAlphaGerman: { type: 'string' },
+      isAlphaIgnoring: { type: 'string' },
+      isAlphanumericIgnoring: { type: 'string' },
+      isBase32Crockford: { type: 'string', pattern: '^[A-HJKMNP-TV-Z0-9]+$' },
+      isHexColorWithHashtag: {
+        type: 'string',
+        pattern: '^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$',
+      },
+      isMobilePhoneOfList: { type: 'string' },
+      isPhoneNumberOfList: { type: 'string' },
+      isRgbColorWithSpaces: { type: 'string' },
+      isAbaRouting: { type: 'string', pattern: '^\\d{9}$' },
+      isIMEI: { type: 'string', pattern: '^\\d{15}$' },
+      isIMEIWithHyphens: { type: 'string', pattern: '^\\d{2}-\\d{6}-\\d{6}-\\d$' },
+      isIPRange: { type: 'string' },
+      isISO15924: { type: 'string', pattern: '^[A-Z][a-z]{3}$' },
+      isLuhnNumber: { type: 'string' },
+      isMailtoURI: { type: 'string', pattern: '^mailto:' },
+      isSlug: { type: 'string', pattern: '^[a-z0-9](?!.*[-_]{2,})(?:[a-z0-9_-]*[a-z0-9])?$' },
+      isTime: { type: 'string', pattern: '^([01]?[0-9]|2[0-3]):([0-5][0-9])$' },
+      isTimeWithSeconds: { type: 'string', pattern: '^([01]?[0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9])$' },
+      isTimeWithOptionalSeconds: { type: 'string', pattern: '^([01]?[0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9]))?$' },
+      isTimeOf12Hours: { type: 'string', pattern: '^(0?[1-9]|1[0-2]):([0-5][0-9]) (A|P)M$' },
+      isTimeOf12HoursWithSeconds: {
+        type: 'string',
+        pattern: '^(0?[1-9]|1[0-2]):([0-5][0-9]):([0-5][0-9]) (A|P)M$',
+      },
+      isULID: { type: 'string', pattern: '^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$' },
+      isVAT: { type: 'string' },
+      notMatches: { type: 'string', not: { pattern: '^admin' } },
       isNumberStringNoSymbols: { type: 'string', pattern: '^[0-9]+$' },
       isNumberStringGerman: { type: 'string' },
       matchesString: { type: 'string', pattern: '^a+$' },
@@ -535,6 +607,7 @@ function acceptsString(schema: JsonSchema, value: string): boolean {
   if (schema.minLength !== undefined && length < schema.minLength) return false;
   if (schema.maxLength !== undefined && length > schema.maxLength) return false;
   if (schema.enum !== undefined && !schema.enum.includes(value)) return false;
+  if (typeof schema.not === 'object' && acceptsString(schema.not, value)) return false;
   return (schema.allOf ?? []).every(part => typeof part === 'boolean' || acceptsString(part, value));
 }
 
@@ -548,6 +621,12 @@ interface Agreement {
 }
 
 const agreements: Record<string, Agreement> = {
+  isAbaRouting: {
+    decorator: IsAbaRouting(),
+    check: isAbaRouting,
+    valid: ['322070381'],
+    invalid: ['32207038', '3220703811', '32207038a'],
+  },
   isAlpha: { decorator: IsAlpha(), check: v => isAlpha(v), valid: ['abc', 'ABC'], invalid: ['ab1', 'äb', ''] },
   isAlphanumeric: {
     decorator: IsAlphanumeric(),
@@ -556,6 +635,12 @@ const agreements: Record<string, Agreement> = {
     invalid: ['a_b', ''],
   },
   isAscii: { decorator: IsAscii(), check: isAscii, valid: ['abc', '~ \t'], invalid: ['ü', ''] },
+  'isBase32 with crockford': {
+    decorator: IsBase32({ crockford: true }),
+    check: v => isBase32(v, { crockford: true }),
+    valid: ['91JPRV3F41BPYWKCCGGG', '0'],
+    invalid: ['91JPRV3F41BPYWKCCGGI', 'U', 'abc', 'ZG======', ''],
+  },
   isBase58: { decorator: IsBase58(), check: isBase58, valid: ['', '3mJr7AoUXx2Wqd'], invalid: ['0OIl'] },
   isBIC: {
     decorator: IsBIC(),
@@ -608,11 +693,29 @@ const agreements: Record<string, Agreement> = {
     valid: ['#fff', '#ffff', '#ffffff', '#ffffffff', 'FFF', 'abcdefab'],
     invalid: ['#ggg', '#ff', '#fffff'],
   },
+  'isHexColor with require_hashtag': {
+    decorator: IsHexColor({ require_hashtag: true }),
+    check: v => isHexColor(v, { require_hashtag: true }),
+    valid: ['#fff', '#ffff', '#ffffff', '#ffffffff'],
+    invalid: ['fff', '#ff', 'abcdefab'],
+  },
   isHexadecimal: {
     decorator: IsHexadecimal(),
     check: isHexadecimal,
     valid: ['0x1F', '0h1f', 'deadBEEF', '0X1F'],
     invalid: ['xyz', '0x', ''],
+  },
+  isIMEI: {
+    decorator: IsIMEI(),
+    check: v => isIMEI(v),
+    valid: ['490154203237518'],
+    invalid: ['49015420323751', '49-015420-323751-8'],
+  },
+  'isIMEI with allow_hyphens': {
+    decorator: IsIMEI({ allow_hyphens: true }),
+    check: v => isIMEI(v, { allow_hyphens: true }),
+    valid: ['49-015420-323751-8'],
+    invalid: ['490154203237518', '49-0154203-23751-8'],
   },
   isISIN: {
     decorator: IsISIN(),
@@ -620,6 +723,7 @@ const agreements: Record<string, Agreement> = {
     valid: ['US0378331005', 'AU0000XVGZA3'],
     invalid: ['us0378331005', 'US037833100'],
   },
+  isISO15924: { decorator: IsISO15924(), check: isISO15924, valid: ['Latn'], invalid: ['latn', 'LATN', 'Lat'] },
   isISO31661Alpha2: {
     decorator: IsISO31661Alpha2(),
     check: isISO31661Alpha2,
@@ -663,6 +767,12 @@ const agreements: Record<string, Agreement> = {
     valid: [`magnet:?xt=urn:btih:${'a'.repeat(40)}`],
     invalid: [`MAGNET:?xt=urn:btih:${'a'.repeat(40)}`, 'http://example.com'],
   },
+  isMailtoURI: {
+    decorator: IsMailtoURI(),
+    check: v => isMailtoURI(v),
+    valid: ['mailto:ada@example.com?subject=Hello', 'mailto:'],
+    invalid: ['ada@example.com', 'MAILTO:ada@example.com'],
+  },
   isMilitaryTime: {
     decorator: IsMilitaryTime(),
     check: isMilitaryTime,
@@ -695,7 +805,37 @@ const agreements: Record<string, Agreement> = {
     valid: ['1.0.0', '1.0.0-alpha.1', '1.0.0+build.1', '1.0.0-RC.1', '2.0.0-X-Y.Z+META'],
     invalid: ['01.0.0', '1.0'],
   },
+  isSlug: {
+    decorator: IsSlug(),
+    check: isSlug,
+    valid: ['my-first-post', 'post_2', 'a', '0'],
+    invalid: ['My-post', '-post', 'post-', 'my--post', 'my-_post', 'my post', ''],
+  },
   isSurrogatePair: { decorator: IsSurrogatePair(), check: isSurrogatePair, valid: ['😀', 'a😀b'], invalid: ['abc'] },
+  isTime: {
+    decorator: IsTime(),
+    check: v => isTime(v),
+    valid: ['09:05', '9:05', '23:59'],
+    invalid: ['24:00', '9:5', '21:05:30', '9:05 AM'],
+  },
+  'isTime of 12 hours with optional seconds': {
+    decorator: IsTime({ hourFormat: 'hour12', mode: 'withOptionalSeconds' }),
+    check: v => isTime(v, { hourFormat: 'hour12', mode: 'withOptionalSeconds' }),
+    valid: ['9:05 AM', '12:05:30 PM'],
+    invalid: ['9:05', '13:05 PM', '0:05 AM', '9:05:60 AM', '9:05am'],
+  },
+  isULID: {
+    decorator: IsULID(),
+    check: isULID,
+    valid: ['01ARZ3NDEKTSV4RRFFQ69G5FAV', '01arz3ndektsv4rrffq69g5fav'],
+    invalid: ['81ARZ3NDEKTSV4RRFFQ69G5FAV', '01ARZ3NDEKTSV4RRFFQ69G5FA', '01ARZ3NDEKTSV4RRFFQ69G5FAI'],
+  },
+  notMatches: {
+    decorator: NotMatches(/^admin/g),
+    check: v => notMatches(v, /^admin/g),
+    valid: ['ada', 'the admin', ''],
+    invalid: ['admin', 'administrator'],
+  },
 };
 
 describe('the patterns of the default converters', () => {

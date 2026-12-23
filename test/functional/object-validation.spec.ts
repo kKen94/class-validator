@@ -399,6 +399,25 @@ describe('@ValidateObject()', () => {
     });
   });
 
+  it('names a rule without a name, and one whose constraint class has none, by the same default', () => {
+    const Anonymous = (() =>
+      class implements ValidatorConstraintInterface {
+        validate(): boolean {
+          return false;
+        }
+      })();
+    ValidatorConstraint()(Anonymous);
+    @ValidateObject({ validate: () => false })
+    class Trip {}
+    @ValidateObject(Anonymous)
+    class BusinessTrip extends Trip {}
+
+    expect(Object.keys(validateSync(new BusinessTrip())[0]?.constraints ?? {})).toEqual(['validateObject']);
+    expect(getMetadataStorage().getTargetObjectValidationMetadatas(BusinessTrip, false, false)).toMatchObject([
+      { target: BusinessTrip, constraintCls: Anonymous },
+    ]);
+  });
+
   it('applies by the groups of the validation, as the rules of properties do', () => {
     @ValidateObject({ validate: () => false }, { name: 'creating', groups: ['create'] })
     @ValidateObject({ validate: () => false }, { name: 'everywhere', always: true })

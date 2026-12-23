@@ -48,6 +48,7 @@ strings come from [validator.js](https://github.com/validatorjs/validator.js).
 - [Skipping missing properties](#skipping-missing-properties)
 - [Validation groups](#validation-groups)
 - [Custom validation classes](#custom-validation-classes)
+  - [Cycles of imports](#cycles-of-imports)
 - [Custom decorators](#custom-decorators)
   - [registerDecorator](#registerdecorator)
 - [Using a service container](#using-a-service-container)
@@ -1017,6 +1018,18 @@ export class Contact {
 }
 ```
 
+An HTML form sends `''` for a field left empty, which none of the three skips. `@ValidateIf()` does:
+
+```typescript
+import { IsUrl, ValidateIf } from '@kken94/class-validator';
+
+export class Profile {
+  @ValidateIf((_profile, value) => value !== '')
+  @IsUrl()
+  website!: string; // a URL or an empty string
+}
+```
+
 `@AllowIf()` says when a property may be there at all. When its condition returns `false`, the rules of the property are
 skipped, and with the [`whitelist`](#whitelisting) option the property is removed, or reported with
 `forbidNonWhitelisted`, as one that the class does not know. With `@ValidateIf()` it stays in the object, unchecked.
@@ -1325,7 +1338,7 @@ validation. The `name` of `@ValidatorConstraint` is the key of the error, and th
 
 `@ValidatorConstraint` checks that the class implements `ValidatorConstraintInterface`, and throws a `TypeError` when it
 decorates anything but a class. `@Validate` throws a `TypeError` when the class has no `@ValidatorConstraint`, or is
-`undefined`, as a circular import makes it.
+`undefined`, as a [cycle of imports](#cycles-of-imports) can make it.
 
 A check that returns a promise needs `async: true`:
 
@@ -1346,6 +1359,40 @@ export class UserNameFree implements ValidatorConstraintInterface {
 ```
 
 `validate` waits for it, and `validateSync` skips it.
+
+### Cycles of imports
+
+When two modules import each other, the decorators of the first one that runs cannot read the classes and the enums of
+the other: they are `undefined`, or throw a `ReferenceError`, as a class of an ES module does. Give `@Validate`,
+`@ValidateObject`, `@IsEnum` and `@IsInstance`, and the `validator` of `ValidateBy` and `registerDecorator`, an arrow
+function that returns the class or the enum. It is called when the rule is first used, by a validation or by a
+[schema](#json-schema-and-openapi):
+
+```typescript
+import { IsEnum, IsInstance, IsString, Validate } from '@kken94/class-validator';
+
+export class Member {
+  @Validate(() => UserNameFree)
+  userName!: string;
+
+  @IsInstance(() => Team)
+  team!: unknown;
+
+  @IsEnum(() => Role)
+  role!: string;
+}
+
+// In a module that imports the one of Member.
+export class Team {
+  @IsString()
+  name!: string;
+}
+export const Role = { Admin: 'admin', User: 'user' } as const;
+```
+
+Write it as an arrow function: one declared with `function` is taken for the class itself. For `undefined`, or anything
+else that is not a class or an enum, the decorators throw a `TypeError`, and so does the validation when the function
+returns it.
 
 ## Custom decorators
 
@@ -1387,6 +1434,30 @@ export class Post {
 
 The decorator needs nothing for `each`: the validator then receives each item, and `$property` shows it, as in
 `tags[1]`. A validator that returns a promise needs `async: true` next to its `name`.
+
+So a check that this package does not have, such as one for a Unix time, a cron expression or a CUID, takes one
+function, yours or that of another library:
+
+```typescript
+import { ValidateBy, type MemberDecorator, type ValidationOptions } from '@kken94/class-validator';
+
+/** Whether a value is a whole number of seconds since 1970 that a Date can hold. */
+export function isUnixTime(value: unknown): boolean {
+  return Number.isInteger(value) && !Number.isNaN(new Date(Number(value) * 1000).getTime());
+}
+
+export function IsUnixTime(validationOptions?: ValidationOptions): MemberDecorator {
+  return ValidateBy(
+    { name: 'isUnixTime', validator: { validate: isUnixTime, defaultMessage: () => '$property must be a Unix time' } },
+    validationOptions,
+  );
+}
+
+export class Session {
+  @IsUnixTime()
+  expires!: number;
+}
+```
 
 The `validator` can also be a constraint class, such as `UserNameFree` above, which is how a decorator gets services
 from a [container](#using-a-service-container):
@@ -1483,16 +1554,23 @@ useContainer(app.select(AppModule), { fallbackOnErrors: true });
 Every check is also exported as a function, which takes the value first and the arguments of the decorator after it:
 
 ```typescript
-import { isEmail, isInt, isUUID, maxLength } from '@kken94/class-validator';
+import { isEmail, isHexColor, isInstance, isInt, isUUID, maxLength, notMatches } from '@kken94/class-validator';
 
 isEmail('user@example.com'); // true
 isInt(3.5); // false
 isUUID('a4e1e1a2-3a35-4c0b-9b4f-1d1f0d2b2c6a', 4); // true
 maxLength('hello', 3); // false
+isHexColor('6633FF', { require_hashtag: true }); // false
+notMatches('ada', /^admin/); // true
+
+export const yearOf = (value: unknown): number | undefined =>
+  isInstance(value, Date) ? value.getFullYear() : undefined;
 ```
 
-The functions return `false` for values of other types, such as `isEmail(42)`. Their names are those of the decorators
-in camel case, except `isURL`, the function of `@IsUrl`.
+The functions return `false` for values of other types, such as `isEmail(42)`. `isInstance` tells TypeScript the class
+of the value, as above, and `isString`, `isBoolean`, `isDate`, `isNumber`, `isInt`, `isArray` and `isObject` its type.
+`isInstance` and `isEnum` take the class and the enum, not a function that returns them. The names are those of the
+decorators in camel case, except `isURL`, the function of `@IsUrl`.
 
 ## Phone numbers
 
@@ -1509,16 +1587,24 @@ import { IsPhoneNumber, isPhoneNumber } from '@kken94/class-validator/phone';
 export class Contact {
   @IsPhoneNumber('CH')
   phone!: string;
+
+  @IsPhoneNumber(['US', 'PR'])
+  office!: string;
 }
 
 isPhoneNumber('+41 44 668 18 00'); // true: the number has its country code
 isPhoneNumber('044 668 18 00', 'CH'); // true: the region gives the country
 isPhoneNumber('044 668 18 00'); // false: without a region, the number needs its country code
 isPhoneNumber('+41 44 668 18 00', 'DE'); // false: the number belongs to another region
+isPhoneNumber('+1 787 234 5678', 'US'); // false: the number is one of Puerto Rico
+isPhoneNumber('(787) 234-5678', ['US', 'PR']); // true: the number is valid in one of the regions
 ```
 
-The region is a two-letter country code. The check uses the full metadata of libphonenumber-js, and its error key is
-`isPhoneNumber`.
+The region is the two-letter code of one country. The numbers of many countries start with +1, such as those of the
+United States (`US`), Canada (`CA`) and Puerto Rico (`PR`), and `'US'` refuses those of the others. With a list of
+regions, a number with its country code passes when its country is one of them, and a number without it when it is valid
+in any of them. An empty list throws a `TypeError` when the class is defined. The check uses the full metadata of
+libphonenumber-js, and its error key is `isPhoneNumber`.
 
 ## JSON Schema and OpenAPI
 
@@ -1684,7 +1770,7 @@ import { targetConstructorToSchema } from '@kken94/class-validator/json-schema';
 
 const schema = targetConstructorToSchema(Page, {
   additionalConverters: {
-    isSlug: { type: 'string', pattern: '^[a-z0-9-]+$' },
+    isPagePath: { type: 'string', pattern: '^(/[a-z0-9-]+)+$' },
     [IS_STRING]: (metadata, options) => ({ type: 'string', description: `the ${metadata.propertyName}` }),
   },
 });
@@ -1740,8 +1826,9 @@ a validator in front of your API, must accept what validation accepts, replace t
 - `@IsInstance(Child)` refers to the schema of `Child`, whose rules validation checks only with `@ValidateNested()`.
 - With a class-transformer discriminator, the schema accepts the listed subtypes only. For another value of the
   discriminator, class-transformer creates the base class, which validation may accept.
-- A `@Matches` pattern without the `u` flag reads a character outside the Basic Multilingual Plane, such as an emoji, as
-  two, and the same pattern in a schema as one: `.`, `\S` and negated classes then match differently.
+- A pattern of `@Matches` or `@NotMatches` without the `u` flag reads a character outside the Basic Multilingual Plane,
+  such as an emoji, as two, and the same pattern in a schema as one: `.`, `\S` and negated classes then match
+  differently.
 - `@Length()`, `@MinLength()` and `@MaxLength()` do not count a variation selector, U+FE0E or U+FE0F, that follows
   another character, as one does after some emoji, and `minLength` and `maxLength` count it: such a value can pass
   `@MaxLength()` and fail `maxLength`, or fail `@MinLength()` and pass `minLength`.
@@ -1776,8 +1863,8 @@ in [Validation functions](#validation-functions).
 | `@IsNumber(options?: IsNumberOptions)`                     | is a `number`: `NaN` only with `allowNaN`, infinities only with `allowInfinity`, and at most `maxDecimalPlaces` decimals.                                          |
 | `@IsInt()`                                                 | is an integer `number`.                                                                                                                                            |
 | `@IsArray()`                                               | is an array.                                                                                                                                                       |
-| `@IsEnum(entity: object)`                                  | is one of the values of the enum or object. The names of a numeric enum are not values.                                                                            |
-| `@IsObject()`                                              | is an object or a function, and not `null` or an array.                                                                                                            |
+| `@IsEnum(entity: object \| (() => object))`                | is one of the values of the enum or object. The names of a numeric enum are not values. An array throws a `TypeError`: use `@IsIn()`.                              |
+| `@IsObject()`                                              | is an object, and not `null`, an array or a function.                                                                                                              |
 | **Number**                                                 |                                                                                                                                                                    |
 | `@IsDivisibleBy(num: number)`                              | is a number divisible by `num`, which must be an integer other than zero.                                                                                          |
 | `@IsPositive()`                                            | is a number greater than zero.                                                                                                                                     |
@@ -1789,22 +1876,24 @@ in [Validation functions](#validation-functions).
 | `@MaxDate(date: Date \| (() => Date))`                     | is a `Date` on or before `date`. A function is called at each validation.                                                                                          |
 | **Strings of other types**                                 |                                                                                                                                                                    |
 | `@IsBooleanString()`                                       | is `'true'`, `'false'`, `'1'` or `'0'`.                                                                                                                            |
-| `@IsDateString(options?)`                                  | is an ISO 8601 date, as with `@IsISO8601()`.                                                                                                                       |
+| `@IsDateString(options?)`                                  | is an ISO 8601 date, as with `@IsISO8601()`, also without a time or an offset, which `@IsRFC3339()` requires.                                                      |
 | `@IsNumberString(options?)`                                | is a number written as a string.                                                                                                                                   |
 | **Strings**                                                |                                                                                                                                                                    |
 | `@Contains(seed: string)`                                  | contains `seed`.                                                                                                                                                   |
 | `@NotContains(seed: string)`                               | does not contain `seed`.                                                                                                                                           |
-| `@IsAlpha(locale?)`                                        | has only letters, of the locale or of `en-US`.                                                                                                                     |
-| `@IsAlphanumeric(locale?)`                                 | has only letters and digits, of the locale or of `en-US`.                                                                                                          |
+| `@IsAlpha(locale?, options?)`                              | has only letters, of the locale or of `en-US`, and what the `ignore` option lets pass: a string, such as `' -'`, or an expression with the flag `g`.               |
+| `@IsAlphanumeric(locale?, options?)`                       | has only letters and digits, of the locale or of `en-US`, and what the `ignore` option lets pass, as for `@IsAlpha()`.                                             |
 | `@IsDecimal(options?)`                                     | is a decimal number. The options default to `force_decimal: false`, `decimal_digits: '1,'` and `locale: 'en-US'`.                                                  |
 | `@IsAscii()`                                               | has only ASCII characters.                                                                                                                                         |
-| `@IsBase32()`                                              | is base32 encoded.                                                                                                                                                 |
+| `@IsBase32(options?)`                                      | is base32 encoded, as RFC 4648 writes it, or, with `crockford: true`, in Crockford's alphabet.                                                                     |
 | `@IsBase58()`                                              | is base58 encoded.                                                                                                                                                 |
 | `@IsBase64(options?)`                                      | is base64 encoded.                                                                                                                                                 |
 | `@IsIBAN(options?)`                                        | is an IBAN (International Bank Account Number).                                                                                                                    |
 | `@IsBIC()`                                                 | is a BIC (Bank Identification Code) or SWIFT code.                                                                                                                 |
+| `@IsAbaRouting()`                                          | is an ABA routing number, which identifies a bank of the United States.                                                                                            |
 | `@IsByteLength(min: number, max?: number)`                 | has a length in bytes between `min` and `max`.                                                                                                                     |
-| `@IsCreditCard()`                                          | is a credit card number.                                                                                                                                           |
+| `@IsCreditCard(options?)`                                  | is a credit card number, of the `provider` when the options name one, such as `'visa'`.                                                                            |
+| `@IsLuhnNumber()`                                          | is a number with a valid check digit by the Luhn algorithm. Spaces and hyphens are ignored, and `0` passes.                                                        |
 | `@IsCurrency(options?)`                                    | is an amount of money.                                                                                                                                             |
 | `@IsISO4217CurrencyCode()`                                 | is an ISO 4217 currency code.                                                                                                                                      |
 | `@IsEthereumAddress()`                                     | is an Ethereum address, without checking its checksum.                                                                                                             |
@@ -1815,9 +1904,9 @@ in [Validation functions](#validation-functions).
 | `@IsFullWidth()`                                           | contains full-width characters.                                                                                                                                    |
 | `@IsHalfWidth()`                                           | contains half-width characters.                                                                                                                                    |
 | `@IsVariableWidth()`                                       | contains both full-width and half-width characters.                                                                                                                |
-| `@IsHexColor()`                                            | is a hexadecimal color.                                                                                                                                            |
+| `@IsHexColor(options?)`                                    | is a hexadecimal color, with or without the `#`, which `require_hashtag: true` requires.                                                                           |
 | `@IsHSL()`                                                 | is an HSL color, as in [CSS Colors Level 4](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value).                                                         |
-| `@IsRgbColor(includePercentValues?: boolean)`              | is an `rgb()` or `rgba()` color; with `includePercentValues`, also with percentages.                                                                               |
+| `@IsRgbColor(options?)`                                    | is an `rgb()` or `rgba()` color, also of percentages, unless `includePercentValues` is `false`; with `allowSpaces: true`, also `rgb(5, 5, 5)`.                     |
 | `@IsIdentityCard(locale?)`                                 | is an identity card number of the locale, or of any supported locale.                                                                                              |
 | `@IsPassportNumber(countryCode: string)`                   | is a passport number of the country.                                                                                                                               |
 | `@IsPostalCode(locale?)`                                   | is a postal code of the locale, or of any supported locale.                                                                                                        |
@@ -1825,45 +1914,55 @@ in [Validation functions](#validation-functions).
 | `@IsOctal()`                                               | is an octal number.                                                                                                                                                |
 | `@IsMACAddress(options?)`                                  | is a MAC address.                                                                                                                                                  |
 | `@IsIP(version?: 4 \| 6 \| '4' \| '6')`                    | is an IP address, of the version or of either.                                                                                                                     |
+| `@IsIPRange(version?: 4 \| 6 \| '4' \| '6')`               | is an IP range in CIDR notation, such as `10.0.0.0/8`, of the version or of either; the prefix length fits the version, without leading zeros.                     |
 | `@IsPort()`                                                | is a port number.                                                                                                                                                  |
+| `@IsIMEI(options?)`                                        | is an IMEI: 15 digits, such as `490154203237518`, or, with `allow_hyphens: true`, only the form `49-015420-323751-8`.                                              |
 | `@IsISBN(version?: 10 \| 13 \| '10' \| '13')`              | is an ISBN, of the version or of either.                                                                                                                           |
 | `@IsEAN()`                                                 | is an EAN (European Article Number).                                                                                                                               |
 | `@IsISIN()`                                                | is an ISIN (security identifier).                                                                                                                                  |
-| `@IsISO8601(options?)`                                     | is an ISO 8601 date; with `strict: true`, also a date that exists.                                                                                                 |
-| `@IsJSON()`                                                | is valid JSON.                                                                                                                                                     |
+| `@IsISO8601(options?)`                                     | is an ISO 8601 date, also without a time or an offset, which `@IsRFC3339()` requires; with `strict: true`, also a date that exists.                                |
+| `@IsJSON(options?)`                                        | is the JSON of an object or an array; with `allow_primitives: true`, also of `true`, `false` or `null`; with `allow_any_value: true`, any JSON.                    |
 | `@IsJWT()`                                                 | is a JSON Web Token.                                                                                                                                               |
 | `@IsLowercase()`                                           | is lowercase.                                                                                                                                                      |
 | `@IsUppercase()`                                           | is uppercase.                                                                                                                                                      |
+| `@IsSlug()`                                                | is a slug, such as `my-first-post`: lowercase ASCII letters and digits, with single `-` or `_` between them.                                                       |
 | `@IsLatLong()`                                             | is a `'latitude,longitude'` pair.                                                                                                                                  |
 | `@IsLatitude()`                                            | is a latitude: a finite number from -90 to 90, or a string of one in decimal degrees, such as `'-45.5'`.                                                           |
 | `@IsLongitude()`                                           | is a longitude: a finite number from -180 to 180, or a string of one in decimal degrees, such as `'120.25'`.                                                       |
-| `@IsMobilePhone(locale?, options?)`                        | is a mobile phone number, of the locale or of any.                                                                                                                 |
+| `@IsMobilePhone(locale?, options?)`                        | is a mobile phone number of the locale, of one of a list, such as `['it-IT', 'fr-FR']`, or of any; with `strictMode: true`, starting with `+`.                     |
 | `@IsISO31661Alpha2()`                                      | is an ISO 3166-1 alpha-2 country code.                                                                                                                             |
 | `@IsISO31661Alpha3()`                                      | is an ISO 3166-1 alpha-3 country code.                                                                                                                             |
 | `@IsISO31661Numeric()`                                     | is an ISO 3166-1 numeric country code.                                                                                                                             |
 | `@IsISO6391()`                                             | is an ISO 639-1 language code.                                                                                                                                     |
+| `@IsISO15924()`                                            | is an ISO 15924 script code, such as `Latn`, with a capital first letter only.                                                                                     |
 | `@IsLocale()`                                              | is a locale, such as `en-US`.                                                                                                                                      |
 | `@IsMongoId()`                                             | is a MongoDB ObjectId in hexadecimal.                                                                                                                              |
 | `@IsMultibyte()`                                           | contains multibyte characters.                                                                                                                                     |
 | `@IsSurrogatePair()`                                       | contains surrogate pairs.                                                                                                                                          |
 | `@IsTaxId(locale?: string)`                                | is a tax ID of the locale, or of `en-US`.                                                                                                                          |
+| `@IsVAT(countryCode: string)`                              | is a VAT number of the country, with or without the prefix of the country, which `FR` and `GB` require.                                                            |
 | `@IsUrl(options?)`                                         | is a URL.                                                                                                                                                          |
 | `@IsMagnetURI()`                                           | is a [magnet URI](https://en.wikipedia.org/wiki/Magnet_URI_scheme).                                                                                                |
+| `@IsMailtoURI(options?)`                                   | is a mailto URI, such as `mailto:ada@example.com?subject=Hello`, whose addresses are emails by the options of `@IsEmail()`.                                        |
 | `@IsUUID(version?)`                                        | is a UUID, of the version or one of the versions: 1 to 8, `'nil'`, `'max'`, `'loose'` or `'all'`.                                                                  |
+| `@IsULID()`                                                | is a [ULID](https://github.com/ulid/spec), in any case.                                                                                                            |
 | `@IsFirebasePushId()`                                      | is a Firebase push ID.                                                                                                                                             |
 | `@Length(min: number, max?: number)`                       | has a length between `min` and `max`. The message names the bound that the value breaks.                                                                           |
 | `@MinLength(min: number)`                                  | has a length of at least `min`.                                                                                                                                    |
 | `@MaxLength(max: number)`                                  | has a length of at most `max`.                                                                                                                                     |
 | `@Matches(pattern: RegExp)`                                | matches the regular expression.                                                                                                                                    |
 | `@Matches(pattern: string, modifiers?: string)`            | matches the pattern, compiled with the flags in `modifiers`; an invalid pattern throws when the class is defined.                                                  |
+| `@NotMatches(pattern: RegExp)`                             | is a string that does not match the regular expression.                                                                                                            |
+| `@NotMatches(pattern: string, modifiers?: string)`         | is a string that does not match the pattern, compiled as that of `@Matches()`.                                                                                     |
 | `@IsMilitaryTime()`                                        | is a time of the day on 24 hours as `HH:MM` or `HHMM`, from `00:00` to `23:59`.                                                                                    |
+| `@IsTime(options?)`                                        | is a time such as `21:05` or `9:05`; `mode` can be `'withSeconds'` or `'withOptionalSeconds'`, and `hourFormat: 'hour12'` takes `9:05 PM`.                         |
 | `@IsTimeZone()`                                            | is the name of an IANA time zone, such as `'Europe/Rome'`, in any case, or an alias such as `'UTC'`; not an offset such as `'+01:00'`.                             |
 | `@IsHash(algorithm: string)`                               | is a hash of the algorithm: `md4`, `md5`, `sha1`, `sha256`, `sha384`, `sha512`, `ripemd128`, `ripemd160`, `tiger128`, `tiger160`, `tiger192`, `crc32` or `crc32b`. |
 | `@IsMimeType()`                                            | is a [MIME type](https://en.wikipedia.org/wiki/Media_type).                                                                                                        |
 | `@IsSemVer()`                                              | is a [semantic version](https://semver.org).                                                                                                                       |
 | `@IsISSN(options?)`                                        | is an ISSN.                                                                                                                                                        |
 | `@IsISRC()`                                                | is an [ISRC](https://en.wikipedia.org/wiki/International_Standard_Recording_Code).                                                                                 |
-| `@IsRFC3339()`                                             | is an [RFC 3339](https://tools.ietf.org/html/rfc3339) date.                                                                                                        |
+| `@IsRFC3339()`                                             | is an [RFC 3339](https://tools.ietf.org/html/rfc3339) date and time with its offset, such as `2023-09-25T10:00:00Z`.                                               |
 | `@IsStrongPassword(options?)`                              | is a strong password: by default 8 characters, with a lowercase and an uppercase letter, a digit and a symbol.                                                     |
 | **Arrays**                                                 |                                                                                                                                                                    |
 | `@ArrayContains(values: readonly unknown[])`               | is an array that contains every one of `values`.                                                                                                                   |
@@ -1874,7 +1973,7 @@ in [Validation functions](#validation-functions).
 | `@ArrayUnique(identifier?: (item) => unknown)`             | is an array without repeated elements, compared as they are or by what `identifier` returns.                                                                       |
 | **Objects**                                                |                                                                                                                                                                    |
 | `@IsNotEmptyObject(options?: { nullable?: boolean })`      | is an object with at least one key; with `nullable: false`, one whose value is not `null` or `undefined`.                                                          |
-| `@IsInstance(targetType: AnyClass)`                        | is an instance of `targetType`.                                                                                                                                    |
+| `@IsInstance(targetType: AnyClass \| (() => AnyClass))`    | is an instance of `targetType`, or of the class that the function returns; see [Cycles of imports](#cycles-of-imports).                                            |
 | **Others**                                                 |                                                                                                                                                                    |
 | `@Allow()`                                                 | is anything: it keeps the property under [whitelisting](#whitelisting).                                                                                            |
 | `@ValidateNested()`                                        | is an object, valid by the rules of its class; see [Nested objects](#nested-objects).                                                                              |
@@ -1941,13 +2040,12 @@ npm run verify
 Knip on the files, exports and dependencies that nothing uses, the pins of the GitHub Actions, the length of the release
 notes that CHANGELOG.md gives, the licenses of the production dependencies, the type checks of the sources, the tests
 and the scripts, the TSDoc comments through TypeDoc, the tests with their coverage floors, the build, and the package
-checks: publint, `scripts/check-builds.mjs`, which loads both builds as an application would and runs Are the Types
-Wrong on the packed tarball, a browser bundle of each entry within its size budget, the size of the tarball, an install
-of the tarball in a new project that fails on any install script in its package.json, and the TypeScript examples of
-this README, compiled against the build with both decorator implementations. The tests in `test/functional` run twice,
-with standard decorators and with `experimentalDecorators`; `test/standard-decorators` and
-`test/experimental-decorators` hold the tests of one implementation only, and `test/types` the checks of the public
-types.
+checks: publint, both builds loaded in one application, Are the Types Wrong on the packed tarball, a browser bundle of
+each entry within its size budget, the size of the tarball, an install of the tarball in a new project that fails on any
+install script in its package.json, and the TypeScript examples of this README, compiled against the build with both
+decorator implementations. The tests in `test/functional` run twice, with standard decorators and with
+`experimentalDecorators`; `test/standard-decorators` and `test/experimental-decorators` hold the tests of one
+implementation only, and `test/types` the checks of the public types.
 
 CI runs the same checks and, besides them, the dependency audit, the tests on Node.js 22.12.0 and on the newest 22, 24
 and 26, the type checks, the tests and the audit of the oldest versions that the peer dependencies allow, a clean

@@ -94,7 +94,7 @@
   "scripts": {
     "bench": "npm run build && node bench/run.mjs",
     "build": "node scripts/build.mjs",
-    "check:package": "publint --strict && node scripts/check-builds.mjs && node scripts/check-readme.mjs",
+    "check:package": "publint --strict && node scripts/check-cross-build.mjs && node scripts/check-builds.mjs && node scripts/check-readme.mjs",
     "check:actions": "node scripts/check-pinned-actions.mjs",
     "check:changelog": "node scripts/check-changelog.mjs",
     "check:licenses": "node scripts/check-licenses.mjs",

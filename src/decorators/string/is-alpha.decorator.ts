@@ -13,25 +13,37 @@ const isAlphaValidator = /* @__PURE__ */ fromModule(isAlphaValidatorModule);
 export const IS_ALPHA = 'isAlpha';
 
 /**
- * Checks if the string contains only letters (a-zA-Z).
+ * Checks if the string contains only the letters of a locale: those of `en-US`, a-z and A-Z, by default. The `ignore`
+ * option lets other characters pass, as a string of them, such as `' -'`, or as a regular expression that matches
+ * them, with the flag `g`.
  * If given value is not a string, then it returns false.
  */
-export function isAlpha(value: unknown, locale?: ValidatorJS.AlphaLocale): boolean {
-  return typeof value === 'string' && isAlphaValidator(value, locale);
+export function isAlpha(
+  value: unknown,
+  locale?: ValidatorJS.AlphaLocale,
+  options?: ValidatorJS.IsAlphaOptions,
+): boolean {
+  return typeof value === 'string' && isAlphaValidator(value, locale, options);
 }
 
 /**
- * Checks if the string contains only letters (a-zA-Z).
+ * Checks if the string contains only the letters of a locale: those of `en-US`, a-z and A-Z, by default. The `ignore`
+ * option lets other characters pass, as a string of them, such as `' -'`, or as a regular expression that matches
+ * them, with the flag `g`.
  * If given value is not a string, then it returns false.
  */
-export function IsAlpha(locale?: ValidatorJS.AlphaLocale, validationOptions?: ValidationOptions): MemberDecorator {
+export function IsAlpha(
+  locale?: ValidatorJS.AlphaLocale,
+  options?: ValidatorJS.IsAlphaOptions,
+  validationOptions?: ValidationOptions,
+): MemberDecorator {
   return namedValidateBy(
     '@IsAlpha()',
     {
       name: IS_ALPHA,
-      constraints: [locale],
+      constraints: [locale, options],
       validator: {
-        validate: (value): boolean => isAlpha(value, locale),
+        validate: (value): boolean => isAlpha(value, locale, options),
         defaultMessage: () => '$property must contain only letters (a-zA-Z)',
       },
     },

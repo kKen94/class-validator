@@ -13,28 +13,37 @@ const isAlphanumericValidator = /* @__PURE__ */ fromModule(isAlphanumericValidat
 export const IS_ALPHANUMERIC = 'isAlphanumeric';
 
 /**
- * Checks if the string contains only letters and numbers.
+ * Checks if the string contains only the letters and the digits of a locale: those of `en-US`, a-z, A-Z and 0-9, by
+ * default. The `ignore` option lets other characters pass, as a string of them, such as `' -'`, or as a regular
+ * expression that matches them, with the flag `g`.
  * If given value is not a string, then it returns false.
  */
-export function isAlphanumeric(value: unknown, locale?: ValidatorJS.AlphanumericLocale): boolean {
-  return typeof value === 'string' && isAlphanumericValidator(value, locale);
+export function isAlphanumeric(
+  value: unknown,
+  locale?: ValidatorJS.AlphanumericLocale,
+  options?: ValidatorJS.IsAlphanumericOptions,
+): boolean {
+  return typeof value === 'string' && isAlphanumericValidator(value, locale, options);
 }
 
 /**
- * Checks if the string contains only letters and numbers.
+ * Checks if the string contains only the letters and the digits of a locale: those of `en-US`, a-z, A-Z and 0-9, by
+ * default. The `ignore` option lets other characters pass, as a string of them, such as `' -'`, or as a regular
+ * expression that matches them, with the flag `g`.
  * If given value is not a string, then it returns false.
  */
 export function IsAlphanumeric(
   locale?: ValidatorJS.AlphanumericLocale,
+  options?: ValidatorJS.IsAlphanumericOptions,
   validationOptions?: ValidationOptions,
 ): MemberDecorator {
   return namedValidateBy(
     '@IsAlphanumeric()',
     {
       name: IS_ALPHANUMERIC,
-      constraints: [locale],
+      constraints: [locale, options],
       validator: {
-        validate: (value): boolean => isAlphanumeric(value, locale),
+        validate: (value): boolean => isAlphanumeric(value, locale, options),
         defaultMessage: () => '$property must contain only letters and numbers',
       },
     },

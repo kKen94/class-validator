@@ -67,6 +67,7 @@ describe('the default converters', () => {
     expect(convert('contains')).toEqual({ type: 'string' });
     expect(convert('notContains')).toEqual({ type: 'string' });
     expect(convert('matches')).toEqual({ type: 'string' });
+    expect(convert('notMatches')).toEqual({ type: 'string' });
     expect(convert('isHash')).toEqual({ type: 'string' });
     expect(convert('isIn')).toEqual({});
     expect(convert('isNotIn')).toEqual({});
@@ -113,11 +114,32 @@ describe('the default converters', () => {
     expect(convert('isAlphanumeric', ['en-US'])).toEqual({ type: 'string', pattern: '^[0-9A-Za-z]+$' });
     expect(convert('isAlphanumeric', ['de-DE'])).toEqual({ type: 'string' });
     expect(convert('isAlpha', ['en-US'])).toEqual({ type: 'string', pattern: '^[A-Za-z]+$' });
+    expect(convert('isAlpha', ['en-US', {}])).toEqual({ type: 'string', pattern: '^[A-Za-z]+$' });
+    expect(convert('isAlpha', ['en-US', { ignore: /\s/g }])).toEqual({ type: 'string' });
+    expect(convert('isAlphanumeric', [undefined, { ignore: '-' }])).toEqual({ type: 'string' });
+    expect(convert('isBase32', [{ crockford: false }])).toEqual({ type: 'string', contentEncoding: 'base32' });
+    expect(convert('isBase32', [{ crockford: true }])).toEqual({ type: 'string', pattern: '^[A-HJKMNP-TV-Z0-9]+$' });
+    expect(convert('isHexColor', [{ require_hashtag: false }])).toEqual(convert('isHexColor'));
+    expect(convert('isIMEI', [{ allow_hyphens: false }])).toEqual({ type: 'string', pattern: '^\\d{15}$' });
+    expect(convert('isTime', [{ hourFormat: 'hour24', mode: 'default' }])).toEqual(convert('isTime'));
     expect(convert('isDecimal', [{ locale: 'en-US', decimal_digits: '1,' }])).toHaveProperty('pattern');
     expect(convert('isDecimal', [{ locale: 'de-DE' }])).toEqual({ type: 'string' });
     expect(convert('isDecimal', [{ force_decimal: true }])).toEqual({ type: 'string' });
     expect(convert('isHash', ['md5'])).toEqual({ type: 'string', pattern: '^[a-fA-F0-9]{32}$' });
     expect(convert('isHash', ['toString'])).toEqual({ type: 'string' });
+  });
+
+  it('forbid the pattern of @NotMatches() when a schema reads it as the rule does', () => {
+    expect(convert('notMatches', [/^a/])).toEqual({ type: 'string', not: { pattern: '^a' } });
+    expect(convert('notMatches', [/^a/g])).toEqual({ type: 'string', not: { pattern: '^a' } });
+    expect(convert('notMatches', ['^a', 'u'])).toEqual({ type: 'string', not: { pattern: '^a' } });
+    // The pattern without one of these flags matches other texts, some of which the rule accepts.
+    for (const flag of 'imsvy') {
+      expect(convert('notMatches', [new RegExp('^a', flag)])).toEqual({ type: 'string' });
+      expect(convert('notMatches', ['^a', flag])).toEqual({ type: 'string' });
+    }
+    // An escaped dash is an identity escape, which the Unicode mode rejects.
+    expect(convert('notMatches', ['\\-'])).toEqual({ type: 'string' });
   });
 
   it('leave out the format when the options accept values that it rejects', () => {

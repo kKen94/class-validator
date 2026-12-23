@@ -3,8 +3,8 @@ import type { ObjectDecorator } from '../../interfaces/decorator-signatures.inte
 import type { ValidationArguments } from '../../interfaces/validation-arguments.interface.js';
 import type { ValidatorConstraintInterface } from '../../interfaces/validator-constraint.interface.js';
 import { ValidationTypes } from '../../constants/validation-types.constant.js';
+import { assertConstraintClass } from '../../metadata/constraint-class.js';
 import { getMetadataStorage } from '../../metadata/metadata-storage.js';
-import { assertConstraintClass } from '../../metadata/register-decorator.js';
 import { nextPlace, setPlace } from '../../metadata/rule-places.js';
 import { addStandardEntry, type StandardEntry } from '../../metadata/standard-metadata.js';
 import { createValidationMetadata } from '../../metadata/validation-metadata.js';
@@ -87,9 +87,15 @@ const MISPLACED = `${DECORATOR} decorates a class.`;
 
 /**
  * The rule that `@ValidateObject()` adds to a class, without its class.
+ *
+ * @param validator - What performs it, which a cycle of imports can leave undefined.
  */
 function objectRuleEntry(
-  validator: ObjectValidator<never> | ClassConstructor<ValidatorConstraintInterface>,
+  validator:
+    | ObjectValidator<never>
+    | ClassConstructor<ValidatorConstraintInterface>
+    | (() => ClassConstructor<ValidatorConstraintInterface>)
+    | undefined,
   options: ObjectValidationOptions | undefined,
 ): StandardEntry {
   const entry: StandardEntry = {
@@ -106,8 +112,8 @@ function objectRuleEntry(
     properties: options?.properties === undefined ? undefined : [...options.properties],
     errorProperty: options?.property === '' ? undefined : options?.property,
   };
-  if (typeof validator === 'function') {
-    assertConstraintClass(validator);
+  if (typeof validator === 'function' || validator === undefined) {
+    assertConstraintClass(validator, '@ValidateObject(() => IsUnique)');
     return { ...entry, constraintCls: validator };
   }
   if (typeof (validator as Partial<ObjectValidator> | null)?.validate !== 'function') {
@@ -138,11 +144,15 @@ function objectRuleEntry(
  * ```
  *
  * @param validator - An object with a `validate(object, args)` method, used as it is, or a class decorated with
- *   `@ValidatorConstraint()`, which the container gives, so that it can receive the services it queries.
+ *   `@ValidatorConstraint()`, which the container gives, so that it can receive the services it queries. When a cycle
+ *   of imports leaves the class undefined, give an arrow function that returns it.
  * @param options - Its name, message, groups, the properties it reads and the property it reports on.
  */
 export function ValidateObject<T extends object>(
-  validator: ObjectValidator<T> | ClassConstructor<ValidatorConstraintInterface>,
+  validator:
+    | ObjectValidator<T>
+    | ClassConstructor<ValidatorConstraintInterface>
+    | (() => ClassConstructor<ValidatorConstraintInterface>),
   options?: ObjectValidationOptions,
 ): ObjectDecorator {
   const entry = objectRuleEntry(validator, options);

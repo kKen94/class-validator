@@ -1,6 +1,7 @@
 /* Derived from class-validator-jsonschema 5.2.0, Copyright (c) 2017 Aleksi Pekkala, MIT License: see LICENSE. */
 
 import type { AnyClass } from '../interfaces/class-constructor.type.js';
+import { usedConstraintClassOf } from '../metadata/constraint-class.js';
 import { getMetadataStorage, type MetadataStorage } from '../metadata/metadata-storage.js';
 import { checksValue, requiresValue } from '../metadata/rule-kinds.js';
 import type { ValidationMetadata } from '../metadata/validation-metadata.js';
@@ -309,9 +310,8 @@ class SchemaGenerator {
    * validation, which reads the declared type.
    */
   #convert(context: SchemaConverterContext, rule: ValidationMetadata): JsonSchema | undefined {
-    const constraintName = rule.constraintCls
-      ? this.#storage.getTargetValidatorConstraints(rule.constraintCls)[0]?.name
-      : undefined;
+    const constraintClass = usedConstraintClassOf(rule);
+    const constraintName = constraintClass && this.#storage.getTargetValidatorConstraints(constraintClass)[0]?.name;
     const key = [rule.name, constraintName].find(name => name !== undefined && name in this.#converters) ?? rule.type;
     const converter = this.#converters[key];
     let schema: JsonSchema | undefined;

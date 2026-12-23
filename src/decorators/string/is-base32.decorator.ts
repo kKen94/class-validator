@@ -2,6 +2,7 @@ import type { ValidationOptions } from '../../interfaces/validation-options.inte
 import type { MemberDecorator } from '../../interfaces/decorator-signatures.interface.js';
 import { namedValidateBy } from '../../utils/decorator.util.js';
 import * as isBase32ValidatorModule from 'validator/lib/isBase32.js';
+import type * as ValidatorJS from 'validator';
 import { fromModule } from '../../utils/from-module.util.js';
 
 const isBase32Validator = /* @__PURE__ */ fromModule(isBase32ValidatorModule);
@@ -12,24 +13,30 @@ const isBase32Validator = /* @__PURE__ */ fromModule(isBase32ValidatorModule);
 export const IS_BASE32 = 'isBase32';
 
 /**
- * Checks if a string is base32 encoded.
+ * Checks if a string is base32 encoded: as RFC 4648 writes it, or, with the `crockford` option, in the alphabet of
+ * Douglas Crockford, which leaves out I, L, O and U.
  * If given value is not a string, then it returns false.
  */
-export function isBase32(value: unknown): boolean {
-  return typeof value === 'string' && isBase32Validator(value);
+export function isBase32(value: unknown, options?: ValidatorJS.IsBase32Options): boolean {
+  return typeof value === 'string' && isBase32Validator(value, options);
 }
 
 /**
- * Check if a string is base32 encoded.
+ * Checks if a string is base32 encoded: as RFC 4648 writes it, or, with the `crockford` option, in the alphabet of
+ * Douglas Crockford, which leaves out I, L, O and U.
  * If given value is not a string, then it returns false.
  */
-export function IsBase32(validationOptions?: ValidationOptions): MemberDecorator {
+export function IsBase32(
+  options?: ValidatorJS.IsBase32Options,
+  validationOptions?: ValidationOptions,
+): MemberDecorator {
   return namedValidateBy(
     '@IsBase32()',
     {
       name: IS_BASE32,
+      constraints: [options],
       validator: {
-        validate: (value): boolean => isBase32(value),
+        validate: (value): boolean => isBase32(value, options),
         defaultMessage: () => '$property must be base32 encoded',
       },
     },
