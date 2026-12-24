@@ -15,6 +15,8 @@ and its entry under Fixed says so.
 
 ## [Unreleased]
 
+## [2.0.0][v2.0.0] - 2026-12-24
+
 In this version a wrong item of a list has an error of its own, and a value of the wrong kind fails instead of passing
 in silence: `"abc"` for a list, or nothing for a nested object. It adds rules for a value of several kinds, a context
 for your rules and the names of the client in the errors, and its schemas follow class-transformer 2.0.
@@ -1106,6 +1108,7 @@ For more details see [#679](https://github.com/typestack/class-validator/issues/
 - sanitation functionality has been removed from this library. Use [class-sanitizer][class-sanitizer] instead.
 
 [unreleased]: https://github.com/kKen94/class-validator/commits/develop
+[v2.0.0]: https://github.com/kKen94/class-validator/releases/tag/v2.0.0
 [v1.0.0]: https://github.com/kKen94/class-validator/releases/tag/v1.0.0
 [class-sanitizer]: https://github.com/typestack/class-validator/class-sanitizer
 [validator-js]: https://github.com/chriso/validator.js

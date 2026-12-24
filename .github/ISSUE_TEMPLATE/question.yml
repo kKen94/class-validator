@@ -24,4 +24,4 @@ body:
     attributes:
       label: '@kken94/class-validator version'
       description: The installed version, from `npm ls @kken94/class-validator` or your lockfile.
-      placeholder: 1.0.0
+      placeholder: 2.0.0

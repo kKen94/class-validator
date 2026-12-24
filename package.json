@@ -1,6 +1,6 @@
 {
   "name": "@kken94/class-validator",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Maintained fork of class-validator: checks class instances with decorators, with an error for each wrong value, and makes their JSON Schemas",
   "author": "Nicola Taddei (https://github.com/kKen94)",
   "license": "MIT",
