@@ -80,7 +80,7 @@ look 'Code that reads the errors' '\.(constraints|contexts|target)\b|each value 
 look 'Limits' 'maxDepth'
 look 'Phone numbers' '[iI]sPhoneNumber'
 look 'Enums given as a list' '@IsEnum\( *\['
-look 'Removed' 'getFromContainer|registerSchema|new Validator\(|fallback:|enableDebugMessages|isValidationOptions'
+look 'Removed' 'getFromContainer|registerSchema|new Validator\(|fallback: *(true|false)|enableDebugMessages|isValidationOptions'
 look 'Options of a check' '@Is(HexColor|JSON|Base32|CreditCard|Alpha|Alphanumeric|RgbColor|MACAddress)\([^)]'
 look 'Schemas' 'class-validator-jsonschema|class-validator/json-schema|namingPolicy'
 look 'Metadata' 'getMetadataStorage|MetadataStorage'
