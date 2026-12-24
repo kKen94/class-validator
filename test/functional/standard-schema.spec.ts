@@ -421,7 +421,7 @@ describe('toStandardSchema', () => {
       [
         'a list that the function transforms by itself',
         () => fail(new TransformationError('is wrong', { path: [0, 1] })),
-        { message: '[1] is wrong', path: [0, 1] },
+        { message: '[0][1] is wrong', path: [0, 1] },
       ],
     ])('become an issue for %s', (_name, transform, issue) => {
       const schema = toStandardSchema(Trip, { transform: transform as () => Trip });

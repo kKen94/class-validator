@@ -73,7 +73,7 @@ function transformIssueOf(error: unknown): Issue | undefined {
   const { message, path, reason } = error as TransformationFailure;
   if (name === 'MaxDepthExceededError' || path.length === 0) return { message };
   // The property that holds the value, and the positions of the value in the lists that it holds.
-  const [first, ...others] = path.slice(path.map(key => typeof key).lastIndexOf('string'));
+  const [first, ...others] = path.slice(Math.max(0, path.map(key => typeof key).lastIndexOf('string')));
   const property = typeof first === 'string' ? quoteName(first) : placeInside('', first);
   return { message: `${others.reduce(placeInside, property)} ${reason}`, path };
 }

@@ -266,6 +266,22 @@ describe('the keys of a body that its instance did not take', () => {
     expect(make().id).toBeUndefined();
   });
 
+  it('are none for a null that a condition of @Exclude() leaves out, which stands for no value', async () => {
+    class Search {
+      @Exclude({ if: ({ value }) => value === null })
+      @IsInt()
+      page = 1;
+
+      @Exclude({ if: ({ value }) => value === 'admin' })
+      role?: string;
+    }
+
+    expect(await errorsOf(() => plainToInstance(Search, { page: null }), STRICT)).toEqual([]);
+    expect(failuresOf(await errorsOf(() => plainToInstance(Search, { role: 'admin' }), STRICT))).toEqual([
+      'role: whitelistValidation',
+    ]);
+  });
+
   it('are none for what instanceToPlain wrote, read back with its names', async () => {
     class User {
       @IsString()

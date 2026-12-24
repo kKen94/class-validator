@@ -219,7 +219,8 @@ await validate(member, { whitelist: true, forbidNonWhitelisted: true }); // prop
 ```
 
 For a key to accept and ignore, such as the `id` that a form sends back, write
-`@Transform(() => undefined, { toClassOnly: true })` in place of the `@Exclude()`.
+`@Transform(() => undefined, { toClassOnly: true })` in place of the `@Exclude()`. A `null` that a condition such as
+`@Exclude({ if: ({ value }) => value === null })` leaves out stands for no value, and is not reported.
 
 `@Allow()` marks a property as known without checking it. With `groups`, the properties whose decorators all belong to
 other groups are removed or reported too; `@Allow()`, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()`,
