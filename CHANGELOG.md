@@ -165,6 +165,8 @@ no error before a value comes in: [the guide from 1.x][from-1x] has a script tha
 - `@IsEmail()` and `@IsByteLength()` answer for a text with half a surrogate pair, which threw a `URIError`.
 - `@IsPassportNumber()` takes the code of a country in lower case, which threw.
 - `@IsIBAN()` gives its options to the messages, as the other decorators do.
+- A length or a size that is negative or a fraction, such as `@MinLength(-1)`, stays out of the JSON Schema, which was
+  invalid with it.
 - `PartialType` and the other mapped types keep a different `@Expose()` for each direction, which threw.
 
 ## [1.0.0][v1.0.0] - 2026-12-17

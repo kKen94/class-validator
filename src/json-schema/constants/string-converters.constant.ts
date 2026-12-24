@@ -2,7 +2,7 @@
 
 import type { ValidationMetadata } from '../../metadata/validation-metadata.js';
 import type { JsonSchema, SchemaConverter, SchemaConverters } from '../interfaces/json-schema.interface.js';
-import { constraintOf, finite, optionsOf } from '../utils/rule-constraints.util.js';
+import { constraintOf, optionsOf, sizeOf } from '../utils/rule-constraints.util.js';
 
 const string = (): JsonSchema => ({ type: 'string' });
 
@@ -124,12 +124,12 @@ export const stringConverters: SchemaConverters = {
   isBtcAddress: string,
   isByteLength: metadata => {
     // validator.js counts UTF-8 bytes, JSON Schema characters, which take one to four bytes.
-    const schema: JsonSchema = { type: 'string' };
-    const min = finite(constraintOf(metadata, 0));
-    const max = finite(constraintOf(metadata, 1));
-    if (min !== undefined && min > 0) schema.minLength = Math.ceil(min / 4);
-    if (max !== undefined) schema.maxLength = max;
-    return schema;
+    const min = sizeOf(constraintOf(metadata, 0));
+    return {
+      type: 'string',
+      minLength: min ? Math.ceil(min / 4) : undefined,
+      maxLength: sizeOf(constraintOf(metadata, 1)),
+    };
   },
   isCreditCard: string,
   isCurrency: string,
@@ -235,8 +235,8 @@ export const stringConverters: SchemaConverters = {
   isSemVer: matching(SEM_VER),
   isSlug: matching('^[a-z0-9](?!.*[-_]{2,})(?:[a-z0-9_-]*[a-z0-9])?$'),
   isStrongPassword: metadata => {
-    const minLength = finite(optionsOf(metadata).minLength) ?? 8;
-    return { type: 'string', minLength };
+    const { minLength = 8 } = optionsOf(metadata);
+    return { type: 'string', minLength: sizeOf(minLength) };
   },
   // A surrogate pair is one character in Unicode mode, and two code units otherwise: either way it matches.
   isSurrogatePair: matching('(?:[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[^\\u0000-\\uFFFF])'),
@@ -255,27 +255,15 @@ export const stringConverters: SchemaConverters = {
   isUrl: formatted('uri'),
   isUuid: formatted('uuid'),
   isVAT: string,
-  isLength: metadata => {
-    const schema: JsonSchema = { type: 'string' };
-    const min = finite(constraintOf(metadata, 0));
-    const max = finite(constraintOf(metadata, 1));
-    if (min !== undefined) schema.minLength = min;
-    if (max !== undefined) schema.maxLength = max;
-    return schema;
-  },
-  minLength: metadata => {
-    const minLength = finite(constraintOf(metadata, 0));
-    return minLength === undefined ? string() : { type: 'string', minLength };
-  },
-  maxLength: metadata => {
-    const maxLength = finite(constraintOf(metadata, 0));
-    return maxLength === undefined ? string() : { type: 'string', maxLength };
-  },
-  matches: metadata => {
-    // Case-insensitive, multiline and dotAll patterns accept what the same pattern in a schema rejects.
-    const pattern = patternOf(metadata, /[ims]/);
-    return pattern === undefined ? string() : { type: 'string', pattern };
-  },
+  isLength: metadata => ({
+    type: 'string',
+    minLength: sizeOf(constraintOf(metadata, 0)),
+    maxLength: sizeOf(constraintOf(metadata, 1)),
+  }),
+  minLength: metadata => ({ type: 'string', minLength: sizeOf(constraintOf(metadata, 0)) }),
+  maxLength: metadata => ({ type: 'string', maxLength: sizeOf(constraintOf(metadata, 0)) }),
+  // Case-insensitive, multiline and dotAll patterns accept what the same pattern in a schema rejects.
+  matches: metadata => ({ type: 'string', pattern: patternOf(metadata, /[ims]/) }),
   notMatches: metadata => {
     // A sticky pattern matches at the start of a text only, and with the flag v `&&` and `--` are operations on sets:
     // without them the pattern would match, and so forbid, texts that the rule accepts.

@@ -7,7 +7,7 @@ import { getDesignType, propertyKind } from '../utils/declared-type.util.js';
 import { isDescribed } from '../utils/described-classes.util.js';
 import { discriminatorSchema } from '../utils/discriminator-schema.util.js';
 import { typeValue } from '../utils/merge.util.js';
-import { constraintOf, finite, listOf } from '../utils/rule-constraints.util.js';
+import { constraintOf, finite, listOf, sizeOf } from '../utils/rule-constraints.util.js';
 import { stringConverters } from './string-converters.constant.js';
 import type {
   JsonSchema,
@@ -25,12 +25,7 @@ type JsonPrimitive = string | number | boolean | null;
 
 /** Values that JSON can carry, and that the validators compare with ===, as JSON Schema compares them. */
 function isJsonPrimitive(value: unknown): value is JsonPrimitive {
-  return (
-    value === null ||
-    typeof value === 'string' ||
-    typeof value === 'boolean' ||
-    (typeof value === 'number' && Number.isFinite(value))
-  );
+  return value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value);
 }
 
 function jsonPrimitives(values: readonly unknown[]): JsonPrimitive[] {
@@ -188,14 +183,8 @@ const converters: SchemaConverters = {
   },
   isPositive: () => ({ type: 'number', exclusiveMinimum: 0 }),
   isNegative: () => ({ type: 'number', exclusiveMaximum: 0 }),
-  min: metadata => {
-    const minimum = finite(constraintOf(metadata, 0));
-    return minimum === undefined ? { type: 'number' } : { type: 'number', minimum };
-  },
-  max: metadata => {
-    const maximum = finite(constraintOf(metadata, 0));
-    return maximum === undefined ? { type: 'number' } : { type: 'number', maximum };
-  },
+  min: metadata => ({ type: 'number', minimum: finite(constraintOf(metadata, 0)) }),
+  max: metadata => ({ type: 'number', maximum: finite(constraintOf(metadata, 0)) }),
 
   // Dates
   minDate: dateBound('after'),
@@ -224,14 +213,8 @@ const converters: SchemaConverters = {
     return values.length > 0 ? { type: 'array', items: { not: { enum: values } } } : { type: 'array' };
   },
   arrayNotEmpty: () => ({ type: 'array', minItems: 1 }),
-  arrayMinSize: metadata => {
-    const minItems = finite(constraintOf(metadata, 0));
-    return minItems === undefined ? { type: 'array' } : { type: 'array', minItems };
-  },
-  arrayMaxSize: metadata => {
-    const maxItems = finite(constraintOf(metadata, 0));
-    return maxItems === undefined ? { type: 'array' } : { type: 'array', maxItems };
-  },
+  arrayMinSize: metadata => ({ type: 'array', minItems: sizeOf(constraintOf(metadata, 0)) }),
+  arrayMaxSize: metadata => ({ type: 'array', maxItems: sizeOf(constraintOf(metadata, 0)) }),
   arrayUnique: () => ({ type: 'array', uniqueItems: true }),
   isTuple: fromLists(positions => {
     // The positions up to the last that refuses undefined: those after it may be missing.
