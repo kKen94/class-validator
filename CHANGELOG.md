@@ -162,6 +162,8 @@ no error before a value comes in: [the guide from 1.x][from-1x] has a script tha
 - `forbidNonWhitelisted` no longer reports a property that is `undefined`, such as a field that nobody sent. [#1538]
 - `each` takes the arrays, Sets, Maps and plain objects of another realm, such as those of `structuredClone` in Jest.
 - `@ValidatePromise()` waits for every thenable, and with `each` for each item of a collection.
+- Relations that load new objects at each access, such as the lazy ones of an ORM, end at `maxDepth`. With promises or
+  async rules between them, they filled the memory.
 - `@IsEmail()` and `@IsByteLength()` answer for a text with half a surrogate pair, which threw a `URIError`.
 - `@IsPassportNumber()` takes the code of a country in lower case, which threw.
 - `@IsIBAN()` gives its options to the messages, as the other decorators do.

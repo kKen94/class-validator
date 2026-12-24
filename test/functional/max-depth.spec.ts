@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   IsTuple,
+  ValidateBy,
   ValidateEach,
   ValidateNested,
   ValidatePromise,
@@ -142,6 +143,53 @@ describe('the maxDepth option', () => {
 
     expect(await validate(new Holder(), { maxDepth: 4 })).toEqual([]);
     await expect(validate(new Holder(), { maxDepth: 3 })).rejects.toBeInstanceOf(ValidationDepthExceededError);
+  });
+
+  describe('with relations that load new objects at each access', () => {
+    let reads = 0;
+    /** Two new objects, until so many reads that the validation takes every way through them. */
+    function load<T>(cls: new () => T): T[] {
+      if (++reads > 1000) throw new Error('The validation reads the relations without end.');
+      return [new cls(), new cls()];
+    }
+
+    class Person {
+      @ValidatePromise()
+      @ValidateNested({ each: true })
+      get friends(): Promise<Person[]> {
+        return Promise.resolve(load(Person));
+      }
+    }
+
+    class Folder {
+      @ValidateBy({ name: 'exists', async: true, validator: { validate: () => Promise.resolve(true) } })
+      @ValidateNested({ each: true })
+      get folders(): Folder[] {
+        return load(Folder);
+      }
+    }
+
+    class Task {
+      @AnyOf([
+        ValidateBy({ name: 'isKnown', async: true, validator: { validate: () => Promise.resolve(false) } }),
+        ValidateNested({ each: true }),
+      ])
+      get tasks(): Task[] {
+        return load(Task);
+      }
+    }
+
+    beforeEach(() => (reads = 0));
+
+    it.each([
+      ['the values of promises', Person],
+      ['the objects that wait for an async rule with stopAtFirstError', Folder],
+      ['the alternatives that wait for one before them', Task],
+    ])('goes to the limit at once through %s', async (_what, cls) => {
+      await expect(validate(new cls(), { stopAtFirstError: true })).rejects.toBeInstanceOf(
+        ValidationDepthExceededError,
+      );
+    });
   });
 
   it.each([0, -1, 1.5, Number.NaN, -Infinity, '3' as unknown as number])(

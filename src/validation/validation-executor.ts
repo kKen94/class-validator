@@ -97,13 +97,19 @@ export class ValidationExecutor {
   }
 
   /**
-   * Validates a value. What the pending work finds is known by the time settled resolves.
+   * Validates a value. What the pending work finds is known by the time settled resolves. An error that a validator
+   * throws is thrown at once, or by settled when work is pending, which ends first.
    */
   execute(value: unknown): void {
     // A value that is not an object has no rules, and only the failure of an unknown value receives the root.
     if ((typeof value === 'object' && value !== null) || typeof value === 'function') this.#runner.root = value;
     this.#start.value = value;
-    this.#validateObject(this.#start, this.#options.whitelist === true);
+    try {
+      this.#validateObject(this.#start, this.#options.whitelist === true);
+    } catch (error) {
+      if (!this.#work.isPending) throw error;
+      this.#work.fail(error);
+    }
   }
 
   /**
@@ -243,11 +249,10 @@ export class ValidationExecutor {
     }
     // validateSync cannot wait for the value, so it leaves it out.
     if (this.#sync) return;
-    const work = Promise.resolve(value).then(resolved => {
+    void this.#work.goOn(value, run.path, resolved => {
       run.value = resolved;
       this.#validateResolved(run);
     });
-    this.#work.defer(work, run.path.scope);
   }
 
   #validateResolved(run: Run): void {
@@ -285,11 +290,9 @@ export class ValidationExecutor {
       if (!this.#runner.applies(run, check.metadata)) continue;
       const pending = this.#runCheck(run, check);
       if (pending !== undefined && (check.alternatives !== undefined || this.#endsAtFirstFailure(run))) {
-        const others = pending.then(() => {
-          // An alternative of @AnyOf() keeps what its validators throw for the end of the validation.
-          if (!this.#work.hasThrown) this.#runChecks(run, isSkipped, index + 1);
+        void this.#work.goOn(pending, run.path, () => {
+          this.#runChecks(run, isSkipped, index + 1);
         });
-        this.#work.defer(others, run.path.scope);
         return;
       }
     }
@@ -337,7 +340,6 @@ export class ValidationExecutor {
     const alternative = partRun('alternative', run, rules, enterAlternative(path, scope, trial), order);
     this.#validateResolved(alternative);
     const end = (): Promise<void> | undefined => {
-      if (this.#work.hasThrown) return undefined;
       shareObjects(trial);
       if (!alternative.hasFailed) {
         acceptTrial(trial, path.trial);
@@ -346,10 +348,7 @@ export class ValidationExecutor {
       failed.push(alternative);
       return this.#tryAlternatives(union);
     };
-    if (scope.pending.length === 0) return end();
-    const outcome = settleScope(scope).then(end);
-    this.#work.defer(outcome, path.scope);
-    return outcome;
+    return scope.pending.length === 0 ? end() : this.#work.goOn(settleScope(scope), path, end);
   }
 
   /**
@@ -489,16 +488,14 @@ export class ValidationExecutor {
    * otherwise once that work, and the work nested under it, has settled, as work of the enclosing scope.
    */
   #validateWhole(walk: ObjectWalk, scope: ObjectScope): void {
-    const start = (): void => {
-      // After a validator threw, the validation rejects, and the object rules would run for nothing.
-      if (this.#work.hasThrown) return;
-      const { object, targetName, holder, rules } = walk;
+    const { object, targetName, holder, rules } = walk;
+    const start = (): undefined => {
       const checks = rules.objectChecks.filter(check => this.#isReady(walk, scope, check.metadata));
       const whole = objectRun('object', object, targetName, object, holder, holder.path);
       this.#runObjectRules(walk, scope, whole, checks, 0);
     };
     if (scope.pending.length === 0) start();
-    else this.#work.defer(settleScope(scope).then(start), scope.parent);
+    else void this.#work.goOn(settleScope(scope), holder.path, start);
   }
 
   /**
@@ -536,10 +533,9 @@ export class ValidationExecutor {
       const args = { ...this.#runner.argumentsOf(whole, constraints), property: errorProperty ?? '' };
       const pending = this.#runner.check(run, check, args, scope.parent);
       if (pending !== undefined && this.#stopAtFirstError) {
-        const others = pending.then(() => {
+        void this.#work.goOn(pending, whole.path, () => {
           this.#runObjectRules(walk, scope, whole, checks, index + 1);
         });
-        this.#work.defer(others, scope.parent);
         return;
       }
     }

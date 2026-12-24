@@ -13,24 +13,13 @@ export function validateEagerly(
   validatorOptions?: ValidatorOptions,
 ): ValidationError[] | Promise<ValidationError[]> {
   const executor = new ValidationExecutor(validatorOptions, false);
-  try {
-    executor.execute(object);
-  } catch (error) {
-    if (!executor.hasPending()) throw error;
-    return rejectWhenSettled(executor, error);
-  }
+  executor.execute(object);
   return executor.hasPending() ? errorsWhenSettled(executor) : executor.errors();
 }
 
 async function errorsWhenSettled(executor: ValidationExecutor): Promise<ValidationError[]> {
   await executor.settled();
   return executor.errors();
-}
-
-async function rejectWhenSettled(executor: ValidationExecutor, error: unknown): Promise<never> {
-  // No validator of this validation may run on after it rejects; the error thrown first is the one reported.
-  await executor.settled().catch(() => undefined);
-  throw error;
 }
 
 /**

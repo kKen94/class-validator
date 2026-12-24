@@ -1,15 +1,17 @@
 import {
+  Allow,
   Contains,
   IsDefined,
   IsString,
   MinLength,
   Validate,
+  ValidateBy,
   ValidateNested,
   ValidatePromise,
   ValidatorConstraint,
 } from '../../src/decorators/index';
 import { ValidationTypes } from '../../src/constants/validation-types.constant';
-import { validate, validateOrReject } from '../../src';
+import { validate, validateOrReject, validateSync } from '../../src';
 import type { ValidatorConstraintInterface } from '../../src';
 
 // The errors expose the validated objects only on request; these tests check which object each error points to.
@@ -194,6 +196,25 @@ describe('promise validation', () => {
     expect((await validate(new Report())).map(error => error.property)).toEqual(['title', 'author', 'note']);
   });
 
+  it('leaves a promise to the other rules without @ValidatePromise(), next to @Allow() too', () => {
+    class Task {
+      @Allow() @IsString() result: unknown = Promise.resolve('done');
+    }
+
+    expect(validateSync(new Task())[0]?.constraints).toEqual({ isString: 'result must be a string' });
+  });
+
+  it('runs no rule on the value of a promise after validateSync has returned', async () => {
+    const validator = { validate: jest.fn(() => false) };
+    class Task {
+      @ValidatePromise() @ValidateBy({ validator }) result: unknown = Promise.resolve('done');
+    }
+
+    expect(validateSync(new Task())).toEqual([]);
+    await new Promise(setImmediate);
+    expect(validator.validate).not.toHaveBeenCalled();
+  });
+
   it('should wait for a value with a then method that is not a Promise of this realm', async () => {
     class MyClass {
       @ValidatePromise()
@@ -213,6 +234,9 @@ describe('promise validation', () => {
 });
 
 describe('validate with async work', () => {
+  const fail = (message: string): never => {
+    throw new Error(message);
+  };
   const later = <T>(value: T, ms = 10): Promise<T> => new Promise(resolve => setTimeout(() => resolve(value), ms));
 
   it('rejects, instead of throwing, when a validator throws', async () => {
@@ -293,6 +317,33 @@ describe('validate with async work', () => {
     }
 
     await expect(validate(new Post())).rejects.toThrow(new Error('boom'));
+  });
+
+  it.each([
+    ['at once', (): boolean => fail('boom')],
+    ['later', (): Promise<boolean> => Promise.reject(new Error('boom'))],
+  ])('runs no rule on the value of a promise once a validator has thrown %s', async (_when, answer) => {
+    const validator = { validate: jest.fn(() => true) };
+    class Task {
+      @ValidateBy({ name: 'broken', async: true, validator: { validate: answer } }) title = 'x';
+      @ValidatePromise() @ValidateBy({ validator }) result: unknown = later('done');
+    }
+
+    await expect(validate(new Task())).rejects.toThrow(new Error('boom'));
+    expect(validator.validate).not.toHaveBeenCalled();
+  });
+
+  it('runs the rules on the values of promises in the order of the properties', async () => {
+    const seen: unknown[] = [];
+    const validator = { validate: (value: unknown): boolean => seen.push(value) > 0 };
+    class Task {
+      @ValidatePromise() @ValidateBy({ validator }) first: unknown = Promise.resolve(1);
+      @ValidatePromise() @ValidateBy({ validator }) second: unknown = Promise.resolve(2);
+      @ValidatePromise() @ValidateBy({ validator }) third: unknown = Promise.resolve(3);
+    }
+
+    expect(await validate(new Task())).toEqual([]);
+    expect(seen).toEqual([1, 2, 3]);
   });
 
   it('waits for the async validators of the values that @ValidatePromise resolves', async () => {

@@ -210,7 +210,8 @@ export class Order {
 ### Cycles and depth
 
 An object that refers back to an object of the path being validated, such as a child that points to its parent, is not
-validated again, so cycles end.
+validated again, so cycles end. A relation that loads a new object at each access, such as a lazy one of an ORM, never
+gives back the same object: its cycle ends at the limit that follows.
 
 Validation walks 64 levels of nesting at most: the object given to it is the first level, and each nested object, and
 each collection whose items have rules, is one more, as in JSON. A list of strings with `@IsString({ each: true })` in
