@@ -166,12 +166,16 @@ describe('@AllowIf()', () => {
   it('applies to the groups of its options', async () => {
     class Form {
       @AllowIf(() => false, { groups: ['public'] }) @IsString({ always: true }) secret: unknown = 'a';
+      @AllowIf(() => false, { groups: ['public'], always: true }) @IsString({ always: true }) hidden: unknown = 'a';
     }
 
     expect(failuresOf(await errorsOf(() => new Form(), { ...strict, groups: ['public'] }))).toEqual([
       'secret: whitelistValidation',
+      'hidden: whitelistValidation',
     ]);
-    expect(await errorsOf(() => new Form(), { ...strict, groups: ['internal'] })).toEqual([]);
+    expect(failuresOf(await errorsOf(() => new Form(), { ...strict, groups: ['internal'] }))).toEqual([
+      'hidden: whitelistValidation',
+    ]);
   });
 
   it('takes the value of an accessor of the class away through its setter', () => {
@@ -217,6 +221,16 @@ describe('@AllowIf()', () => {
 
     expect(ALLOW_IF).toBe('allowIf');
     expect(rule).toMatchObject({ type: 'conditionalValidation', propertyName: 'permissions', each: false });
+  });
+
+  it('refuses the property whatever else JavaScript gives it as options', () => {
+    class Member {
+      @AllowIf(() => false, { each: true, message: 'x' } as object)
+      @IsString({ each: true })
+      permissions: unknown = ['delete'];
+    }
+
+    expect(failuresOf(validateSync(new Member(), strict))).toEqual(['permissions: whitelistValidation']);
   });
 
   it('leaves the property out of the required ones of the schema', () => {

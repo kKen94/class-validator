@@ -35,6 +35,7 @@ export function AllowIf(
     type: ValidationTypes.CONDITIONAL_VALIDATION,
     name: ALLOW_IF,
     constraints: [condition],
-    validationOptions,
+    // Of the other options, which only JavaScript can give, `each` would make this a rule of the items, never asked.
+    validationOptions: { groups: validationOptions?.groups, always: validationOptions?.always },
   }));
 }
