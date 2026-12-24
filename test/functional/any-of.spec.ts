@@ -477,7 +477,10 @@ describe('@AnyOf()', () => {
       @ValidateNested() @AnyOf([ValidateNested(), IsInt()]) item: unknown = new Item();
     }
 
-    expect(failuresOf(await errorsOf(() => new Holder()))).toEqual(['item.id: isInt']);
+    const errors = await errorsOf(() => new Holder());
+    expect(failuresOf(errors)).toEqual(['item.id: isInt']);
+    // The errors of the object are right in the one of the property, as without a union.
+    expect(errors[0]?.children?.map(({ property }) => property)).toEqual(['id']);
   });
 
   it('holds the rules after it until it settles, so that they see the object without what it removes', async () => {
