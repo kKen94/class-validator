@@ -321,8 +321,10 @@ export function isCron(value: unknown): boolean {
     fields.length === LIMITS.length &&
     LIMITS.every(([min, max], index) =>
       fields[index]?.split(',').every(part => {
-        const [, from = min, to = from] = /^(?:\*|(\d+)(?:-(\d+))?)(?:\/[1-9]\d*)?$/.exec(part) ?? [NaN, NaN];
-        return Number(from) >= min && Number(to) <= max;
+        const match = /^(?:\*|(\d+)(?:-(\d+))?)(?:\/[1-9]\d*)?$/.exec(part);
+        const from = match?.[1] ?? min;
+        const to = match?.[2] ?? from;
+        return match !== null && Number(from) >= min && Number(to) <= max;
       }),
     )
   );

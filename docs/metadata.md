@@ -45,12 +45,8 @@ import { getMetadataStorage, nestedClassesOf } from '@kken94/class-validator';
 const storage = getMetadataStorage();
 
 export function classesWithoutRules(target: typeof Post): string[] {
-  return storage
-    .getTargetValidationMetadatas(target)
-    .flatMap(rule => nestedClassesOf(rule))
-    .filter(nested => nested !== undefined)
-    .filter(nested => storage.getTargetValidationMetadatas(nested).length === 0)
-    .map(nested => nested.name);
+  const nested = storage.getTargetValidationMetadatas(target).flatMap(rule => nestedClassesOf(rule));
+  return nested.flatMap(cls => (cls && storage.getTargetValidationMetadatas(cls).length === 0 ? [cls.name] : []));
 }
 ```
 
