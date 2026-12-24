@@ -122,16 +122,17 @@ const noNodeModules = {
 };
 
 /**
- * Bundles an entry of the package for the browser, with everything it exports.
+ * Bundles an entry of the package for the browser.
  *
  * @param {string} entry - The entry, as a key of `exports` such as `.`.
+ * @param {string} imported - What the application imports: everything that the entry exports, or a list of names.
  * @returns {Promise<number>} The size of the bundle, minified and gzipped, in bytes.
  */
-async function browserBundleSize(entry) {
+async function browserBundleSize(entry, imported = '*') {
   const specifier = manifest.name + entry.slice(1);
   try {
     const result = await esbuild.build({
-      stdin: { contents: `export * from '${specifier}';`, resolveDir: root, loader: 'js' },
+      stdin: { contents: `export ${imported} from '${specifier}';`, resolveDir: root, loader: 'js' },
       bundle: true,
       platform: 'browser',
       format: 'esm',
@@ -166,6 +167,11 @@ for (const entry of entries) {
   assert(size <= budget, `The browser bundle of ${entry} is ${size} bytes gzipped, over its budget of ${budget}.`);
   sizes.push(`${entry} ${size} bytes gzipped (budget ${budget})`);
 }
+
+// An application that translates the errors imports the keys of the rules, and no validator with them.
+const keys = Object.keys(esm).filter(name => /^IS_[A-Z\d_]+$/.test(name));
+const keysSize = await browserBundleSize('.', `{ ${keys.join(', ')} }`);
+assert(keysSize < 3_000, `The ${keys.length} keys of the rules take ${keysSize} bytes in a bundle, with validators.`);
 
 // The tarball goes into a folder that is removed at the end.
 const folder = mkdtempSync(join(tmpdir(), 'class-validator-pack-'));
