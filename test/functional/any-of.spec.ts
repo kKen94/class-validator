@@ -6,6 +6,7 @@ import {
   Contains,
   Equals,
   IsArray,
+  IsBoolean,
   IsDefined,
   IsEmail,
   IsIn,
@@ -212,6 +213,22 @@ describe('@AnyOf()', () => {
 
       expect(messagesOf(await validate(new Holder()))).toEqual([
         'value[0] is slow or value[0] is later or value[0] is nested',
+      ]);
+    });
+
+    it('tells the first item that a union inside an alternative refuses', async () => {
+      const numbers = AnyOf([IsInt(), [IsArray(), IsInt({ each: true })]]);
+
+      class Holder {
+        @AnyOf([
+          [IsArray(), numbers],
+          [IsArray(), IsBoolean({ each: true })],
+        ])
+        values = ['x', 'y'];
+      }
+
+      expect(messagesOf(await errorsOf(() => new Holder()))).toEqual([
+        'values[0] must be an integer number or values[0] must be a boolean value',
       ]);
     });
 
@@ -476,6 +493,39 @@ describe('@AnyOf()', () => {
     expect(holder.item).toEqual(new Item());
   });
 
+  it('adds up the items that two unions refuse', async () => {
+    class Holder {
+      @AnyOf([IsInt(), [IsArray(), IsInt({ each: true })]])
+      @AnyOf([IsInt(), [IsArray(), IsString({ each: true })]])
+      values = ['x', 5];
+    }
+
+    expect(failuresOf(await errorsOf(() => new Holder())).sort()).toEqual(['values.0: isInt', 'values.1: isString']);
+  });
+
+  it('gives the items of the alternative that was meant their order, whatever settles first', async () => {
+    class Item {
+      @ValidateBy({
+        name: 'late',
+        async: true,
+        validator: { validate: wait => new Promise(resolve => setTimeout(resolve, Number(wait), false)) },
+      })
+      wait: number;
+      constructor(wait: number) {
+        this.wait = wait;
+      }
+    }
+    class Holder {
+      @AnyOf([IsString(), ValidateNested({ each: true })]) items = [new Item(9), new Item(5), new Item(1)];
+    }
+
+    expect(failuresOf(await validate(new Holder()))).toEqual([
+      'items.0.wait: late',
+      'items.1.wait: late',
+      'items.2.wait: late',
+    ]);
+  });
+
   it('gives the failures of two unions the order of the rules, whatever settles first', async () => {
     const late = (wait: number): MemberDecorator =>
       ValidateBy({
@@ -722,6 +772,31 @@ describe('the limits of the validation and @AnyOf()', () => {
     expect(calls).toEqual(['a']);
   });
 
+  it('counts the values that failed in the objects of the alternative that was meant, and not the objects', () => {
+    class Address {
+      @IsInt() number = 'x';
+      @IsInt() code = 'x';
+    }
+    class Person {
+      @IsInt() age = 'x';
+      @ValidateNested() address = new Address();
+    }
+    const calls: unknown[] = [];
+    class Holder {
+      @AnyOf([IsInt(), ValidateNested()]) person = new Person();
+      @ValidateBy({ name: 'refuse', validator: { validate: value => (calls.push(value), false) } }, { each: true })
+      after = ['a', 'b', 'c'];
+    }
+
+    expect(failuresOf(validateSync(new Holder(), { maxErrors: 4 }))).toEqual([
+      'person.age: isInt',
+      'person.address.number: isInt',
+      'person.address.code: isInt',
+      'after.0: refuse',
+    ]);
+    expect(calls).toEqual(['a']);
+  });
+
   it('does not run an object rule on a value that maxErrors left unchecked in an alternative', async () => {
     const seen: unknown[] = [];
     @ValidateObject({ validate: object => (seen.push(object), true) }, { properties: ['words'] })
@@ -804,6 +879,49 @@ describe('the limits of the validation and @AnyOf()', () => {
         expect(nodes.filter(node => last === 'ok' && 'evil' in node)).toEqual([]);
       }
     });
+  });
+
+  it('run each rule once, and remove what is unknown, for objects that many paths lead to', () => {
+    const calls: unknown[] = [];
+    const Node = nodeClass(calls, false, [AnyOf([ValidateNested()], { each: true })]);
+    // Each of the two nodes of a level holds both nodes of the next one: millions of paths lead to the last ones.
+    let below: object[] | undefined;
+    for (let level = 0; level < 28; level++) {
+      const child = below;
+      below = ['left', 'right'].map(id => Object.assign(new Node(id), { evil: 1, child }));
+    }
+    class Holder {
+      @AnyOf([ValidateNested()], { each: true }) nodes = below;
+    }
+    class Root {
+      @AnyOf([ValidateNested()]) holder = new Holder();
+    }
+
+    expect(validateSync(new Root(), { whitelist: true })).toEqual([]);
+    expect(calls).toHaveLength(56);
+    expect(below?.filter(node => 'evil' in node)).toEqual([]);
+  });
+
+  it('run a rule once for an object that two others hold, each validated by a union', () => {
+    const calls: unknown[] = [];
+    const Leaf = nodeClass(calls, false, []);
+    class Branch {
+      @ValidateNested() leaf: unknown;
+      constructor(leaf: unknown) {
+        this.leaf = leaf;
+      }
+    }
+    const leaf = new Leaf('leaf');
+    class Tree {
+      @AnyOf([ValidateNested()]) left = new Branch(leaf);
+      @AnyOf([ValidateNested()]) right = new Branch(leaf);
+    }
+    class Holder {
+      @AnyOf([ValidateNested()]) tree = new Tree();
+    }
+
+    expect(validateSync(new Holder())).toEqual([]);
+    expect(calls).toEqual(['leaf']);
   });
 
   it('validates again an object that maxErrors left unchecked without a failure of its own', async () => {

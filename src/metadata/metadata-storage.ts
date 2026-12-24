@@ -11,9 +11,7 @@ import { createValidationMetadata, type ValidationMetadata } from './validation-
 import { VALIDATE_OBJECT, ValidationTypes } from '../constants/validation-types.constant.js';
 
 function prototypeOf(value: unknown): object | null {
-  return (typeof value === 'object' && value !== null) || typeof value === 'function'
-    ? (Object.getPrototypeOf(value) as object | null)
-    : null;
+  return typeof value === 'object' && value !== null ? (Object.getPrototypeOf(value) as object | null) : null;
 }
 
 /**
@@ -108,6 +106,16 @@ function addRule(data: SharedData, metadata: ValidationMetadata): void {
 }
 
 /**
+ * The rules of a class and of its ancestors, those of the ancestors first: the storage lists those of the class first.
+ */
+export function inheritedFirst(rules: readonly ValidationMetadata[], target: AnyClass): readonly ValidationMetadata[] {
+  // Most classes have no ancestor with rules, and every validation sorts the rules of each property.
+  if (rules.every(rule => rule.target === target)) return rules;
+  const isOwn = (rule: ValidationMetadata): number => Number(rule.target === target);
+  return [...rules].sort((first, second) => isOwn(first) - isOwn(second));
+}
+
+/**
  * Reads and adds the validation rules of the decorated classes and the constraint classes that perform custom
  * validations. Decorators applied with `experimentalDecorators` add their rules directly. Standard decorators leave them
  * on the class, and the storage reads them the first time it looks the class up.
@@ -167,8 +175,8 @@ export class MetadataStorage {
    */
   getTargetValidationMetadatas(
     target: AnyClass,
-    always: boolean,
-    strictGroups: boolean,
+    always = false,
+    strictGroups = false,
     groups?: string[],
   ): ValidationMetadata[] {
     // A value without a class, such as an object made by Object.create(null), has no rules.
@@ -205,8 +213,8 @@ export class MetadataStorage {
    */
   getTargetObjectValidationMetadatas(
     target: AnyClass,
-    always: boolean,
-    strictGroups: boolean,
+    always = false,
+    strictGroups = false,
     groups?: string[],
   ): ValidationMetadata[] {
     if (typeof target !== 'function') return [];

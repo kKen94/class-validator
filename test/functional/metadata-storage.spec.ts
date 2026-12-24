@@ -10,6 +10,7 @@ import {
   validateSync,
 } from '../../src';
 import type { ValidatorConstraintInterface } from '../../src';
+import { getSharedData } from '../../src/metadata/shared-data';
 
 // Tools such as schema generators read the rules of the decorators through these methods.
 describe('metadata storage API', () => {
@@ -132,8 +133,25 @@ describe('metadata storage API', () => {
     expect(getMetadataStorage().getTargetValidationMetadatas(undefined as any, false, false)).toEqual([]);
     expect(getMetadataStorage().getTargetValidationMetadatas('PostSchema' as any, false, false)).toEqual([]);
     expect(getMetadataStorage().getTargetObjectValidationMetadatas(undefined as any, false, false)).toEqual([]);
-    // A function without a prototype, which has no ancestors.
-    expect(getMetadataStorage().getTargetValidationMetadatas((() => undefined) as any, false, false)).toEqual([]);
+    // A function without a prototype, or with a null one, which has no ancestors.
+    const Bare = function (): void {};
+    Bare.prototype = null;
+    for (const target of [() => undefined, Bare]) {
+      expect(getMetadataStorage().getTargetValidationMetadatas(target as any)).toEqual([]);
+    }
+  });
+
+  it('does not take Object, whose rules are those of the plain objects, for an ancestor of the classes', () => {
+    class Named {
+      @IsString() name = 'a';
+    }
+    registerDecorator({ name: 'never', target: Object, propertyName: 'name', validator: { validate: () => false } });
+    try {
+      expect(validateSync(new Named())).toEqual([]);
+      expect(validateSync({ name: 'a' })[0]?.constraints).toHaveProperty('never');
+    } finally {
+      getSharedData().validations.delete(Object);
+    }
   });
 
   it('finds the rules of the ancestors through prototypes that are not those of a class', () => {

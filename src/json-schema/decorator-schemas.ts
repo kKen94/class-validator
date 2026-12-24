@@ -18,11 +18,7 @@ export class DecoratorSchemas {
    */
   propertyNames(target: AnyClass): string[] {
     const names = new Set<string>();
-    for (
-      let current: unknown = target;
-      typeof current === 'function' && current !== Function.prototype;
-      current = Object.getPrototypeOf(current)
-    ) {
+    for (let current: unknown = target; typeof current === 'function'; current = Object.getPrototypeOf(current)) {
       for (const name of this.#own(current).propertySchemas.keys()) names.add(name);
     }
     return [...names];
@@ -54,11 +50,7 @@ export class DecoratorSchemas {
    * nearest ancestor that has some for the property: a subclass replaces them, never adds to them.
    */
   propertySchemas(target: AnyClass, propertyName: string): readonly DecoratorSchema[] {
-    for (
-      let current: unknown = target;
-      typeof current === 'function' && current !== Function.prototype;
-      current = Object.getPrototypeOf(current)
-    ) {
+    for (let current: unknown = target; typeof current === 'function'; current = Object.getPrototypeOf(current)) {
       const schemas = this.#own(current).propertySchemas.get(propertyName);
       if (schemas) return schemas;
     }

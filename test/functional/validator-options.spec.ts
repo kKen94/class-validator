@@ -1,6 +1,6 @@
-import { IsInt, IsNotEmpty, IsString, MinLength, ValidateNested } from '../../src/decorators/index';
+import { IsDefined, IsInt, IsNotEmpty, IsString, MinLength, ValidateNested } from '../../src/decorators/index';
 import { getMetadataStorage, validate, validateSync } from '../../src';
-import type { ValidationError } from '../../src';
+import type { ValidationError, ValidatorOptions } from '../../src';
 
 const UNKNOWN_VALUE = { unknownValue: 'an unknown value was passed to the validate function' };
 
@@ -99,6 +99,21 @@ describe('unknown values', () => {
     expect(constraintsByProperty(validateSync(value as object))).toEqual([['', UNKNOWN_VALUE]]);
     expect(constraintsByProperty(await validate(value as object))).toEqual([['', UNKNOWN_VALUE]]);
     expect(validateSync(value as object, { forbidUnknownValues: false })).toEqual([]);
+  });
+
+  it('skips the rules of a missing value by the skip options, each for its own kind, but for @IsDefined()', () => {
+    class Post {
+      @IsString() title: unknown = null;
+      @IsString() text: unknown = undefined;
+      @IsDefined() @IsString() author: unknown = null;
+    }
+    const failing = (options: ValidatorOptions): string[] => validateSync(new Post(), options).map(e => e.property);
+
+    expect(failing({})).toEqual(['title', 'text', 'author']);
+    expect(failing({ skipNullProperties: true })).toEqual(['text', 'author']);
+    expect(failing({ skipUndefinedProperties: true })).toEqual(['title', 'author']);
+    expect(failing({ skipMissingProperties: true })).toEqual(['author']);
+    expect(failing({ skipNullProperties: false, skipMissingProperties: false })).toEqual(['title', 'text', 'author']);
   });
 
   it('knows a class whose rules all belong to other groups, and finds nothing to check', () => {

@@ -27,17 +27,16 @@ function extendsType(type: unknown, base: abstract new (...args: never[]) => unk
 export type CollectionKind = 'array' | 'set' | 'map';
 
 /**
- * How a property holds its value: as the collection given to `@Type`, or else as its declared type says. Undefined when
- * the type is missing or is Object, which TypeScript emits for records, unions and interfaces alike.
+ * How a property holds its value: as the collection given to `@Type`, or else as its declared type says. A property
+ * without a type that says it, such as `Object`, holds one value.
  */
 export function propertyKind(
   options: JsonSchemaOptions,
   target: AnyClass,
   propertyName: string,
-): CollectionKind | 'value' | undefined {
+): CollectionKind | 'value' {
   const declared = options.classTransformerMetadataStorage?.findDeclaredType(target, propertyName);
   const type = declared?.collection ?? getDesignType(target, propertyName);
-  if (typeof type !== 'function' || type === Object) return undefined;
   if (extendsType(type, Map)) return 'map';
   if (extendsType(type, Set)) return 'set';
   if (extendsType(type, Array)) return 'array';

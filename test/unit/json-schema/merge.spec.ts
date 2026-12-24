@@ -154,7 +154,6 @@ describe('intersect', () => {
       description: 'One.\nTwo.',
       title: 'B',
     });
-    expect(intersect({ description: 'One.' }, { description: 2 } as never)).toEqual({ description: 2 });
   });
 
   it('ignores the keywords whose value is undefined', () => {

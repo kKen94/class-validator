@@ -1,5 +1,6 @@
 import { IsEmail, IsInt, IsString, MinLength, ValidateNested, ValidateObject, validate, validateSync } from '../../src';
 import type { MessageArguments, ValidationError } from '../../src';
+import { messagesOf } from '../fixtures/failures';
 
 /** The messages of the errors, by path. */
 function messages(errors: ValidationError[], parent = ''): Record<string, Record<string, string>> {
@@ -160,6 +161,7 @@ describe('the messages option', () => {
     const plain = { name: 'plain' };
     validateSync(plain, { messages: record });
     validateSync(null as unknown as object, { messages: record });
+    validateSync(record, { messages: record });
 
     expect(received).toEqual([
       expect.objectContaining({
@@ -178,7 +180,19 @@ describe('the messages option', () => {
         value: null,
         root: {},
       }),
+      expect.objectContaining({ rule: 'unknownValue', object: {}, value: record, root: record }),
     ]);
+  });
+
+  it('has no name for $property in a rule of a whole object, wherever the object is', () => {
+    @ValidateObject({ validate: () => false }, { message: '$property is wrong' })
+    class Address {}
+    class User {
+      @ValidateNested() address = new Address();
+    }
+
+    expect(messagesOf(validateSync(new Address()))).toEqual(['"" is wrong']);
+    expect(messagesOf(validateSync(new User()))).toEqual(['"" is wrong']);
   });
 
   it('names the rules of @ValidateObject()', () => {

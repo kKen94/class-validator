@@ -113,6 +113,16 @@ describe('the discriminator of a property', () => {
     }
   });
 
+  it('is the schema of the class that @Type() gives when it names no subtype and no fallback', () => {
+    class Bowl {
+      @ValidateNested()
+      @Type(() => Fish, { discriminator: { property: 'kind', subTypes: [] } })
+      animal: Fish;
+    }
+
+    expect(schemaOf(Bowl).properties?.animal).toEqual({ $ref: '#/$defs/Fish' });
+  });
+
   it('is the schema of the fallback when it names no subtype', () => {
     class Bowl {
       @ValidateNested()
@@ -261,6 +271,19 @@ describe('the discriminator of a class', () => {
       ],
     });
     expect(schemaOf(Event)).not.toHaveProperty('discriminator');
+  });
+
+  it('gives the other names to a fallback, next to a class that is its only subtype', () => {
+    @Discriminator({ property: 'kind', subTypes: () => [{ name: 'note', value: Note }], fallback: () => Unknown })
+    class Note {
+      @IsString() text: string;
+    }
+    class Unknown extends Note {}
+
+    expect(schemaOf(Note).oneOf).toEqual([
+      expect.objectContaining({ required: ['text', 'kind'] }),
+      { $ref: '#/$defs/Unknown', not: { properties: { kind: { enum: ['note'] } }, required: ['kind'] } },
+    ]);
   });
 
   it('lets a class that is also one of the subtypes have any name, when it is the fallback', () => {

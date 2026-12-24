@@ -24,6 +24,17 @@ class Order {
 }
 
 describe('the names of the schemas', () => {
+  it('are those of the classes where the field of schemaNameField is empty', () => {
+    class Post {
+      static schemaName = '';
+      @IsInt() id: number;
+    }
+
+    expect(Object.keys(validationMetadatasToSchemas({ classes: [Post], schemaNameField: 'schemaName' }))).toEqual([
+      'Post',
+    ]);
+  });
+
   it('suggests the classes option when the classes of a helper share a name', () => {
     const pages = [Paginated(User), Paginated(Order)];
     // With standard decorators, the storage knows a class once a validation or a generation has looked it up.

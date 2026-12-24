@@ -5,13 +5,14 @@ How a library reads the rules of a class, and where they are kept. An applicatio
 ## Read the rules
 
 The decorators keep their rules in the storage that `getMetadataStorage()` returns. `getTargetValidationMetadatas` gives
-those of a class and its ancestors:
+those of a class and its ancestors. After the class it takes the `always`, `strictGroups` and `groups` options of a
+validation, to list the rules that apply to it:
 
 ```typescript
 import { getMetadataStorage } from '@kken94/class-validator';
 
-// the rules of Post and its ancestors, with always and strictGroups false, for every group
-const rules = getMetadataStorage().getTargetValidationMetadatas(Post, false, false);
+// the rules of Post and its ancestors, of every group
+const rules = getMetadataStorage().getTargetValidationMetadatas(Post);
 ```
 
 Each rule is a plain object, a `ValidationMetadata`:
@@ -45,10 +46,10 @@ const storage = getMetadataStorage();
 
 export function classesWithoutRules(target: typeof Post): string[] {
   return storage
-    .getTargetValidationMetadatas(target, false, false)
+    .getTargetValidationMetadatas(target)
     .flatMap(rule => nestedClassesOf(rule))
     .filter(nested => nested !== undefined)
-    .filter(nested => storage.getTargetValidationMetadatas(nested, false, false).length === 0)
+    .filter(nested => storage.getTargetValidationMetadatas(nested).length === 0)
     .map(nested => nested.name);
 }
 ```

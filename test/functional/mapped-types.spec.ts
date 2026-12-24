@@ -306,6 +306,21 @@ describe('the classes of the mapped types', () => {
     );
   });
 
+  it('keep a property named as a method that every object has', () => {
+    class Named {
+      @IsString() ['valueOf']: any = 1;
+    }
+
+    expect(failures(validateSync(new (PickType(Named, ['valueOf']))()))).toEqual(['valueOf: isString']);
+  });
+
+  it('take the rules of a class that extends null', () => {
+    class Bare extends (null as unknown as new () => object) {}
+    IsString()(Bare.prototype, 'name');
+
+    expect(failures(validateSync(Object.assign(new (PartialType(Bare))(), { name: 1 })))).toEqual(['name: isString']);
+  });
+
   it('copy a property with a getter and a setter as a data property', () => {
     class Temperature {
       #celsius = 0;
@@ -358,6 +373,9 @@ describe('the classes of the mapped types', () => {
     );
     expect(() => OmitType('User' as unknown as typeof CreateUser, [])).toThrow(
       new TypeError('OmitType() takes a class, not string.'),
+    );
+    expect(() => IntersectionType(CreateUser, undefined as unknown as typeof CreateUser)).toThrow(
+      new TypeError('IntersectionType() takes a class, not undefined.'),
     );
     expect(() => IntersectionType(...([] as unknown as [typeof CreateUser]))).toThrow(
       new TypeError('IntersectionType() takes one class or more.'),
@@ -461,6 +479,20 @@ describe('IntersectionType()', () => {
     expect(() => IntersectionType(OptionalName, WhenGiven, Audit)).toThrow(
       'IntersectionType(OptionalName, WhenGiven, Audit): name has rules in OptionalName, WhenGiven and Audit, and only ' +
         'OptionalName and WhenGiven make them conditional',
+    );
+  });
+
+  it('refuses a condition of the items that would skip rules of another class, whatever else that class checks', () => {
+    class OptionalItems {
+      @IsOptional({ each: true }) @IsString({ each: true }) tags: unknown;
+    }
+    class LongItems {
+      @IsArray() @MinLength(2, { each: true }) tags: unknown;
+    }
+
+    expect(() => IntersectionType(OptionalItems, LongItems)).toThrow(
+      'IntersectionType(OptionalItems, LongItems): tags has rules in OptionalItems and LongItems, and only ' +
+        'OptionalItems makes them conditional',
     );
   });
 
@@ -591,6 +623,17 @@ describe('the initial values of the classes of mapped types', () => {
     expect(new (IntersectionType(Second, First))()).toEqual({ name: 'first', count: 1 });
   });
 
+  it('can be deleted, as by the whitelist, which removes those without rules', () => {
+    class Draft {
+      @IsString() title = 'a';
+      internal = true;
+    }
+    const draft = new (PartialType(Draft))();
+
+    expect(validateSync(draft, { whitelist: true })).toEqual([]);
+    expect(draft).toEqual({ title: 'a' });
+  });
+
   it('are own properties of the instance, whatever their names', () => {
     class Tricky {
       @IsOptional() note: unknown = 'n';
@@ -662,6 +705,14 @@ describe('the JSON Schema of the classes of mapped types', () => {
     );
     expect(() => validationMetadatasToSchemas({ classes: [Holder] })).toThrow('Holder.second');
     expect(Object.keys(targetConstructorToSchema(Named).$defs ?? {})).toEqual(['DocumentedName', 'DocumentedEmail']);
+  });
+
+  it('leave the @JSONSchema() annotations of the properties they leave out, which a subclass may declare again', () => {
+    class Renamed extends OmitType(Documented, ['name']) {
+      @IsInt() name: unknown;
+    }
+
+    expect(targetConstructorToSchema(Renamed).properties?.name).toEqual({ type: 'integer' });
   });
 
   it('take the @JSONSchema() annotations of the last class of an intersection that has some', () => {

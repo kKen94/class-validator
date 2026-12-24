@@ -28,6 +28,12 @@ describe('the classes of mapped types, with standard decorators', () => {
     const metadata: unknown = Reflect.get(Admin, metadataKey);
 
     expect(Object.getPrototypeOf(metadata)).toBe(Reflect.get(Omitted, metadataKey));
+    // As TypeScript defines the metadata of a class, so that another library can replace it.
+    const attributesOf = (cls: object): unknown[] => {
+      const { writable, enumerable, configurable } = Object.getOwnPropertyDescriptor(cls, metadataKey) ?? {};
+      return [writable, enumerable, configurable];
+    };
+    expect(attributesOf(Omitted)).toEqual(attributesOf(User));
     expect(
       getMetadataStorage()
         .getTargetValidationMetadatas(Admin, false, false)

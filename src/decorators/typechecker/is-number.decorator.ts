@@ -27,7 +27,7 @@ export interface IsNumberOptions {
  */
 function decimalPlaces(value: number): number {
   // split gives at least one part, the mantissa.
-  const [mantissa, exponent = '0'] = String(value).split('e') as [string, string?];
+  const [mantissa, exponent = 0] = String(value).split('e') as [string, string?];
   const fraction = mantissa.split('.')[1] ?? '';
   return Math.max(0, fraction.length - Number(exponent));
 }

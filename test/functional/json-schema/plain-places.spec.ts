@@ -284,6 +284,16 @@ describe('two properties at one place in plain objects', () => {
     expect(instanceToPlain(search)).toEqual({ q: 'last', lang: 'en' });
   });
 
+  it('are the last one in the output when its rules refuse null, which @IsUndefinable() does not let in', () => {
+    class Reply {
+      @IsInt() @Expose({ name: 'code' }) number = 1;
+      @IsUndefinable() @IsString() @Expose({ name: 'code' }) text = 'a';
+    }
+
+    const options = { direction: 'output', classTransformerOptions: { exposeNullFields: false } } as const;
+    expect(schemaOf(Reply, options).properties?.code).toEqual({ type: 'string' });
+  });
+
   it('are any of them in the output when class-transformer may leave the last one out', () => {
     class Reply {
       @IsString() @Expose({ name: 'note' }) text = 'a';

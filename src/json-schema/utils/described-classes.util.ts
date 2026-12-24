@@ -13,8 +13,8 @@ import type { JsonSchemaOptions } from '../interfaces/json-schema.interface.js';
 export function isDescribed(type: AnyClass, options: JsonSchemaOptions): boolean {
   const storage = getMetadataStorage();
   return (
-    storage.getTargetValidationMetadatas(type, false, false).length > 0 ||
-    storage.getTargetObjectValidationMetadatas(type, false, false).length > 0 ||
+    storage.getTargetValidationMetadatas(type).length > 0 ||
+    storage.getTargetObjectValidationMetadatas(type).length > 0 ||
     new DecoratorSchemas().classSchemas(type).length > 0 ||
     options.classTransformerMetadataStorage?.findDiscriminator(type) !== undefined
   );

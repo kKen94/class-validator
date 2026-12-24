@@ -112,9 +112,9 @@ describe('@ValidateObject()', () => {
       async: true,
       validator: { validate: () => Promise.resolve(true) },
     });
+    @ValidateObject({ validate: () => false }, { name: 'unchecked', properties: [], property: 'comment' })
     @ValidateObject({ validate: () => false }, { name: 'whole', properties: [] })
     @ValidateObject({ validate: () => false }, { name: 'ordered', properties: ['low', 'high'], property: 'high' })
-    @ValidateObject({ validate: () => false }, { name: 'unchecked', properties: [], property: 'comment' })
     @ValidateObject({ validate: () => false }, { name: 'later', properties: ['low'], property: 'low' })
     class Range {
       @IsInt() low = 2;
@@ -460,6 +460,7 @@ describe('@ValidateObject()', () => {
     @ValidateObject(rule('first', false), { name: 'first' })
     @ValidateObject(rule('second', false), { name: 'second' })
     @ValidateObject(rule('elsewhere', false), { name: 'elsewhere', property: 'note' })
+    @ValidateObject(rule('again', false), { name: 'again', property: 'note' })
     class Strict {
       note = '';
     }
@@ -477,6 +478,33 @@ describe('@ValidateObject()', () => {
       { property: '', constraints: { pending: 'Held does not satisfy pending' } },
     ]);
     expect(calls).toEqual(['pending']);
+  });
+
+  it('with stopAtFirstError, runs the rules after a pending one that passes, and waits for them', async () => {
+    const answers = (valid: boolean): { validate: () => Promise<boolean> } => ({
+      validate: () => new Promise(resolve => setTimeout(resolve, 1, valid)),
+    });
+    @ValidateObject(answers(true), { name: 'first', async: true })
+    @ValidateObject(answers(true), { name: 'second', async: true })
+    @ValidateObject(answers(false), { name: 'third', async: true })
+    class Slow {}
+
+    expect(summary(await validate(new Slow(), { stopAtFirstError: true }))).toEqual([
+      { property: '', constraints: { third: 'Slow does not satisfy third' } },
+    ]);
+  });
+
+  it('names its failure by its own name, not by that of its constraint class', () => {
+    @ValidatorConstraint({ name: 'ofTheClass' })
+    class IsConsistent implements ValidatorConstraintInterface {
+      validate(): boolean {
+        return false;
+      }
+    }
+    @ValidateObject(IsConsistent, { name: 'consistent' })
+    class Form {}
+
+    expect(Object.keys(validateSync(new Form())[0]?.constraints ?? {})).toEqual(['consistent']);
   });
 
   it('describes a failure of the object itself in toString, at the root and under a path', () => {
@@ -510,6 +538,10 @@ describe('@ValidateObject()', () => {
         @ValidateObject({ validate: () => true }) name = '';
       }
       return Member;
+    }).toThrow(new TypeError('@ValidateObject() decorates a class.'));
+    // What experimentalDecorators pass for a static member: the class, and then the key of the member.
+    expect(() => {
+      Reflect.apply(ValidateObject({ validate: () => true }), undefined, [class Holder {}, 'member']);
     }).toThrow(new TypeError('@ValidateObject() decorates a class.'));
     expect(() => ValidateObject({} as never)).toThrow(
       new TypeError(

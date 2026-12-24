@@ -109,11 +109,7 @@ function entriesOf(cls: AnyClass): ClassTransformerEntry[] {
 /** The class and its ancestors, the nearest first, as class-transformer walks them. */
 function chainOf(cls: AnyClass): ChainLink[] {
   const chain: ChainLink[] = [];
-  for (
-    let link: unknown = cls;
-    typeof link === 'function' && (link as { prototype?: unknown }).prototype !== undefined;
-    link = Object.getPrototypeOf(link)
-  ) {
+  for (let link: unknown = cls; typeof link === 'function'; link = Object.getPrototypeOf(link)) {
     chain.push({ cls: link, entries: entriesOf(link) });
   }
   return chain;
@@ -222,7 +218,7 @@ function resolveStrategy(
  * name in plain objects, the last one gives the value.
  */
 function propertyNames(chain: readonly ChainLink[]): Set<string> {
-  const written = [...chain.slice(1), ...chain.slice(0, 1)]
+  const written = [...chain.slice(1), ...chain]
     .flatMap(({ entries }) => entries)
     .filter(entry => entry.kind === 'expose' && appliesIn(entry, 'toPlain'));
   const all = [...written, ...chain.flatMap(({ entries }) => entries)];

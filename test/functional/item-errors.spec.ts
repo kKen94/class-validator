@@ -13,6 +13,7 @@ import {
   ValidateBy,
   ValidateNested,
   ValidateObject,
+  ValidatePromise,
   ValidatorConstraint,
   validate,
   validateSync,
@@ -97,6 +98,17 @@ describe('the errors of the items of a collection', () => {
 
     expect(tags).not.toHaveProperty('constraints');
     expect(tags).not.toHaveProperty('contexts');
+  });
+
+  it('leave a value that is no collection the message of its own rule, next to another failure', () => {
+    class Post {
+      @ArrayMaxSize(2) @IsArray({ message: 'tags must be a list' }) @IsString({ each: true }) tags: unknown = 'news';
+    }
+
+    expect(validateSync(new Post())[0]?.constraints).toEqual({
+      arrayMaxSize: 'tags must contain no more than 2 elements',
+      isArray: 'tags must be a list',
+    });
   });
 
   it('are one for an item with rules and properties, its own failures and those of its properties', async () => {
@@ -497,6 +509,22 @@ describe('the maxErrors option', () => {
     read.length = 0;
     await errorsOf(() => Object.assign(new Order(), { lines: [], address: new Address([]) }), { maxErrors: 2 });
     expect(read).toEqual(['lines', 'address', 'note', 'lines', 'address', 'note']);
+  });
+
+  it('holds back the object rules that read a list, when an item of it was left unchecked while it waited', async () => {
+    const read: unknown[] = [];
+
+    class Line {
+      @ValidatePromise() @IsString({ each: true }) notes: unknown = new Promise(resolve => setTimeout(resolve, 5, [1]));
+    }
+    @ValidateObject({ validate: value => read.push(value) > 0 }, { properties: ['lines'] })
+    class Order {
+      @ValidateNested({ each: true }) lines = [new Line()];
+      @IsInt() total: unknown = 'x';
+    }
+
+    expect(failuresOf(await validate(new Order(), { maxErrors: 1 }))).toEqual(['total: isInt']);
+    expect(read).toEqual([]);
   });
 
   it('holds back the object rules that read a property which the object may not have, reported or not', async () => {

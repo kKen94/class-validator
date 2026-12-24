@@ -11,7 +11,7 @@ export const IS_INT = 'isInt';
  * Checks if value is an integer.
  */
 export function isInt(val: unknown): val is number {
-  return typeof val === 'number' && Number.isInteger(val);
+  return Number.isInteger(val);
 }
 
 /**

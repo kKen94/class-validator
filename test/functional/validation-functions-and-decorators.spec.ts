@@ -634,7 +634,7 @@ describe('IsLatitude', () => {
   });
 
   it('takes a string of decimal degrees alone, without the blanks and parentheses of a pair', () => {
-    for (const value of ['90', '-90.0', '+45.5', '0']) expect(isLatitude(value)).toBe(true);
+    for (const value of ['90', '-90.0', '90.000', '+45.5', '0']) expect(isLatitude(value)).toBe(true);
     for (const value of ['(45', '45)', ' 45', '45 ', '1e-7', '45,0', '']) expect(isLatitude(value)).toBe(false);
   });
 });
@@ -667,8 +667,10 @@ describe('IsLongitude', () => {
   });
 
   it('takes a string of decimal degrees alone, without the blanks and parentheses of a pair', () => {
-    for (const value of ['180', '-180.0', '+45.5', '0']) expect(isLongitude(value)).toBe(true);
-    for (const value of [' 45', '45)', '(45', '45 ', '1e-7', '0,45', '']) expect(isLongitude(value)).toBe(false);
+    for (const value of ['180', '-180.0', '180.000', '175.25', '120', '+45.5', '0']) {
+      expect(isLongitude(value)).toBe(true);
+    }
+    for (const value of ['190', ' 45', '45)', '(45', '45 ', '1e-7', '0,45', '']) expect(isLongitude(value)).toBe(false);
   });
 });
 
@@ -1079,6 +1081,26 @@ describe('IsEnum', () => {
     expect(isEnum('Two words', Mixed)).toBe(false);
     expect(isEnum(2, Mixed)).toBe(true);
   });
+
+  it('takes the values of an enum whose names are values too', () => {
+    enum Direction {
+      Up = 'Up',
+      Down = 'Down',
+    }
+    enum Swapped {
+      Left = 'Right',
+      Right = 'Left',
+    }
+
+    enum Level {
+      Low = 1,
+      Default = 'Low',
+    }
+
+    for (const value of ['Up', 'Down']) expect(isEnum(value, Direction)).toBe(true);
+    for (const value of ['Left', 'Right']) expect(isEnum(value, Swapped)).toBe(true);
+    for (const value of [1, 'Low']) expect(isEnum(value, Level)).toBe(true);
+  });
 });
 
 describe('IsDivisibleBy', () => {
@@ -1184,6 +1206,13 @@ describe('IsPositive', () => {
     const validationType = 'isPositive';
     const message = 'someProperty must be a positive number';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('refuses zero, which is neither positive nor negative', () => {
+    for (const zero of [0, -0, 0n]) {
+      expect(isPositive(zero)).toBe(false);
+      expect(isNegative(zero)).toBe(false);
+    }
   });
 });
 
@@ -1334,6 +1363,11 @@ describe('MinDate', () => {
     const validationType = 'minDate';
     const message = 'minimal allowed date for someProperty is ' + constraintToString(constraint);
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
+  });
+
+  it('takes the date of the limit, as @MaxDate() does', () => {
+    expect(minDate(new Date(constraint), constraint)).toBe(true);
+    expect(maxDate(new Date(constraint), constraint)).toBe(true);
   });
 });
 
@@ -4780,6 +4814,10 @@ describe('Matches pattern RegExp', () => {
     const message = 'someProperty must match ' + constraintToString(constraint) + ' regular expression';
     return checkReturnedError(new MyClass(), invalidValues, validationType, message);
   });
+
+  it('takes a frozen expression, as one of a frozen configuration is', () => {
+    expect(matches('abc', Object.freeze(/b/))).toBe(true);
+  });
 });
 
 describe('Matches pattern string with modifier', () => {
@@ -4844,6 +4882,19 @@ describe('Matches and NotMatches with a global, sticky or invalid pattern', () =
     expect([notMatches('abc', sticky), notMatches('abc', sticky)]).toEqual([false, false]);
   });
 
+  it('use the expression that they are given, such as one of a library with an engine of its own', async () => {
+    class Reversed extends RegExp {
+      override exec(text: string): RegExpExecArray | null {
+        return super.exec([...text].reverse().join(''));
+      }
+    }
+    class Word {
+      @Matches(new Reversed('^cba$')) text = 'abc';
+    }
+
+    expect(await validate(new Word())).toEqual([]);
+  });
+
   it('fail when the class is defined if the pattern is invalid', () => {
     expect(() => {
       class InvalidPattern {
@@ -4895,7 +4946,7 @@ describe('IsMilitaryTime', () => {
   });
 
   it('should fail for invalid values', () => {
-    const invalidValues = [undefined, null, '23:00 and invalid counterpart'];
+    const invalidValues = [undefined, null, '23:00 and invalid counterpart', 'at 23:00', '123:00'];
     return checkInvalidValues(new MyClass(), invalidValues);
   });
 
@@ -5376,6 +5427,10 @@ describe('ArrayContains', () => {
     expect(arrayContains([1, NaN], [NaN])).toBe(true);
     await checkValidValues(new ContainsNaN(), [[1, NaN]]);
   });
+
+  it('asks for all the values, not for some of them', () => {
+    expect(arrayContains([1, 3], [1, 2])).toBe(false);
+  });
 });
 
 describe('ArrayNotContains', () => {
@@ -5424,6 +5479,10 @@ describe('ArrayNotContains', () => {
 
     expect(arrayNotContains([1, NaN], [NaN])).toBe(false);
     await checkInvalidValues(new WithoutNaN(), [[1, NaN]]);
+  });
+
+  it('refuses an array with one of the values', () => {
+    expect(arrayNotContains([1, 3], [1, 2])).toBe(false);
   });
 });
 

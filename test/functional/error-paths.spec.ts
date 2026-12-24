@@ -133,6 +133,17 @@ describe('the errors of a tree of objects, collections and records', () => {
     );
   });
 
+  it('have the symbol that is the key of an item of a Map in the issues, and its text in the errors', async () => {
+    const key = Symbol('draft');
+    class Post {
+      @IsInt({ each: true }) counts = new Map([[key, 'x']]);
+    }
+
+    expect(failedPaths(validateSync(new Post()))).toEqual([[['counts', 'Symbol(draft)'], ['isInt']]]);
+    const { issues = [] } = await toStandardSchema(Post)['~standard'].validate(new Post());
+    expect(issues.map(issue => issue.path)).toEqual([['counts', key]]);
+  });
+
   /** The wrong leaves that a limit lets the errors tell: no item is looked at once that many of them have failed. */
   function withinLimit(wrong: readonly PropertyKey[][], maxErrors: number): PropertyKey[][] {
     const told: PropertyKey[][] = [];

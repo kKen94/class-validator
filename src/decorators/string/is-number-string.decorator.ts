@@ -51,7 +51,7 @@ export function IsNumberString(
 ): MemberDecorator {
   const locale = options?.locale;
   // validator.js does not throw for a locale without a decimal separator: with it, 1n5 is a number.
-  if (locale !== undefined) checkLocale('@IsNumberString()', locale, () => isDecimal('', { locale }));
+  checkLocale('@IsNumberString()', locale, () => isDecimal('', { locale }));
   return namedValidateBy(
     '@IsNumberString()',
     {

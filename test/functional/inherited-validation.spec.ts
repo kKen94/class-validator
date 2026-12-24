@@ -1,5 +1,6 @@
 import { inherits } from 'node:util';
 import {
+  Allow,
   Contains,
   IsEmail,
   IsInt,
@@ -7,10 +8,12 @@ import {
   MaxLength,
   MinLength,
   Validate,
+  ValidateNested,
   ValidatorConstraint,
 } from '../../src/decorators/index';
 import { registerDecorator, validateSync, validate } from '../../src';
 import type { ValidationArguments, ValidatorConstraintInterface } from '../../src';
+import { failuresOf } from '../fixtures/failures';
 
 describe('inherited validation', () => {
   it('should validate inherited properties', () => {
@@ -130,6 +133,20 @@ describe('inherited validation of a redefined property', () => {
     expect(validateSync(named(new GreatGrandChild(), 'abcdefghij')).map(error => error.constraints)).toEqual([
       { maxLength: 'name must be shorter than or equal to 8 characters' },
     ]);
+  });
+
+  it('keeps @ValidateNested() of the parent when the child adds another decorator without a name, such as @Allow()', () => {
+    class Address {
+      @IsInt() number: unknown = 'x';
+    }
+    class Person {
+      @ValidateNested() address: unknown = new Address();
+    }
+    class Customer extends Person {
+      @Allow() override address: unknown = new Address();
+    }
+
+    expect(failuresOf(validateSync(new Customer()))).toEqual(['address.number: isInt']);
   });
 
   it('replaces a @Validate of the parent with a @Validate of the child with the same constraint class', () => {

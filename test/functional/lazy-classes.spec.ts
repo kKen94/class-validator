@@ -62,6 +62,17 @@ const constraintsOf = (cls: AnyClass): unknown[][] =>
     .map(rule => rule.constraints);
 
 describe('a class or an enum given as an arrow function', () => {
+  it('leaves the constraints of its rule a list like any other', () => {
+    class Lazy {
+      @IsEnum(() => Role) role: unknown;
+    }
+    class Direct {
+      @IsEnum(Role) role: unknown;
+    }
+
+    expect(constraintsOf(Lazy).map(Object.entries)).toEqual(constraintsOf(Direct).map(Object.entries));
+  });
+
   it('is read when its rule first runs, after the modules of a cycle of imports', async () => {
     expect(seenByTeam).toEqual([undefined, undefined, undefined]);
     const wrong = { name: 'taken', leader: {}, roles: [Role.User, 'boss'] };

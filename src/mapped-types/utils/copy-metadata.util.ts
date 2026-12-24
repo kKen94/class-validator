@@ -3,7 +3,7 @@ import { ValidationTypes } from '../../constants/validation-types.constant.js';
 import { DecoratorSchemas } from '../../json-schema/decorator-schemas.js';
 import { SCHEMAS } from '../../json-schema/decorators/json-schema.decorator.js';
 import type { SchemaEntry } from '../../json-schema/interfaces/decorator-schemas.interface.js';
-import { getMetadataStorage } from '../../metadata/metadata-storage.js';
+import { getMetadataStorage, inheritedFirst } from '../../metadata/metadata-storage.js';
 import { defineDecoratorMetadata, ENTRIES, type StandardEntry } from '../../metadata/standard-metadata.js';
 import type { ValidationMetadata } from '../../metadata/validation-metadata.js';
 import type { ClassTransformerEntry, ClassTransformerKind } from '../interfaces/class-transformer-data.interface.js';
@@ -41,9 +41,9 @@ type ReflectWithMetadata = typeof Reflect & {
  */
 export function memberOf(cls: AnyClass, property: string): 'getter' | 'method' | undefined {
   for (
-    let prototype = cls.prototype as unknown;
-    typeof prototype === 'object' && prototype !== null && prototype !== Object.prototype;
-    prototype = Object.getPrototypeOf(prototype)
+    let prototype = cls.prototype as object | null;
+    prototype !== null && prototype !== Object.prototype;
+    prototype = Object.getPrototypeOf(prototype) as object | null
   ) {
     const descriptor = Object.getOwnPropertyDescriptor(prototype, property);
     if (descriptor === undefined) continue;
@@ -108,16 +108,15 @@ function conditionalClasses(
  * runs them, the inherited ones first. A property with rules in several classes must be conditional in all of them or
  * in none, and so must its items: a condition of one class would skip the rules of the others.
  */
-function propertyRules(definition: MappedTypeDefinition): Map<string, Map<AnyClass, ValidationMetadata[]>> {
+function propertyRules(definition: MappedTypeDefinition): Map<string, Map<AnyClass, readonly ValidationMetadata[]>> {
   const storage = getMetadataStorage();
-  const byProperty = new Map<string, Map<AnyClass, ValidationMetadata[]>>();
+  const byProperty = new Map<string, Map<AnyClass, readonly ValidationMetadata[]>>();
   for (const { cls, takes } of definition.sources) {
-    const grouped = storage.groupByPropertyName(storage.getTargetValidationMetadatas(cls, false, false));
+    const grouped = storage.groupByPropertyName(storage.getTargetValidationMetadatas(cls));
     for (const [property, rules] of grouped) {
       if (!takes(property)) continue;
-      const ordered = [...rules].sort((first, second) => Number(first.target === cls) - Number(second.target === cls));
-      const classes = byProperty.get(property) ?? new Map<AnyClass, ValidationMetadata[]>();
-      classes.set(cls, ordered);
+      const classes = byProperty.get(property) ?? new Map<AnyClass, readonly ValidationMetadata[]>();
+      classes.set(cls, inheritedFirst(rules, cls));
       byProperty.set(property, classes);
     }
   }
@@ -146,7 +145,7 @@ function validationEntries(definition: MappedTypeDefinition, rules: ReturnType<t
   if (!definition.copiesObjectRules) return entries;
   const storage = getMetadataStorage();
   for (const { cls } of definition.sources) {
-    entries.push(...storage.getTargetObjectValidationMetadatas(cls, false, false).map(entryOf));
+    entries.push(...storage.getTargetObjectValidationMetadatas(cls).map(entryOf));
   }
   return entries;
 }
@@ -256,7 +255,7 @@ export function createMappedType<T extends object>(definition: MappedTypeDefinit
       copyInitialValues(this, sources);
     }
   };
-  Object.defineProperty(Derived, 'name', { value: definition.name, configurable: true });
+  Object.defineProperty(Derived, 'name', { value: definition.name });
   defineDecoratorMetadata(
     Derived,
     new Map<symbol, readonly unknown[]>([

@@ -20,12 +20,10 @@ function integerOf(value: number | bigint): bigint | undefined {
  */
 export function isDivisibleBy(value: unknown, num: number | bigint): boolean {
   if (!isNumeric(value) || !isNumeric(num)) return false;
-  if (typeof value === 'bigint' || typeof num === 'bigint') {
-    // `%` throws for a bigint next to a number, and for a bigint divided by zero.
-    const dividend = integerOf(value);
-    const divisor = integerOf(num);
-    if (dividend !== undefined && divisor !== undefined) return divisor !== 0n && dividend % divisor === 0n;
-  }
+  // `%` throws for a bigint next to a number, and for a bigint divided by zero.
+  const dividend = integerOf(value);
+  const divisor = integerOf(num);
+  if (dividend !== undefined && divisor !== undefined) return divisor !== 0n && dividend % divisor === 0n;
   return Number(value) % Number(num) === 0;
 }
 

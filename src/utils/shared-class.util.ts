@@ -19,11 +19,6 @@ export function nameSharedClass(cls: AnyClass, name: string): void {
  * of the same name in another copy of the library. A subclass, which no other copy has, gets the plain check.
  */
 export function isSharedInstance(cls: AnyClass, named: AnyClass, name: string, value: unknown): boolean {
-  if (Function.prototype[Symbol.hasInstance].call(cls, value)) return true;
-  return (
-    cls === named &&
-    typeof value === 'object' &&
-    value !== null &&
-    (value as Record<symbol, unknown>)[CLASS_NAME] === name
-  );
+  if (cls !== named) return Function.prototype[Symbol.hasInstance].call(cls, value);
+  return (value as Record<symbol, unknown> | null | undefined)?.[CLASS_NAME] === name;
 }

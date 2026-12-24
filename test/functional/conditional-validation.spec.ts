@@ -236,12 +236,15 @@ describe('a condition that returns a promise', () => {
     expect(() => validateSync(new Dto(), { whitelist: true })).toThrow(error);
   });
 
-  it('is a mistake for any object with a then method', () => {
+  it('is a mistake for any object with a then method, whose rejection is not left unhandled', async () => {
+    const then = jest.fn();
     class Post {
-      @ValidateIf((() => ({ then: () => undefined })) as unknown as () => boolean) @IsString() name: unknown = 'x';
+      @ValidateIf((() => ({ then })) as unknown as () => boolean) @IsString() name: unknown = 'x';
     }
 
     expect(() => validateSync(new Post())).toThrow(TypeError);
+    await new Promise(setImmediate);
+    expect(then).toHaveBeenCalledWith(expect.any(Function), expect.any(Function));
   });
 });
 

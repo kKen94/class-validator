@@ -426,7 +426,8 @@ folded in. The steps from 0.15 are in the [migration guide][from-015].
   only. `@IsOptional()` keeps skipping them for both (typestack/class-validator#491). In JSON Schema, `@IsNullable()`
   allows `null` and keeps the property required, and `@IsUndefinable()` makes it optional.
 - The `maxDepth` option and `ValidationDepthExceededError`, a `RangeError` with the `maxDepth` that the value went past.
-- `MetadataStorage.getTargets()`, which lists the classes that have rules of their own in the storage.
+- `MetadataStorage.getTargets()`, which lists the classes that have rules of their own in the storage. The arguments of
+  `getTargetValidationMetadatas()` after the class are optional.
 - `toStandardSchema()`, which makes a class a [Standard Schema](https://standardschema.dev) validator for the libraries
   that accept one, and the `StandardSchemaV1` and `StandardSchemaOptions` types.
 - The `ValidationCondition` type, of the conditions of `@ValidateIf()` and of the `validateIf` option.

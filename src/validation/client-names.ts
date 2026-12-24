@@ -10,7 +10,7 @@ import type { Run } from './validation-run.js';
  */
 function clientKeys(options: ValidatorOptions, object: object, property: string): readonly [string, ...string[]] {
   const { propertyPath } = options;
-  const target = propertyPath === undefined ? undefined : classOf(object);
+  const target = classOf(object);
   if (propertyPath === undefined || target === undefined) return [property];
   const keys: unknown = propertyPath(property, target, object);
   return Array.isArray(keys) && keys.length > 0 ? (keys as [string, ...string[]]) : [property];

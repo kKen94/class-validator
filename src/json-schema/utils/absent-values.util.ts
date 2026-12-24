@@ -28,9 +28,7 @@ function failsOn(absent: undefined | null, rule: ValidationMetadata, options: Js
     case 'anyOf':
       return rule.rules?.every(list => refuses(absent, list, options)) ?? true;
     case 'isEmpty':
-      return false;
-    case 'equalsProperty':
-      // The other property may be missing, or null, too.
+    case 'equalsProperty': // The other property may be missing, or null, too.
       return false;
     case 'equals':
       return rule.constraints[0] !== absent;

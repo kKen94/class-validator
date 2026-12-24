@@ -4,7 +4,7 @@ import { checkClass } from '../utils/check-class.util.js';
 import { ValidationTypes } from '../constants/validation-types.constant.js';
 import type { AnyClass } from '../interfaces/class-constructor.type.js';
 import { usedConstraintClassOf } from '../metadata/constraint-class.js';
-import { getMetadataStorage, type MetadataStorage } from '../metadata/metadata-storage.js';
+import { getMetadataStorage, inheritedFirst, type MetadataStorage } from '../metadata/metadata-storage.js';
 import { checksValue } from '../metadata/rule-kinds.js';
 import { ANY_OF, itemRulesOf, VALIDATE_EACH } from '../metadata/rule-lists.js';
 import type { ValidationMetadata } from '../metadata/validation-metadata.js';
@@ -46,7 +46,7 @@ type PlainPlace = Pick<PlacedProperty, 'path'> & {
 /** What decides the schema of the value of a property, besides the rules. */
 interface PropertyValue {
   /** The declared collection, which chooses the schema of the items of `each: true`. */
-  readonly kind: CollectionKind | 'value' | undefined;
+  readonly kind: CollectionKind | 'value';
   /** Whether the value may be null, as the options say; undefined when its conditions decide. */
   readonly nullable: boolean | undefined;
 }
@@ -193,14 +193,10 @@ class SchemaGenerator {
   }
 
   #objectSchema(target: AnyClass): JsonSchema {
-    const { always = false, strictGroups = false, groups, direction } = this.#options;
+    const { always, strictGroups, groups, direction } = this.#options;
     const rules = this.#storage.getTargetValidationMetadatas(target, always, strictGroups, groups);
-    // The storage lists the rules of the class itself first, then those of its ancestors from the root down. The
-    // properties of the ancestors come first here.
-    const inherited = rules.filter(rule => rule.target !== target);
-    const own = rules.filter(rule => rule.target === target);
     const placed: PlacedProperty[] = [];
-    for (const [property, propertyRules] of this.#storage.groupByPropertyName([...inherited, ...own])) {
+    for (const [property, propertyRules] of this.#storage.groupByPropertyName(inheritedFirst(rules, target))) {
       const place = this.#placeOf(target, property);
       if (place === undefined) continue;
       const mayBeLeftOut = direction === 'output' && this.#mayBeLeftOut(propertyRules, place);
@@ -350,7 +346,7 @@ class SchemaGenerator {
     } catch (error) {
       throw new Error(`The ${key} converter failed on ${context.target.name}.${rule.propertyName}.`, { cause: error });
     }
-    return schema === undefined ? undefined : clone(schema);
+    return clone(schema);
   }
 
   #schemaOf(type: unknown): JsonSchema {

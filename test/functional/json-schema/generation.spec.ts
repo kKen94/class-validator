@@ -22,7 +22,9 @@ import {
   MaxLength,
   Min,
   MinLength,
+  NotEquals,
   Validate,
+  ValidateBy,
   ValidateIf,
   ValidatePromise,
   ValidatorConstraint,
@@ -199,6 +201,36 @@ describe('JSON Schema generation', () => {
     expect(schema.properties?.user).toEqual({ anyOf: [{ $ref: 'User.schema.json' }, { type: 'null' }] });
     // References out of the document are not bundled in it.
     expect(schema).not.toHaveProperty('$defs');
+  });
+
+  it('requires in the output what the rules require, without the storage of class-transformer', () => {
+    class Post {
+      @IsString() title: string;
+      @IsOptional() @IsString() text?: string;
+    }
+
+    expect(targetConstructorToSchema(Post, { direction: 'output' }).required).toEqual(['title']);
+  });
+
+  it('requires a property that must not be undefined, and one with a rule of the application named anyOf', () => {
+    class Post {
+      @NotEquals(undefined) title: unknown;
+      @NotEquals(null) text: unknown;
+      @ValidateBy({ name: 'anyOf', validator: { validate: () => false } }) author: unknown;
+    }
+
+    expect(targetConstructorToSchema(Post).required).toEqual(['title', 'author']);
+  });
+
+  it('refuses null where @IsDefined() is next to other rules, with skipMissingProperties', () => {
+    class Post {
+      @IsDefined() @IsString() title: string;
+    }
+
+    expect(targetConstructorToSchema(Post, { skipMissingProperties: true })).toMatchObject({
+      properties: { title: { type: 'string' } },
+      required: ['title'],
+    });
   });
 
   it('marks the required properties as the skipMissingProperties option says', () => {

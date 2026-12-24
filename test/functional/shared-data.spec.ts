@@ -5,6 +5,8 @@ import {
   MaxLength,
   MinLength,
   Validate,
+  ValidationDepthExceededError,
+  ValidationError,
   ValidationTypes,
   ValidatorConstraint,
   getMetadataStorage,
@@ -12,7 +14,7 @@ import {
   useContainer,
   validateSync,
 } from '../../src/index';
-import type { ValidationError, ValidationMetadata, ValidatorConstraintInterface } from '../../src/index';
+import type { ValidationMetadata, ValidatorConstraintInterface } from '../../src/index';
 import type { SharedData } from '../../src/metadata/shared-data';
 
 // The rules that class-validator shares with its other copies in one process, such as its ESM and its CommonJS build
@@ -93,6 +95,13 @@ describe('shared data', () => {
     const constraints = sharedData().constraints.get(IsSlug) ?? [];
     expect(constraints).toEqual([{ target: IsSlug, name: 'isSlug', async: false }]);
     expect(Object.getPrototypeOf(constraints[0])).toBe(Object.prototype);
+  });
+
+  it('names the public classes by a key of the major version, by which the copies recognize the instances', () => {
+    const key = Symbol.for('@kken94/class-validator.class-name.v2');
+
+    expect(Reflect.get(new ValidationError(), key)).toBe('ValidationError');
+    expect(Reflect.get(new ValidationDepthExceededError(1), key)).toBe('ValidationDepthExceededError');
   });
 
   it('gives each copy of the library a storage of its own, over the same rules', async () => {
@@ -208,6 +217,7 @@ describe('shared data', () => {
     imported: new WeakSet(),
     places: new WeakMap(),
     lastPlace: 0,
+    droppedKeys: new WeakMap(),
   };
 
   it.each([
@@ -217,9 +227,11 @@ describe('shared data', () => {
     ['a field of another type', { ...complete, imported: [] }],
     ['places of another type', { ...complete, places: new Map() }],
     ['a missing field', { ...complete, lastPlace: undefined }],
+    ['dropped keys of another type', { ...complete, droppedKeys: new Map() }],
+    ['null', null],
     ['a value that is not an object', 'storage'],
   ])('refuses to use %s, and leaves it as it is', (_name, value) => {
-    const copy = typeof value === 'object' ? { ...value } : value;
+    const copy = value !== null && typeof value === 'object' ? { ...value } : value;
     withGlobalValue(KEY, value, () => {
       expect(() => getMetadataStorage().getTargets()).toThrow(
         new TypeError(
@@ -249,14 +261,30 @@ describe('the container state', () => {
 
   it.each([
     ['a value that is not an object', 'container'],
+    ['a container that is not an object', { container: 'none', options: {}, instances: new Map() }],
+    ['a container that is null', { container: null, options: {}, instances: new Map() }],
+    ['options that are null', { container: undefined, options: null, instances: new Map() }],
     ['options that are not an object', { container: undefined, options: true, instances: new Map() }],
     ['instances that are not a map', { container: undefined, options: {}, instances: {} }],
   ])('refuses to use %s, and leaves it in place', (_name, value) => {
     withGlobalValue(CONTAINER_KEY, value, () => {
       expect(() => {
         useContainer(undefined);
-      }).toThrow(TypeError);
+      }).toThrow(/^The global object holds a value under .* that this copy of class-validator cannot read/);
       expect(Reflect.get(globalThis, CONTAINER_KEY)).toBe(value);
+    });
+  });
+
+  it('takes a container that is a class with a static get, as that of TypeDI is', () => {
+    class Container {
+      static get(): undefined {
+        return undefined;
+      }
+    }
+    withGlobalValue(CONTAINER_KEY, { container: Container, options: {}, instances: new Map() }, () => {
+      expect(() => {
+        useContainer(undefined);
+      }).not.toThrow();
     });
   });
 });

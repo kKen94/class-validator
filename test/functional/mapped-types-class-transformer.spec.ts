@@ -150,11 +150,13 @@ describe('the class-transformer decorators of the classes of mapped types', () =
       @Expose({ name: 'phone' }) phone = 'b';
       @Expose({ name: 'old_code' }) code = 'c';
       @Expose({ name: 'fax_in', toClassOnly: true }) fax = 'd';
+      @Expose({ name: 'site' }) site = 'e';
     }
     class ContactCard extends Contact {
       @Expose({ name: 'email_out', toPlainOnly: true }) override email = 'a';
       @Expose({ name: 'telephone', toPlainOnly: true }) override phone = 'b';
       @Expose({ name: 'new_code' }) override code = 'c';
+      @Expose({ name: 'site_in', toClassOnly: true }) override site = 'e';
     }
     const derived = OmitType(ContactCard, []) as DataClass;
 
@@ -168,12 +170,16 @@ describe('the class-transformer decorators of the classes of mapped types', () =
       // Taken for the direction that the nearer class leaves to it.
       ['expose', 'phone', { name: 'phone', toClassOnly: true, toPlainOnly: false }],
     ]);
+    expect(entriesOf(PickType(ContactCard, ['site']))).toEqual([
+      ['expose', 'site', { name: 'site_in', toClassOnly: true }],
+      ['expose', 'site', { name: 'site', toClassOnly: false, toPlainOnly: true }],
+    ]);
     expect(entriesOf(PickType(ContactCard, ['code']))).toEqual([['expose', 'code', { name: 'new_code' }]]);
-    const sent = { email_in: '1', phone: '2', new_code: '3', fax_in: '4' };
+    const sent = { email_in: '1', phone: '2', new_code: '3', fax_in: '4', site_in: '5' };
     expect(transformed(derived, sent)).toEqual({
       // An @Expose() for the other direction only leaves the property its own name.
-      toPlain: { email_out: 'a', telephone: 'b', new_code: 'c', fax: 'd' },
-      toClass: { email: '1', phone: '2', code: '3', fax: '4' },
+      toPlain: { email_out: 'a', telephone: 'b', new_code: 'c', fax: 'd', site: 'e' },
+      toClass: { email: '1', phone: '2', code: '3', fax: '4', site: '5' },
     });
     expect(transformed(ContactCard, sent)).toEqual(transformed(derived, sent));
   });
@@ -377,6 +383,14 @@ describe('the class-transformer decorators of the classes of mapped types', () =
       expect(() => IntersectionType(Profile, Member)).toThrow(error('Profile', 'Member'));
       expect(() => IntersectionType(Member, Profile)).toThrow(error('Member', 'Profile'));
       expect(() => IntersectionType(Profile, Web)).toThrow(error('Profile', 'Web'));
+      @Expose({ groups: ['a'] })
+      @Expose({ groups: ['b'] })
+      class Letters {}
+      @Expose({ groups: ['b'] })
+      @Expose({ groups: ['a'] })
+      class Reversed {}
+      // The order of the decorators makes no difference.
+      expect(() => IntersectionType(Letters, Reversed)).not.toThrow();
       expect(entriesOf(IntersectionType(Web, Page))).toEqual([
         ['exclude', undefined, { groups: ['web'], toPlainOnly: true }],
       ]);
@@ -406,6 +420,7 @@ describe('the class-transformer decorators of the classes of mapped types', () =
 
       expect(() => PartialType(Audited)).toThrow(error('PartialType(Audited)'));
       expect(() => PickType(Deeper, ['id'])).toThrow(error("PickType(Deeper, ['id'])"));
+      expect(() => OmitType(Deeper, ['id', 'x' as 'id'])).toThrow(error("OmitType(Deeper, ['id', 'x'])"));
       expect(entriesOf(PartialType(Always)).slice(1)).toHaveLength(2);
       expect(entriesOf(PartialType(Alone))).toEqual([['exclude', undefined, { toPlainOnly: true }]]);
     });
@@ -487,6 +502,8 @@ describe('the class-transformer decorators of the classes of mapped types', () =
         [{ kind: 'expose', metadata: { propertyName: 'name' } }],
         [{ kind: 'type', metadata: { propertyName: undefined, options: {} } }],
         [{ kind: 'transform', metadata: { propertyName: 7, options: {} } }],
+        [{ kind: 'expose', metadata: { propertyName: 7, options: {} } }],
+        [{ kind: 'expose', metadata: { propertyName: 'name', options: {} } }, null],
         [{ kind: 'discriminator', metadata: { propertyName: 'name', options: {} } }],
         [null],
         { length: 0 },

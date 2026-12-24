@@ -29,11 +29,11 @@ const ANNOTATIONS = new Set([
   '$comment',
 ]);
 
-/** Keywords that apply to values of every type, null included. The others apply to one type, and accept null. */
-const ANY_TYPE_KEYWORDS = ['type', 'enum', 'const', 'not', 'allOf', 'anyOf', 'oneOf', '$ref', '$dynamicRef', 'if'];
-
-/** The keywords of `ANY_TYPE_KEYWORDS` that null can be added to. */
-const VALUE_KEYWORDS = new Set(['type', 'enum', 'const']);
+/**
+ * Keywords that apply to values of every type, null included, and that null cannot be added to, as it can to `type`,
+ * `enum` and `const`. The others apply to one type, and accept null.
+ */
+const CLOSED_KEYWORDS = ['not', 'allOf', 'anyOf', 'oneOf', '$ref', '$dynamicRef', 'if'];
 
 const NULL_TYPE: JsonSchema = { type: 'null' };
 
@@ -90,7 +90,7 @@ function intersectTypes(left: unknown, right: unknown): JsonSchemaTypeName[] {
 function subschema(left: unknown, right: unknown): unknown {
   if (isRecord(left) && isRecord(right)) return intersect(left, right);
   // A boolean subschema: false accepts nothing, true everything.
-  if (left === false || right === false) return false;
+  if (right === false) return false;
   return left === true ? right : left;
 }
 
@@ -158,15 +158,16 @@ export function intersect(left: JsonSchema, right: JsonSchema): JsonSchema {
     } else if (UPPER_BOUNDS.has(key) && typeof current === 'number' && typeof value === 'number') {
       merged.set(key, Math.min(current, value));
     } else if (key === 'uniqueItems') {
-      merged.set(key, current === true || value === true);
+      // They differ: one of them is true.
+      merged.set(key, true);
     } else if (key === 'required' && Array.isArray(current) && Array.isArray(value)) {
       merged.set(key, [...new Set([...(current as unknown[]), ...(value as unknown[])])]);
     } else if (SUBSCHEMAS.has(key)) {
       merged.set(key, subschema(current, value));
     } else if (SUBSCHEMA_MAPS.has(key) && isRecord(current) && isRecord(value)) {
       merged.set(key, subschemaMap(current, value));
-    } else if (key === 'description' && typeof current === 'string' && typeof value === 'string') {
-      merged.set(key, `${current}\n${value}`);
+    } else if (key === 'description') {
+      merged.set(key, `${current as string}\n${value as string}`);
     } else if (ANNOTATIONS.has(key)) {
       merged.set(key, value);
     } else {
@@ -203,11 +204,8 @@ export function override(schema: JsonSchema, overrides: JsonSchema): JsonSchema 
 export function allowNull(schema: JsonSchema): JsonSchema {
   // Rejecting null no longer matters once null is accepted: the value is valid either way.
   const { not, ...withoutNot } = schema;
-  const rest: JsonSchema = not !== undefined && deepEqual(not, NULL_TYPE) ? withoutNot : schema;
-  if (!ANY_TYPE_KEYWORDS.some(keyword => keyword in rest)) return rest;
-
-  const onlyTypeAndValues = ANY_TYPE_KEYWORDS.every(keyword => VALUE_KEYWORDS.has(keyword) || !(keyword in rest));
-  if (onlyTypeAndValues && !('enum' in rest && 'const' in rest)) {
+  const rest: JsonSchema = deepEqual(not, NULL_TYPE) ? withoutNot : schema;
+  if (!CLOSED_KEYWORDS.some(keyword => keyword in rest) && !('enum' in rest && 'const' in rest)) {
     const result = new Map<string, unknown>(Object.entries(rest));
     if (rest.type !== undefined) {
       const types = typesOf(rest.type);

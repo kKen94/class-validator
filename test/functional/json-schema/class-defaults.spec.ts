@@ -141,6 +141,18 @@ describe('the defaults of a class in the schemas of the input', () => {
     expect(validateSync(plainToInstance(Search, {})).map(error => error.property)).toEqual(['email', 'size']);
   });
 
+  it('leave out a value that passes only some rules of an alternative, and a tuple that lacks an item', () => {
+    class Search {
+      @AnyOf([[IsString(), MinLength(3)], IsInt()]) term = 'a';
+      @IsTuple([[IsOptional(), IsInt()], IsInt()]) range: unknown[] = [];
+    }
+
+    const { properties, required } = targetConstructorToSchema(Search);
+    expect(required).toEqual(['term', 'range']);
+    expect(JSON.stringify(properties)).not.toContain('default');
+    expect(validateSync(new Search()).map(error => error.property)).toEqual(['term', 'range']);
+  });
+
   it('are at the place of the property in the plain object', () => {
     class Search {
       @IsInt() @Expose({ name: 'p' }) page = 1;
@@ -281,6 +293,7 @@ describe('the defaults of a class in the schemas of the input', () => {
       @ValidateBy({ name: 'isString', validator: { validate: run } }) custom = 'a';
       @Validate(IsUnique) unique = 'a';
       @AnyOf([IsInt(), Validate(IsUnique)]) either = 'a';
+      @AnyOf([IsInt(), ValidateBy({ name: 'mine', validator: { validate: run } })]) other = 'a';
       @IsString() @ValidateBy({ validator: { validate: () => Promise.resolve(run()) }, async: true }) free = 'a';
       registered = 'a';
       @ValidateIf(run) @IsString() conditional = 'a';
@@ -296,7 +309,7 @@ describe('the defaults of a class in the schemas of the input', () => {
     }
 
     const schema = inputOf(User);
-    expect(schema.required).toEqual(['custom', 'unique', 'either', 'free', 'age', 'contact', 'registered']);
+    expect(schema.required).toEqual(['custom', 'unique', 'either', 'other', 'free', 'age', 'contact', 'registered']);
     expect(JSON.stringify(schema)).not.toContain('default');
     expect(inputOf(Search).properties).toEqual({ page: { type: 'integer', default: 1 } });
     expect(run).not.toHaveBeenCalled();

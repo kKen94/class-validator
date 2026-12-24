@@ -196,6 +196,14 @@ describe('ValidationError', () => {
       );
     });
 
+    it('writes the position of an item past the tenth in brackets too', () => {
+      class Post {
+        @IsString({ each: true }) tags: unknown = [...Array<string>(12).fill('a'), 1];
+      }
+
+      expect(String(validateSync(new Post())[0])).toContain('property tags[12] has failed');
+    });
+
     it('escapes the control characters of the class name, the property names and the constraints', () => {
       const error = new ValidationError();
       error.target = { constructor: { name: `Forged${char(0x0a)}Name` } };
@@ -213,5 +221,20 @@ describe('ValidationError', () => {
       // The error keeps the name as it is.
       expect(error.property).toBe(`note${char(0x0a)} - property admin has failed`);
     });
+  });
+});
+
+it('an error that an application makes is about an object as a whole until it has a property', () => {
+  expect(new ValidationError().property).toBe('');
+});
+
+describe('a class that extends ValidationError', () => {
+  class FormError extends ValidationError {}
+
+  it('is the class of its own instances only', () => {
+    expect(new FormError()).toBeInstanceOf(FormError);
+    expect(new FormError()).toBeInstanceOf(ValidationError);
+    expect(new ValidationError()).not.toBeInstanceOf(FormError);
+    expect(undefined).not.toBeInstanceOf(ValidationError);
   });
 });

@@ -52,7 +52,7 @@ export function replaceMessageSpecialTokens(template: string, args: ValidationAr
     if (other !== undefined) return names.of(other);
     if (position !== undefined) {
       const index = Number(position) - 1;
-      return index >= 0 && index < constraints.length ? constraintToString(constraints[index]) : token;
+      return index in constraints ? constraintToString(constraints[index]) : token;
     }
     if (token === '$value') {
       return typeof value === 'string' || isNumeric(value) || typeof value === 'boolean' ? String(value) : token;

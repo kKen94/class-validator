@@ -229,6 +229,14 @@ describe('message', () => {
     });
   });
 
+  it('keeps $constraint0, since the first constraint is $constraint1', () => {
+    class MyClass {
+      @MinLength(2, { message: '$constraint0 or $constraint1' }) name = '';
+    }
+
+    expect(validateSync(new MyClass())[0]?.constraints).toEqual({ minLength: '$constraint0 or 2' });
+  });
+
   it('tells $constraint10 from $constraint1, and keeps a token past the last constraint', () => {
     class MyClass {
       value = 1;
