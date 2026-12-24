@@ -75,6 +75,8 @@ no error before a value comes in: [the guide from 1.x][from-1x] has a script tha
 - `@IsHexColor()`, `@IsJSON()`, `@IsBase32()`, `@IsCreditCard()`, `@IsAlpha()` and `@IsAlphanumeric()` take the options
   of their check before the validation options: `@IsJSON(undefined, { each: true })`.
 - `@IsRgbColor()` and `isRgbColor` take `{ includePercentValues: false }` instead of `false`.
+- `@Allow()`, `@ValidatePromise()` and the conditions, such as `@IsOptional()`, no longer take a `message` and the other
+  options that had no effect there: they never fail.
 - `buildMessage` is gone. A custom rule gives `defaultMessage: () => '$property must be a slug'`.
 - `isInstance` is a type guard, and throws a `TypeError` for a class that is `undefined`. [#2233]
 - `@types/validator` no longer comes with the package, whose own types take its place. A project that imports

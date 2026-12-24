@@ -1,5 +1,6 @@
 // The types of the decorators, with the strict settings of the library and either implementation of decorators.
 import {
+  Allow,
   AllowIf,
   AnyOf,
   ArrayUnique,
@@ -31,6 +32,7 @@ import {
   ValidateIf,
   ValidateNested,
   ValidateObject,
+  ValidatePromise,
   ValidatorConstraint,
 } from '../../src/index.js';
 import type {
@@ -326,8 +328,33 @@ class Range {
 
   // @ts-expect-error: @AllowIf() is about the property, never about its items.
   @AllowIf(() => true, { each: true })
+  // @ts-expect-error: and so is @Allow().
+  @Allow({ each: true })
   marks: number[] = [];
 }
+
+// What checks nothing never fails: it has no message nor context, and no condition of its own.
+class Unfailing {
+  // @ts-expect-error: a missing value is no failure.
+  @IsOptional({ message: 'missing' })
+  // @ts-expect-error: nor is a null one.
+  @IsNullable({ context: { code: 1 } })
+  // @ts-expect-error: @ValidateIf() is the condition.
+  @IsUndefinable({ validateIf: () => true })
+  // @ts-expect-error: a false condition is no failure.
+  @ValidateIf(() => true, { message: 'not now' })
+  // @ts-expect-error: the rules of the value that a promise resolves to have the messages.
+  @ValidatePromise({ message: 'no promise' })
+  // @ts-expect-error: a property is allowed without a check.
+  @Allow({ message: 'not allowed' })
+  value: unknown;
+
+  @IsOptional({ each: true, groups: ['update'], always: false })
+  @ValidatePromise({ each: 'record' })
+  @Allow({ groups: ['update'] })
+  values: unknown;
+}
+expectType<object>(new Unfailing());
 expectType<MemberDecorator>(AllowIf(() => true));
 
 // The identifier of @ArrayUnique() receives each item, and may declare its type.

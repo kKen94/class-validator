@@ -200,7 +200,8 @@ describe('a value of another shape', () => {
     class Loose {
       @IsOptional({ each: true }) optional: unknown = 'abc';
       @ValidateIf(() => true, { each: 'record' }) conditional: unknown = 5;
-      @Allow({ each: true }) allowed: unknown = null;
+      // JavaScript can give @Allow() an each that its type refuses.
+      @Allow({ each: true } as object) allowed: unknown = null;
       @ValidatePromise({ each: true }) awaited: unknown = undefined;
     }
 

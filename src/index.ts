@@ -8,6 +8,7 @@ export type {
   ObjectDecorator,
 } from './interfaces/decorator-signatures.interface.js';
 export type {
+  ConditionOptions,
   MessageFunction,
   ValidationCondition,
   ValidationOptions,

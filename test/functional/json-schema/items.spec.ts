@@ -57,7 +57,7 @@ describe('the schema of a property whose rules have each', () => {
   it('asks for no collection when the rules with each check nothing', () => {
     class Loose {
       @IsOptional({ each: true }) @IsString() text: unknown;
-      @Allow({ each: true }) anything: unknown;
+      @Allow({ each: true } as object) anything: unknown;
     }
 
     const { properties, required } = targetConstructorToSchema(Loose);

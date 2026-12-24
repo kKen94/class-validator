@@ -396,6 +396,7 @@ types changed:
 | `@IsRgbColor(false)`                                                                             | `@IsRgbColor({ includePercentValues: false })`           |
 | `isRgbColor(value, false)`                                                                       | `isRgbColor(value, { includePercentValues: false })`     |
 | `@IsUrl({ max_allowed_length: false })`, which failed every URL                                  | `@IsUrl({ validate_length: false })`                     |
+| `message`, `context` or `validateIf` in `@IsOptional()`, `@ValidateIf()` and the like            | nothing: they had no effect, since these never fail      |
 | `defaultMessage: buildMessage(prefix => prefix + '$property must be a slug', validationOptions)` | `defaultMessage: () => '$property must be a slug'`       |
 | `args.each`, in the function of the `messages` option                                            | `args.key !== undefined`                                 |
 | `namingPolicy` in the options of the schemas                                                     | `classTransformerOptions: { namingPolicy }`              |

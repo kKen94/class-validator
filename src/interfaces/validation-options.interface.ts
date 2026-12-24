@@ -64,3 +64,10 @@ export interface ValidationOptions {
    */
   validateIf?: ValidationCondition;
 }
+
+/**
+ * The options of the decorators that check nothing themselves, `@IsOptional()`, `@IsNullable()`, `@IsUndefinable()`,
+ * `@ValidateIf()` and `@ValidatePromise()`: whether they are about the value or its items, and their groups. They never
+ * fail, so that they have no `message` nor `context`.
+ */
+export type ConditionOptions = Pick<ValidationOptions, 'each' | 'groups' | 'always'>;

@@ -85,9 +85,10 @@ The validation functions take these options:
 | `maxErrors`                        | `1000`  | After how many failed values the validation looks at no more [items](nested-objects.md#arrays-sets-maps-and-records) of collections.              |
 | `maxDepth`                         | `64`    | The deepest nesting that validation walks; see [Nested objects](nested-objects.md#nested-objects).                                                |
 
-Every decorator that checks a value takes validation options as its last argument. `@AllowIf()` takes `groups` and
-`always` only, and [`@ValidateEach()`](nested-objects.md#lists-of-lists) neither `message` nor `context`, since its
-rules have their own:
+Every decorator takes validation options as its last argument. Those that check nothing themselves take fewer:
+`@IsOptional()`, `@IsNullable()`, `@IsUndefinable()`, `@ValidateIf()` and `@ValidatePromise()` take `each`, `groups` and
+`always`, and `@Allow()` and `@AllowIf()` only the last two. [`@ValidateEach()`](nested-objects.md#lists-of-lists) takes
+neither `message` nor `context`, since its rules have their own:
 
 | Option       | Description                                                                                                                                  |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
