@@ -36,13 +36,26 @@ export class PendingWork {
     return this.#pending.length > 0;
   }
 
-  /** Ends the validation with an error, which settled throws: the parts that wait for promises do not run. */
+  /**
+   * Whether some work threw: the validation rejects whatever the rest finds. It still waits for the promises that the
+   * values hold, so that none rejects unhandled, but runs no rule and loads nothing more.
+   */
+  get hasFailed(): boolean {
+    return this.#failure !== undefined;
+  }
+
+  /** Ends the validation with an error, which settled throws. */
   fail(reason: unknown): void {
     this.#failure ??= { reason };
   }
 
-  /** Defers work that the validation waits for, and that the object rules of the scope given wait for. */
-  defer(work: Promise<void>, scope: Scope | undefined): void {
+  /** Defers the outcome of a validator, which the validation and the object rules of the scope given wait for. */
+  defer(outcome: Promise<void>, scope: Scope | undefined): void {
+    this.#turns.await(outcome);
+    this.#keep(outcome, scope);
+  }
+
+  #keep(work: Promise<void>, scope: Scope | undefined): void {
     // The rejection is kept for settled, so that work nobody waits for, after a validator threw, is never unhandled.
     const caught = work.catch((reason: unknown) => {
       this.fail(reason);
@@ -51,23 +64,24 @@ export class PendingWork {
     scope?.pending.push(caught);
   }
 
+  /** Goes on with the validation of a value that is a promise once it resolves. */
+  goOnWith(value: PromiseLike<unknown>, path: Path, part: (value: unknown) => undefined): void {
+    const promise = Promise.resolve(value);
+    void this.goOn(promise, path, part);
+    this.#turns.await(promise);
+  }
+
   /**
-   * Goes on with the validation of a value that waited for a promise, as work that the validation waits for. No part
-   * runs after some work threw, since the validation rejects whatever the rest finds.
+   * Goes on with the validation of a value that waited for other work, as work that the validation waits for.
    *
    * @param promise - What the value waited for.
    * @param path - Where the value is.
    * @param part - What to do with what the promise resolves to.
    * @returns The promise of the end of the part.
    */
-  goOn<T>(
-    promise: PromiseLike<T>,
-    { depth, scope }: Path,
-    part: (value: T) => Promise<void> | undefined,
-  ): Promise<void> {
-    const run = (value: T): Promise<void> | undefined => (this.#failure === undefined ? part(value) : undefined);
-    const work = Promise.resolve(promise).then(value => this.#turns.take(depth, () => run(value)));
-    this.defer(work, scope);
+  goOn<T>(promise: Promise<T>, { depth, scope }: Path, part: (value: T) => Promise<void> | undefined): Promise<void> {
+    const work = promise.then(value => this.#turns.take(depth, () => part(value)));
+    this.#keep(work, scope);
     return work;
   }
 

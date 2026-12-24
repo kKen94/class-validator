@@ -78,7 +78,7 @@ export class RuleRunner {
    * @param args - What the validator receives, the value it checks included.
    */
   check(run: Run, check: Check, args: ValidationArguments, scope: Scope | undefined): Promise<void> | undefined {
-    if (check.async && this.#sync) return undefined;
+    if ((check.async && this.#sync) || this.#work.hasFailed) return undefined;
     const { validator } = check;
     const instance = typeof validator === 'function' ? getFromContainer(validator) : validator;
     const outcome = instance.validate(args.value, args);

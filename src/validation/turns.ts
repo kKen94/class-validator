@@ -5,16 +5,34 @@ interface Queue {
   next: number;
 }
 
+/** How many promises of the application may be on their way for the parts of a validation to go on. */
+const MOST_AWAITED = 1_000;
+
 /**
  * Runs the parts of a validation that waited for promises, one at a time, the deepest first. A value whose promises give
  * new objects without end, such as the relations of an entity that load again at each access, thus gets to the
- * `maxDepth` option at once. In the order in which the promises settle, the validation would first take every way
- * through it, some more at each level, and fill the memory.
+ * `maxDepth` option soon. In the order in which the promises settle, the validation would first take every way through
+ * it, some more at each level, and fill the memory.
+ *
+ * The promises of real work, such as the queries of the relations, settle after the parts that are ready. While many of
+ * them are on their way the parts wait, so that those which they lead to, deeper, go first.
  */
 export class Turns {
   /** The queue of each depth. */
   readonly #queues: Queue[] = [];
   #isRunning = false;
+  /** How many promises of the application are on their way. */
+  #awaited = 0;
+
+  /** Counts a promise of the application until it settles, which it does without the parts of the validation. */
+  await(promise: Promise<unknown>): void {
+    const settle = (): void => {
+      this.#awaited--;
+      if (!this.#isRunning) void this.#runAll();
+    };
+    this.#awaited++;
+    void promise.then(settle, settle);
+  }
 
   /**
    * Runs a part when its turn comes.
@@ -48,8 +66,9 @@ export class Turns {
     this.#isRunning = false;
   }
 
-  /** Takes the next part to run out of the deepest queue that has one. */
+  /** Takes the next part to run out of the deepest queue that has one, unless the parts wait. */
   #next(): (() => void) | undefined {
+    if (this.#awaited >= MOST_AWAITED) return undefined;
     for (let queue = this.#queues.at(-1); queue !== undefined; queue = this.#queues.at(-1)) {
       const part = queue.parts[queue.next++];
       if (part !== undefined) return part;

@@ -333,6 +333,42 @@ describe('validate with async work', () => {
     expect(validator.validate).not.toHaveBeenCalled();
   });
 
+  it('waits then for the promises that the value holds already, loads no other, and removes nothing', async () => {
+    const load = jest.fn(() => later([]));
+    class Author {
+      @ValidatePromise() @ValidateNested() biography: unknown = Promise.reject(new Error('no text'));
+      @ValidatePromise() @ValidateNested({ each: true }) get posts(): unknown {
+        return load();
+      }
+    }
+    class Post {
+      @ValidateBy({ name: 'broken', async: true, validator: { validate: () => Promise.reject(new Error('boom')) } })
+      title = 'x';
+      @ValidatePromise() @ValidateNested({ each: true }) authors: unknown = undefined;
+    }
+    const post = new Post();
+    const author = Object.assign(new Author(), { extra: 1 });
+    post.authors = new Promise(resolve => setImmediate(() => resolve([author])));
+
+    await expect(validate(post, { whitelist: true })).rejects.toThrow(new Error('boom'));
+    // An unhandled rejection fails the running test once the event loop turns.
+    await new Promise(setImmediate);
+    expect(load).not.toHaveBeenCalled();
+    expect(author).toHaveProperty('extra', 1);
+  });
+
+  it('goes on with the values of promises once the many rules before them have answered', async () => {
+    class Photo {
+      @ValidateBy({ name: 'isStored', async: true, validator: { validate: () => later(true) } }) url = 'x.jpg';
+    }
+    class Album {
+      @ValidateNested({ each: true }) photos = Array.from({ length: 1_500 }, () => new Photo());
+      @ValidatePromise() @IsString() title: unknown = Promise.resolve(1);
+    }
+
+    expect(await validate(new Album())).toMatchObject([{ property: 'title' }]);
+  });
+
   it('runs the rules on the values of promises in the order of the properties', async () => {
     const seen: unknown[] = [];
     const validator = { validate: (value: unknown): boolean => seen.push(value) > 0 };

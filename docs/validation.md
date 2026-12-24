@@ -312,3 +312,7 @@ validated with the rules of its class, and with `@ValidatePromise({ each: true }
 awaited. `@IsOptional()`, `@IsNullable()` and `@IsUndefinable()` look at the resolved value too, as does the condition
 of `@ValidateIf()` through its second argument: with `@IsOptional()`, a promise of `null` or `undefined` skips the other
 rules of the property.
+
+A promise that rejects makes `validate` reject with its reason. One that `validate` does not get to, because a validator
+threw before it or an option left it out, needs a handler of its own: Node.js ends the process on a rejection that
+nobody handles.

@@ -151,9 +151,12 @@ export class ValidationExecutor {
     const path = enter(parent, object, this.#maxDepth, scope, tried);
     const selects = this.#selectionOf(object, target, holder === this.#start);
     const walk: ObjectWalk = { object, targetName: target.name, holder, path, rules, selects, scope, tried };
-    const refused = whitelist ? this.#whitelist(walk) : NO_PROPERTIES;
+    const { hasFailed } = this.#work;
+    const refused = whitelist && !hasFailed ? this.#whitelist(walk) : NO_PROPERTIES;
     for (const [property, propertyRules] of rules.properties) {
       if (refused.has(property) || selects?.(property) === false) continue;
+      // Once a validator has thrown, no getter is read, which may load more.
+      if (hasFailed && Object.getOwnPropertyDescriptor(object, property)?.value === undefined) continue;
       const run = propertyRun(walk, property, propertyRules, whitelist ? 'allowed' : undefined);
       scope?.runs.set(property, run);
       this.#validateValue(run);
@@ -249,7 +252,7 @@ export class ValidationExecutor {
     }
     // validateSync cannot wait for the value, so it leaves it out.
     if (this.#sync) return;
-    void this.#work.goOn(value, run.path, resolved => {
+    this.#work.goOnWith(value, run.path, (resolved): undefined => {
       run.value = resolved;
       this.#validateResolved(run);
     });

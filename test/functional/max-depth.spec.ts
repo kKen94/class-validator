@@ -145,11 +145,14 @@ describe('the maxDepth option', () => {
     await expect(validate(new Holder(), { maxDepth: 3 })).rejects.toBeInstanceOf(ValidationDepthExceededError);
   });
 
-  describe('with relations that load new objects at each access', () => {
+  describe.each<[string, number, <T>(value: T) => Promise<T>]>([
+    ['at once', 1_000, value => Promise.resolve(value)],
+    ['after some work', 50_000, value => new Promise(resolve => setImmediate(() => resolve(value)))],
+  ])('with relations that load new objects at each access, and promises that settle %s', (_when, most, answer) => {
     let reads = 0;
     /** Two new objects, until so many reads that the validation takes every way through them. */
     function load<T>(cls: new () => T): T[] {
-      if (++reads > 1000) throw new Error('The validation reads the relations without end.');
+      if (++reads > most) throw new Error('The validation reads the relations without end.');
       return [new cls(), new cls()];
     }
 
@@ -157,12 +160,12 @@ describe('the maxDepth option', () => {
       @ValidatePromise()
       @ValidateNested({ each: true })
       get friends(): Promise<Person[]> {
-        return Promise.resolve(load(Person));
+        return answer(load(Person));
       }
     }
 
     class Folder {
-      @ValidateBy({ name: 'exists', async: true, validator: { validate: () => Promise.resolve(true) } })
+      @ValidateBy({ name: 'exists', async: true, validator: { validate: () => answer(true) } })
       @ValidateNested({ each: true })
       get folders(): Folder[] {
         return load(Folder);
@@ -171,7 +174,7 @@ describe('the maxDepth option', () => {
 
     class Task {
       @AnyOf([
-        ValidateBy({ name: 'isKnown', async: true, validator: { validate: () => Promise.resolve(false) } }),
+        ValidateBy({ name: 'isKnown', async: true, validator: { validate: () => answer(false) } }),
         ValidateNested({ each: true }),
       ])
       get tasks(): Task[] {
@@ -185,7 +188,7 @@ describe('the maxDepth option', () => {
       ['the values of promises', Person],
       ['the objects that wait for an async rule with stopAtFirstError', Folder],
       ['the alternatives that wait for one before them', Task],
-    ])('goes to the limit at once through %s', async (_what, cls) => {
+    ])('gets to the limit through %s', async (_what, cls) => {
       await expect(validate(new cls(), { stopAtFirstError: true })).rejects.toBeInstanceOf(
         ValidationDepthExceededError,
       );

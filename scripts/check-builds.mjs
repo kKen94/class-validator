@@ -26,9 +26,9 @@ import { INSTALL_SCRIPTS, installTarball, pack } from './pack.mjs';
 const BUDGET = {
   // The browser bundle of each entry with everything it exports, minified and gzipped, by entry of `exports`. The
   // bundles include validator.js, a dependency, and leave out the peer dependencies.
-  bundles: { '.': 61_000, './phone': 3_140, './json-schema': 11_700, './mapped-types': 5_750 },
+  bundles: { '.': 61_300, './phone': 3_140, './json-schema': 11_700, './mapped-types': 5_750 },
   // The tarball that npm publish uploads.
-  tarball: 173_600,
+  tarball: 175_500,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
