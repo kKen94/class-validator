@@ -15,6 +15,10 @@ The package has an ESM build for `import` and a CommonJS build for `require`. Bo
 other, and `instanceof` recognizes the errors of either build: see
 [The metadata storage](metadata.md#data-shared-between-copies).
 
+Bundlers leave out the rules that nothing uses when they read the ESM build. A package of shared classes that is built
+as CommonJS makes them read the other one, with every rule and the whole of validator.js: with esbuild, `validate()` and
+a class with three rules are 323 kB of minified code, against 40 kB when that package is built as ES modules.
+
 The types of the options of validator.js and of its locales, such as `IsEmailOptions` and `MobilePhoneLocale`, are
 exports of this package, with a comment for what each option does and its default: install `@types/validator` only for
 code of your own that imports validator.js.
