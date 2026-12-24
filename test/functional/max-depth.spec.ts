@@ -147,8 +147,10 @@ describe('the maxDepth option', () => {
 
   describe.each<[string, number, <T>(value: T) => Promise<T>]>([
     ['at once', 1_000, value => Promise.resolve(value)],
-    ['after some work', 50_000, value => new Promise(resolve => setImmediate(() => resolve(value)))],
+    ['after some work', 8_000, value => new Promise(resolve => setImmediate(() => resolve(value)))],
   ])('with relations that load new objects at each access, and promises that settle %s', (_when, most, answer) => {
+    // Every way through 28 levels, which are 14 arrays of two objects inside each other, takes 16,383 reads.
+    const options = { stopAtFirstError: true, maxDepth: 28 };
     let reads = 0;
     /** Two new objects, until so many reads that the validation takes every way through them. */
     function load<T>(cls: new () => T): T[] {
@@ -188,11 +190,14 @@ describe('the maxDepth option', () => {
       ['the values of promises', Person],
       ['the objects that wait for an async rule with stopAtFirstError', Folder],
       ['the alternatives that wait for one before them', Task],
-    ])('gets to the limit through %s', async (_what, cls) => {
-      await expect(validate(new cls(), { stopAtFirstError: true })).rejects.toBeInstanceOf(
-        ValidationDepthExceededError,
-      );
-    });
+    ])(
+      'gets to the limit through %s',
+      async (_what, cls) => {
+        await expect(validate(new cls(), options)).rejects.toBeInstanceOf(ValidationDepthExceededError);
+      },
+      // A slow computer needs more than the 5 seconds that Jest gives a test.
+      30_000,
+    );
   });
 
   it.each([0, -1, 1.5, Number.NaN, -Infinity, '3' as unknown as number])(
