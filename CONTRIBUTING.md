@@ -12,9 +12,12 @@ as `@kken94/class-validator`. Everyone who takes part follows the [code of condu
 ## Branches
 
 - `develop` takes the pull requests.
-- `main` is the release branch. It moves only to the commit of a release, and every release tag `v<version>` points to
-  one of its commits. The links of the README and of the changelog point to `main`, so they show the files of the latest
+- `main` is the release branch. It moves to the commit of a release, and every release tag `v<version>` points to one of
+  its commits. The links of the README and of the changelog point to `main`, so they show the files of the latest
   release.
+- When only the documentation has changed since a release, `main` moves to `develop` without a new version, so that a
+  correction reaches the readers. `git diff --stat v<version> develop -- src package.json` must print nothing. Then the
+  commands of step 2 of [Releasing](#releasing) are enough: without a tag, CD publishes nothing.
 
 ## Pull requests
 
