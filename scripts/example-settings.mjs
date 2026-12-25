@@ -24,7 +24,21 @@ declare class UserNameFree {
 declare const post: Post;
 declare const errors: import('@kken94/class-validator').ValidationError[];
 declare const app: import('@nestjs/common').INestApplication;
+declare const createUserSchema: import('@kken94/class-validator').StandardSchemaV1<unknown, object>;
 declare function userExists(userName: string): Promise<boolean>;
+declare module '@angular/core' {
+  export interface WritableSignal<T> {
+    (): T;
+    set(value: T): void;
+  }
+  export function signal<T>(initialValue: T): WritableSignal<T>;
+}
+declare module '@angular/forms/signals' {
+  import type { WritableSignal } from '@angular/core';
+  import type { StandardSchemaV1 } from '@kken94/class-validator';
+  export function form<T>(model: WritableSignal<T>, schema: (path: object) => void): object;
+  export function validateStandardSchema(path: object, schema: StandardSchemaV1): void;
+}
 declare module '@nestjs/common' {
   export interface ValidationError {
     property: string;

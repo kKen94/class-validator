@@ -293,6 +293,30 @@ returns anything but an instance of the class. The promise rejects instead when 
 The types of the specification are copied in this package, as the specification asks, and exported as
 `StandardSchemaV1`: `StandardSchemaV1.InferOutput<typeof createUserSchema>` is `CreateUserDto`.
 
+### In an Angular signal form
+
+`validateStandardSchema()` of Angular takes the schema as it is, here in the class of a component:
+
+```typescript
+import { signal } from '@angular/core';
+import { form, validateStandardSchema } from '@angular/forms/signals';
+
+export class UserForm {
+  readonly user = signal({ name: '', email: '' });
+  readonly userForm = form(this.user, path => validateStandardSchema(path, createUserSchema));
+}
+```
+
+- Each message goes to the field of its path, also in nested objects and in lists: here `userForm.email().errors()` has
+  one whose `message` is `email must be an email`. While an asynchronous rule runs, `userForm().pending()` is true.
+- The schema needs its `transform`. The value of a form is a plain object, and an instance does not stay one, since
+  Angular copies it into a new plain object at each change. Without `transform`, the form is invalid with the right
+  values too, and no field says why: the error is on the form, `value must be an instance of CreateUserDto`.
+- The model of the form needs every property that the rules check. The error of a missing one goes to the form itself,
+  and for an error inside a missing object Angular throws a `TypeError`.
+
+Tried with Angular 22.3.
+
 ## Promises
 
 `@ValidatePromise()` validates the value a promise resolves with:
