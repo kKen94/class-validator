@@ -27,6 +27,8 @@ const errors = await validate(user); // [] when everything is right
 ```
 
 This is a maintained fork of [class-validator](https://github.com/typestack/class-validator), with the same decorators.
+From the rules it also makes a [JSON Schema][json-schema] of your classes, and a [Standard Schema][standard-schema],
+which many libraries accept, among them the signal forms of Angular.
 
 The rules belong to a class, so a plain object, such as a parsed body, has none. Make an instance of it first, with
 [`@kken94/class-transformer`](https://github.com/kKen94/class-transformer):
@@ -284,6 +286,7 @@ and the JSON Schema generation by Aleksi Pekkala and the contributors of
 
 [setup]: https://github.com/kKen94/class-validator/blob/main/docs/setup.md
 [validation]: https://github.com/kKen94/class-validator/blob/main/docs/validation.md
+[standard-schema]: https://github.com/kKen94/class-validator/blob/main/docs/validation.md#standard-schema
 [decorators]: https://github.com/kKen94/class-validator/blob/main/docs/decorators.md
 [nested-objects]: https://github.com/kKen94/class-validator/blob/main/docs/nested-objects.md
 [conditions]: https://github.com/kKen94/class-validator/blob/main/docs/conditions.md
