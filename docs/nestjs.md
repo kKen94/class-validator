@@ -3,9 +3,10 @@
 How to give this package to NestJS: the pipe that validates the requests and answers 400 to every wrong body, the errors
 with their paths, groups, services in your rules, and what the request tells them. Tried with NestJS 11.2 and 12.7.
 
-The `ValidationPipe` of NestJS loads the packages named `class-validator` and `class-transformer`, unless its options
-give it others. Give it this package and [`@kken94/class-transformer`](https://github.com/kKen94/class-transformer),
-which makes the instances that this one validates.
+The `ValidationPipe` of NestJS loads the packages named `class-validator` and `class-transformer`, unless [two of its
+options][nest-options] give it others. Give it this package and
+[`@kken94/class-transformer`](https://github.com/kKen94/class-transformer), which makes the instances that this one
+validates.
 
 ## The pipe
 
@@ -245,5 +246,6 @@ export class CreateUser {
 export class UpdateUser extends PartialType(CreateUser) {}
 ```
 
+[nest-options]: https://docs.nestjs.com/application/validation#using-the-built-in-validationpipe
 [refuse-a-value]:
   https://github.com/kKen94/class-transformer/blob/main/docs/recipes.md#how-do-i-answer-400-to-a-wrong-body
